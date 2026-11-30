@@ -1,0 +1,67 @@
+--- a/crypto/x509/by_file.c
++++ b/crypto/x509/by_file.c
+@@ -11,6 +11,7 @@
+ #include <time.h>
+ #include <errno.h>
+ 
++#include "internal/e_os.h"
+ #include "internal/cryptlib.h"
+ #include <openssl/buffer.h>
+ #include <openssl/x509.h>
+@@ -41,6 +42,43 @@
+ X509_LOOKUP_METHOD *X509_LOOKUP_file(void)
+ {
+     return &x509_file_lookup;
++}
++
++/*
++ * The default file may be a LIST_SEPARATOR_CHAR-separated list of files (like
++ * the default directory): the first one that loads is used.
++ */
++static int load_default_cert_file(X509_LOOKUP *ctx, const char *list,
++    OSSL_LIB_CTX *libctx, const char *propq)
++{
++    const char *s = list;
++
++    ERR_set_mark();
++    while (*s != '\0') {
++        const char *end = strchr(s, LIST_SEPARATOR_CHAR);
++        size_t len = end != NULL ? (size_t)(end - s) : strlen(s);
++
++        if (len > 0) {
++            char *file = OPENSSL_strndup(s, len);
++            int ok;
++
++            if (file == NULL)
++                break;
++            ok = X509_load_cert_crl_file_ex(ctx, file, X509_FILETYPE_PEM,
++                     libctx, propq)
++                != 0;
++            OPENSSL_free(file);
++            if (ok) {
++                ERR_pop_to_mark();
++                return 1;
++            }
++        }
++        s += len;
++        if (*s == LIST_SEPARATOR_CHAR)
++            s++;
++    }
++    ERR_clear_last_mark();
++    return 0;
+ }
+ 
+ static int by_file_ctrl_ex(X509_LOOKUP *ctx, int cmd, const char *argp,
+@@ -61,10 +99,8 @@
+                           libctx, propq)
+                     != 0);
+             else
+-                ok = (X509_load_cert_crl_file_ex(
+-                          ctx, X509_get_default_cert_file(),
+-                          X509_FILETYPE_PEM, libctx, propq)
+-                    != 0);
++                ok = load_default_cert_file(ctx, X509_get_default_cert_file(),
++                    libctx, propq);
+ 
+             if (!ok)
+                 ERR_raise(ERR_LIB_X509, X509_R_LOADING_DEFAULTS);

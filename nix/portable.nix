@@ -21,6 +21,131 @@ let
   );
   ldLoader = if pkgs.stdenv.hostPlatform.isLinux then "\"$dir/lib/${ldName}\"" else "";
 
+  # ncurses for the bundled Python (readline, _curses, gnureadline). gdb/lldb come from wheels
+  # with their own static ncurses. Bundled first, so it replaces the libraries nixpkgs' python
+  # links against (same version and soname).
+  # - terminfo dirs of the host compiled in (nixpkgs' default is its own store path, which
+  #   nuke-refs breaks): https://github.com/pwndbg/pwndbg/issues/2531
+  # - common terminals compiled in (`--with-fallbacks`), for systems without a terminfo database
+  #   (minimal containers, ...). The database on disk, $TERMINFO, ~/.terminfo and $TERMINFO_DIRS
+  #   are still searched first.
+  ncursesPortable = pkgs.ncurses.overrideAttrs (old: {
+    configureFlags =
+      old.configureFlags
+      ++ [
+        "--with-terminfo-dirs=${
+          lib.concatStringsSep ":" (
+            if pkgs.stdenv.hostPlatform.isDarwin then
+              [ "/usr/share/terminfo" ]
+            else
+              [
+                "/etc/terminfo" # Debian, Fedora, Gentoo
+                "/lib/terminfo" # Debian
+                "/usr/share/terminfo" # upstream default, probably all FHS-based distros
+                "/run/current-system/sw/share/terminfo" # NixOS
+              ]
+          )
+        }"
+        "--with-fallbacks=${
+          lib.concatStringsSep "," [
+            "xterm"
+            "xterm-256color"
+            "xterm-color"
+            "xterm-direct"
+            "screen"
+            "screen-256color"
+            "tmux"
+            "tmux-256color"
+            "linux"
+            "vt100"
+            "vt102"
+            "vt220"
+            "ansi"
+            "dumb"
+            "rxvt"
+            "rxvt-256color"
+            "alacritty"
+            "foot"
+            "wezterm"
+            "kitty"
+            "ghostty"
+            "contour"
+            "st-256color"
+            "putty"
+            "putty-256color"
+            "konsole"
+            "konsole-256color"
+            "gnome"
+            "gnome-256color"
+            "vte"
+            "vte-256color"
+            "iterm"
+            "iterm2"
+            "nsterm" # also nsterm-256color, an alias
+            "mintty"
+            "cygwin"
+          ]
+        }"
+        # the fallback entries are generated with the build machine's tic/infocmp
+        "--with-tic-path=${pkgs.buildPackages.ncurses}/bin/tic"
+        "--with-infocmp-path=${pkgs.buildPackages.ncurses}/bin/infocmp"
+        # only the libraries are bundled (no tic/tput/..., no terminfo files in $out)
+        "--without-progs"
+        "--without-tests"
+        "--disable-db-install"
+      ]
+      # macOS' database uses hex-named subdirectories (`78/xterm`). configure picks the layout from
+      # the case sensitivity of the build dir, so a case-sensitive /nix volume gets `x/xterm`.
+      ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin "--disable-mixed-case";
+    postInstall = old.postInstall + ''
+      rm -f $out/lib/terminfo
+    '';
+  });
+
+  # OpenSSL for the bundled Python (ssl, urllib; `requests` uses certifi instead), bundled first
+  # like ncursesPortable. nixpkgs' default CA file is the Nix profile's bundle (macOS) or
+  # /etc/ssl/certs/ca-certificates.crt (Linux, missing on RHEL-likes), and the default dir is
+  # in the store. The patch lets the default file be a `:`-separated list, the first one that
+  # loads is used; the hashed dirs are searched in addition. NIX_SSL_CERT_FILE, SSL_CERT_FILE
+  # and SSL_CERT_DIR still take precedence.
+  opensslPortable =
+    let
+      files =
+        if pkgs.stdenv.hostPlatform.isDarwin then
+          [ "/etc/ssl/cert.pem" ] # system bundle
+        else
+          [
+            "/etc/ssl/certs/ca-certificates.crt" # Debian, Ubuntu, Arch, Alpine, Gentoo, NixOS
+            "/etc/pki/tls/certs/ca-bundle.crt" # RHEL, CentOS, Fedora, Amazon Linux
+            "/etc/ssl/ca-bundle.pem" # openSUSE
+            "/etc/ssl/cert.pem" # Alpine, Void
+          ];
+      dirs = [
+        "/etc/ssl/certs" # Debian, Ubuntu, Arch, openSUSE
+      ]
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+        "/etc/pki/ca-trust/extracted/pem/directory-hash" # RHEL 9
+      ];
+      file = lib.concatStringsSep ":" files;
+      dir = lib.concatStringsSep ":" dirs;
+    in
+    pkgs.openssl.overrideAttrs (old: {
+      patches = old.patches ++ [ ./patches/openssl-default-cert-file-list.patch ];
+      postPatch = (old.postPatch or "") + ''
+        sed -i include/internal/common.h \
+          -e 's|^#define X509_CERT_FILE "/[^"]*"$|#define X509_CERT_FILE "${file}"|' \
+          -e 's|^#define X509_CERT_DIR OPENSSLDIR "/certs"$|#define X509_CERT_DIR "${dir}"|'
+        grep -q '^#define X509_CERT_FILE "${file}"$' include/internal/common.h
+        grep -q '^#define X509_CERT_DIR "${dir}"$' include/internal/common.h
+      '';
+      # Only libssl/libcrypto are bundled, as before (the engines/providers were never bundled:
+      # their dir is in the store)
+      postInstall = (old.postInstall or "") + ''
+        rm -rf $out/lib/engines-3 $out/lib/ossl-modules
+      '';
+      doCheck = false;
+    });
+
   riskEnvsCheck = ''
     quiet=0
     case " $* " in
@@ -66,27 +191,6 @@ let
     lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && isLLDB) ''
       export LLDB_DEBUGSERVER_PATH="$dir/bin/lldb-server"
     ''
-    + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-      export TERMINFO_DIRS=${
-        lib.concatStringsSep ":" [
-          # Fix issue Linux https://github.com/pwndbg/pwndbg/issues/2531
-          "/etc/terminfo" # Debian, Fedora, Gentoo
-          "/lib/terminfo" # Debian
-          "/usr/share/terminfo" # upstream default, probably all FHS-based distros
-          "/run/current-system/sw/share/terminfo" # NixOS
-          "$dir/share/terminfo"
-        ]
-      }
-    ''
-    + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-      export TERMINFO_DIRS=${
-        lib.concatStringsSep ":" [
-          # Fix issue Darwin https://github.com/pwndbg/pwndbg/issues/2531
-          "/usr/share/terminfo" # upstream default, probably all FHS-based distros
-          "$dir/share/terminfo"
-        ]
-      }
-    ''
     + ''
       export PYTHONNOUSERSITE=1
       export __PYVENV_LAUNCHER__="$dir/bin/python3"
@@ -127,7 +231,14 @@ let
     '';
 
   pwndbgGdbBundled = bundler (
-    (lib.optionals (pkgs.libffi_portable != null) [
+    [
+      "${lib.getLib ncursesPortable}/lib/"
+      "lib/"
+
+      "${lib.getLib opensslPortable}/lib/"
+      "lib/"
+    ]
+    ++ (lib.optionals (pkgs.libffi_portable != null) [
       "${lib.getLib pkgs.libffi_portable}/lib/"
       "lib/"
     ])
@@ -165,7 +276,14 @@ let
   );
 
   pwndbgLldbBundled = bundler (
-    (lib.optionals (pkgs.libffi_portable != null) [
+    [
+      "${lib.getLib ncursesPortable}/lib/"
+      "lib/"
+
+      "${lib.getLib opensslPortable}/lib/"
+      "lib/"
+    ]
+    ++ (lib.optionals (pkgs.libffi_portable != null) [
       "${lib.getLib pkgs.libffi_portable}/lib/"
       "lib/"
     ])
@@ -227,10 +345,6 @@ let
 
         # EXTERNALLY-MANAGED info
         echo -e "[externally-managed]\nError=This is a pwndbg-portable installation.\n Installing additional dependencies is not supported." > $out/pwndbg/lib/${python3.libPrefix}/EXTERNALLY-MANAGED
-
-        # copy extra files
-        mkdir -p $out/pwndbg/share/
-        cp -rf ${lib.getLib pkgs.ncurses}/share/terminfo/ $out/pwndbg/share/
 
         # fix python "subprocess.py" to use "/bin/sh" and not the nix'ed version, otherwise "gdb-pt-dump" is broken
         sed -i 's@/nix/store/.*/bin/sh@/bin/sh@' $out/pwndbg/lib/${python3.libPrefix}/subprocess.py
