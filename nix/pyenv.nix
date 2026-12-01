@@ -310,6 +310,7 @@ let
       {
         python3,
         cmake,
+        stdenv,
       }:
       prev.jpype1.overrideAttrs (
         old:
@@ -329,6 +330,19 @@ let
               cmake
             ]
             ++ final.resolveBuildSystem { scikit-build-core = [ ]; };
+        }
+        # Fixes for cross builds:
+        # - scikit-build-core passes the include dir of the build-platform interpreter to CMake
+        #   (e.g. "LONG_BIT definition appears wrong" on 32-bit targets),
+        # - the post-build linkage check calls an unprefixed `readelf`.
+        // lib.optionalAttrs ((isBuildSource old) && isCross) {
+          env = (old.env or { }) // {
+            CMAKE_ARGS = "-DPython3_INCLUDE_DIR=${python3}/include/${python3.libPrefix}";
+          };
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace native/CMakeLists.txt \
+              --replace-fail 'readelf -d' '${stdenv.cc.targetPrefix}readelf -d'
+          '';
         }
       )
     ) { };
