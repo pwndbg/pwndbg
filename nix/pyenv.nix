@@ -314,7 +314,7 @@ let
               python3
             ];
         }
-        // lib.optionalAttrs ((isBuildSource old) && old.version == "1.7.1") {
+        // lib.optionalAttrs ((isBuildSource old) && lib.versionAtLeast old.version "1.7") {
           nativeBuildInputs =
             old.nativeBuildInputs
             ++ [
