@@ -122,7 +122,7 @@ class _ClassRoPtr:
 
     def name(self) -> bytes:
         ptr = pwndbg.aglib.memory.read_pointer_width(self._ptr + 24)
-        return pwndbg.aglib.memory.string(ptr)
+        return bytes(pwndbg.aglib.memory.string(ptr))
 
     def flags(self) -> int:
         return pwndbg.aglib.memory.u32(self._ptr)
@@ -188,7 +188,7 @@ class _ClassRwExtPtr:
         ptr = pwndbg.aglib.memory.read_pointer_width(self._ptr + 4 * pwndbg.aglib.typeinfo.ptrsize)
         if ptr == 0:
             return None
-        return pwndbg.aglib.memory.string(ptr)
+        return bytes(pwndbg.aglib.memory.string(ptr))
 
     def version(self) -> int:
         return pwndbg.aglib.memory.u32(self._ptr + 5 * pwndbg.aglib.typeinfo.ptrsize)
@@ -652,8 +652,10 @@ class InstanceVariable:
         """
         The name of this instance variable.
         """
-        return pwndbg.aglib.memory.string(
-            pwndbg.aglib.memory.read_pointer_width(self._ptr + pwndbg.aglib.typeinfo.ptrsize)
+        return bytes(
+            pwndbg.aglib.memory.string(
+                pwndbg.aglib.memory.read_pointer_width(self._ptr + pwndbg.aglib.typeinfo.ptrsize)
+            )
         )
 
     @property
@@ -661,8 +663,12 @@ class InstanceVariable:
         """
         The name of the type of this instance variable.
         """
-        return pwndbg.aglib.memory.string(
-            pwndbg.aglib.memory.read_pointer_width(self._ptr + pwndbg.aglib.typeinfo.ptrsize * 2)
+        return bytes(
+            pwndbg.aglib.memory.string(
+                pwndbg.aglib.memory.read_pointer_width(
+                    self._ptr + pwndbg.aglib.typeinfo.ptrsize * 2
+                )
+            )
         )
 
     @property
@@ -695,15 +701,17 @@ class ClassProperty:
         """
         The name of this class property.
         """
-        return pwndbg.aglib.memory.string(pwndbg.aglib.memory.read_pointer_width(self._ptr))
+        return bytes(pwndbg.aglib.memory.string(pwndbg.aglib.memory.read_pointer_width(self._ptr)))
 
     @property
     def value(self) -> bytes:
         """
         The value of this property.
         """
-        return pwndbg.aglib.memory.string(
-            pwndbg.aglib.memory.read_pointer_width(self._ptr + pwndbg.aglib.typeinfo.ptrsize)
+        return bytes(
+            pwndbg.aglib.memory.string(
+                pwndbg.aglib.memory.read_pointer_width(self._ptr + pwndbg.aglib.typeinfo.ptrsize)
+            )
         )
 
 
@@ -736,7 +744,7 @@ class Selector:
         # name of the selector, then, we can simply follow its identity pointer.
         #
         # [1]: https://web.archive.org/web/20161010081824/http://unixjunkie.blogspot.com/2006/02/nil-and-nil.html
-        return pwndbg.aglib.memory.string(self._ptr)
+        return bytes(pwndbg.aglib.memory.string(self._ptr))
 
 
 class Method:
@@ -801,7 +809,7 @@ class Method:
                 pwndbg.aglib.memory.read_pointer_width(base + pwndbg.aglib.typeinfo.ptrsize)
             )
 
-        return pwndbg.aglib.memory.string(addr)
+        return bytes(pwndbg.aglib.memory.string(addr))
 
     @property
     def imp(self) -> int:

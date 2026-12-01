@@ -799,7 +799,7 @@ def parse(
     and all arguments after the split being returned as-is. In this case the
     return value is a tuple.
     """
-    raw = None
+    raw: list[str] | None = None
     if raw_marker is not None:
         # Always return something, even if we match nothing.
         raw = []

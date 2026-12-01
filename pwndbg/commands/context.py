@@ -566,7 +566,7 @@ def contextsearch(needle: str, section: str | None = None) -> None:
 
 
 # Watches
-expressions = []
+expressions: list[tuple[str, str]] = []
 
 parser = argparse.ArgumentParser(
     description="""

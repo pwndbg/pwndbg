@@ -156,7 +156,7 @@ class FormatOpts:
     def fmt_str(self, val: str) -> str:
         return json.dumps(val)
 
-    def fmt_bytes(self, val: bytes) -> str:
+    def fmt_bytes(self, val: bytes | bytearray) -> str:
         try:
             return self.fmt_str(val.decode("utf8"))
         except UnicodeDecodeError:
@@ -245,11 +245,11 @@ def _cyclic_helper(val: Any, seen: set[int]) -> bool:
     return False
 
 
-def load_uint(data: bytes, endian: Literal["little", "big"] | None = None) -> int:
+def load_uint(data: bytes | bytearray, endian: Literal["little", "big"] | None = None) -> int:
     return int.from_bytes(data, endian or pwndbg.aglib.arch.endian)
 
 
-def load_int(data: bytes) -> int:
+def load_int(data: bytes | bytearray) -> int:
     n = load_uint(data)
     wrap = 1 << (len(data) * 8 - 1)
     if n >= wrap:
@@ -257,7 +257,7 @@ def load_int(data: bytes) -> int:
     return n
 
 
-def load_float(data: bytes) -> float:
+def load_float(data: bytes | bytearray) -> float:
     endian = ">" if pwndbg.aglib.arch.endian == "big" else "<"
     if len(data) == 4:
         return struct.unpack(endian + "f", data)[0]
@@ -398,7 +398,7 @@ def get_type_start(addr: int | None = None) -> int | None:
     return _guess_moduledata_types()
 
 
-def read_varint_str(addr: int) -> bytes:
+def read_varint_str(addr: int) -> bytes | bytearray:
     """
     Read a length-prefix string encoded with Go's variable length encoding.
 
@@ -421,7 +421,7 @@ def read_varint_str(addr: int) -> bytes:
     return pwndbg.aglib.memory.read(addr, strlen)
 
 
-def read_type_name(addr: int) -> bytes:
+def read_type_name(addr: int) -> bytes | bytearray:
     """
     Reads a Go type name given the address to the name.
 

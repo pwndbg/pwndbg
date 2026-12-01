@@ -66,7 +66,7 @@ def load_color_scheme() -> None:
 
 
 def hexdump(
-    data: bytes,
+    data: bytes | bytearray,
     address: int = 0,
     width: int = 16,
     group_width: int = 4,
