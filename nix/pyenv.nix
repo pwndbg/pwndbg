@@ -302,8 +302,6 @@ let
       {
         python3,
         cmake,
-        jdk_headless,
-        ant,
       }:
       prev.jpype1.overrideAttrs (
         old:
@@ -314,13 +312,13 @@ let
               python3
             ];
         }
-        // lib.optionalAttrs ((isBuildSource old) && lib.versionAtLeast old.version "1.7") {
+        # jpype1 >= 1.8 ships org.jpype.jar in the sdist and builds with a bundled jni.h,
+        # so only cmake + scikit-build-core are needed (no JDK/ant).
+        // lib.optionalAttrs ((isBuildSource old) && lib.versionAtLeast old.version "1.8") {
           nativeBuildInputs =
             old.nativeBuildInputs
             ++ [
               cmake
-              jdk_headless
-              ant
             ]
             ++ final.resolveBuildSystem { scikit-build-core = [ ]; };
         }
