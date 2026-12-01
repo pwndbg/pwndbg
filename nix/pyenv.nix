@@ -46,8 +46,8 @@ let
     "requests"
     "six"
     "sortedcontainers"
-    "python-dateutil"
     "tabulate"
+    "tzdata"
     "wcwidth"
     "ropgadget"
     "zstandard"
@@ -117,6 +117,9 @@ let
     "platformdirs"
     # end of decomp2dbg deps
   ];
+  pkgsNeedHatchlingFancyReadme = [
+    "python-dateutil"
+  ];
   pkgsNeedPoetry = [
     "pt"
     "rich"
@@ -142,6 +145,11 @@ let
     (genPkgsNeeded pkgsNeedSetuptools [ "setuptools" ] final prev)
     // (genPkgsNeeded pkgsNeedFlitcore [ "flit-core" ] final prev)
     // (genPkgsNeeded pkgsNeedHatchling [ "hatchling" "hatch-vcs" ] final prev)
+    // (genPkgsNeeded pkgsNeedHatchlingFancyReadme [
+      "hatchling"
+      "hatch-vcs"
+      "hatch-fancy-pypi-readme"
+    ] final prev)
     // (genPkgsNeeded pkgsNeedPoetry [ "poetry-core" ] final prev);
 
   dummy = pkgs.runCommand "dummy" { } "mkdir $out";
