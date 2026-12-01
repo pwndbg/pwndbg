@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import gdb
 
 import pwndbg.aglib.vmmap
@@ -21,7 +23,7 @@ def convenience_int(name: str) -> int | None:
     return None if value is None else int(value)
 
 
-def test_heap_and_stack_convenience_variables(start_binary):
+def test_heap_and_stack_convenience_variables(start_binary: Callable[..., None]) -> None:
     start_binary(HEAP_BINARY)
 
     # At the first instruction malloc has not run yet, so there is no heap.
@@ -41,7 +43,7 @@ def test_heap_and_stack_convenience_variables(start_binary):
     assert int(gdb.parse_and_eval("$heap + 0x10")) == heap_start + 0x10
 
 
-def test_stale_convenience_variable_is_cleared(start_binary):
+def test_stale_convenience_variable_is_cleared(start_binary: Callable[..., None]) -> None:
     start_binary(HEAP_BINARY)
 
     # Pretend $heap was set at an earlier stop for a heap mapping that has
