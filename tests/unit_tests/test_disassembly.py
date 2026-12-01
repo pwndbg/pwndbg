@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections
+from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -66,6 +67,19 @@ def _setup_near_env(monkeypatch: pytest.MonkeyPatch, pc_addr: int) -> None:
     )
 
 
+def _make_prev_getter(
+    remaining_past: list[SimpleNamespace],
+) -> Callable[..., tuple[SimpleNamespace, CacheSource] | None]:
+    def fake_get_previous(
+        *args: object, **kwargs: object
+    ) -> tuple[SimpleNamespace, CacheSource] | None:
+        if remaining_past:
+            return remaining_past.pop(), CacheSource.LINKED_LIST_DYNAMIC
+        return None
+
+    return fake_get_previous
+
+
 @pytest.mark.parametrize("past_count", [0, 1, 2, 3, 5])
 def test_near_looping_instruction_preserves_pc_and_next(
     monkeypatch: pytest.MonkeyPatch, past_count: int
@@ -76,11 +90,6 @@ def test_near_looping_instruction_preserves_pc_and_next(
 
     remaining_past = [_make_fake_insn(loop_addr, loop_addr) for _ in range(past_count)]
 
-    def fake_get_previous_instruction(*args: object, **kwargs: object):
-        if remaining_past:
-            return remaining_past.pop(), CacheSource.LINKED_LIST_DYNAMIC
-        return None
-
     created_forward: list[SimpleNamespace] = []
 
     def fake_one(address: int, *args: object, **kwargs: object) -> SimpleNamespace:
@@ -88,7 +97,7 @@ def test_near_looping_instruction_preserves_pc_and_next(
         created_forward.append(insn)
         return insn
 
-    monkeypatch.setattr(disassembly, "get_previous_instruction", fake_get_previous_instruction)
+    monkeypatch.setattr(disassembly, "get_previous_instruction", _make_prev_getter(remaining_past))
     monkeypatch.setattr(disassembly, "one", fake_one)
 
     insns, index_of_pc, _ = disassembly.near(
@@ -120,17 +129,12 @@ def test_near_looping_instruction_with_mixed_history_and_exit(
     ]
     created_forward: list[SimpleNamespace] = []
 
-    def fake_get_previous(*args: object, **kwargs: object):
-        if remaining_past:
-            return remaining_past.pop(), CacheSource.LINKED_LIST_DYNAMIC
-        return None
-
     def fake_one_loop(address: int, *args: object, **kwargs: object) -> SimpleNamespace:
         insn = _make_fake_insn(address, loop_addr)
         created_forward.append(insn)
         return insn
 
-    monkeypatch.setattr(disassembly, "get_previous_instruction", fake_get_previous)
+    monkeypatch.setattr(disassembly, "get_previous_instruction", _make_prev_getter(remaining_past))
     monkeypatch.setattr(disassembly, "one", fake_one_loop)
 
     insns, index_of_pc, _ = disassembly.near(
@@ -147,7 +151,7 @@ def test_near_looping_instruction_with_mixed_history_and_exit(
     assert insns[index_of_pc] is created_forward[0]
 
     # Case 2: repeating past + current, exiting to a different instruction stops trimming
-    remaining_past = [
+    case2_past = [
         _make_fake_insn(loop_addr, loop_addr),
         _make_fake_insn(loop_addr, loop_addr),
     ]
@@ -157,6 +161,7 @@ def test_near_looping_instruction_with_mixed_history_and_exit(
         nxt = next(targets, address + 1)
         return _make_fake_insn(address, nxt)
 
+    monkeypatch.setattr(disassembly, "get_previous_instruction", _make_prev_getter(case2_past))
     monkeypatch.setattr(disassembly, "one", fake_one_exit)
 
     insns, index_of_pc, _ = disassembly.near(
