@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 
+from elftools.common.exceptions import ELFError
+
 import pwndbg
 import pwndbg.aglib
 import pwndbg.aglib.elf
@@ -77,7 +79,7 @@ def xinfo_mmap_file(page: Page, addr: int) -> None:
             for seg in pwndbg.aglib.elf.get_containing_segments(file_name, region_start, addr)
             if seg["p_type"] == "PT_LOAD"
         ]
-    except OSError:
+    except (OSError, ELFError):
         containing_loads = []
 
     for segment in containing_loads:
@@ -98,7 +100,7 @@ def xinfo_mmap_file(page: Page, addr: int) -> None:
         containing_sections = pwndbg.aglib.elf.get_containing_sections(
             file_name, region_start, addr
         )
-    except OSError:
+    except (OSError, ELFError):
         containing_sections = []
     if len(containing_sections) > 0:
         print("\n Containing ELF sections:")
