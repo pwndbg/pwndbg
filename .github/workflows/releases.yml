@@ -117,6 +117,9 @@ jobs:
     - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
         nix_path: nixpkgs=channel:nixos-unstable
+        # Nix >= 2.36 ships no x86_64-darwin installer; 2.35.2 is the last one that does
+        install_url: ${{ matrix.os == 'macos-15-intel' && 'https://releases.nixos.org/nix/nix-2.35.2/install' || '' }}
+        install_sha256: ${{ matrix.os == 'macos-15-intel' && '9adda97297d9e8ab360df95c729eabff4f4f93d6db091953c3a68f29e3fb130c' || '' }}
 
     - name: build ${{ matrix.attribute }}
       run: nix build '.#${{ matrix.attribute }}' --accept-flake-config -o dist-tarball
