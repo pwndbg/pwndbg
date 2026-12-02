@@ -45,14 +45,10 @@ lldb = [
     # Optional? for better LLDB REPL behaviour on python builds that use libeedit.
     'gnureadline>=8.2.13,<9; sys_platform != "win32"',
     'pyreadline3>=3.5.6,<4; sys_platform == "win32"',
-    # post2 is not on the loong64 mirror yet
-    "lldb-for-pwndbg==23.1.6.post2 ; platform_machine != 'loongarch64' or platform_system != 'Linux'",
-    "lldb-for-pwndbg==23.1.6.post1 ; platform_machine == 'loongarch64' and platform_system == 'Linux'",
+    "lldb-for-pwndbg==23.1.6.post2",
 ]
 gdb = [
-    # post5 only fixes macOS (gdb segfaulted at startup on macOS < 27); Linux wheels are unchanged
-    'gdb-for-pwndbg==18.1.0.post5; sys_platform == "darwin"',
-    'gdb-for-pwndbg==18.1.0.post4; sys_platform != "darwin"',
+    "gdb-for-pwndbg==18.1.0.post5",
 ]
 
 [dependency-groups]
