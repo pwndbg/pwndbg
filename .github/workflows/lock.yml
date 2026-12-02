@@ -40,7 +40,6 @@ jobs:
         os: [
             ubuntu-latest,  # x86_64-linux
             ubuntu-24.04-arm,  # aarch64-linux
-            macos-15-intel,  # x86_64-darwin
             macos-15,  # aarch64-darwin
           ]
     runs-on: ${{ matrix.os }}
@@ -50,12 +49,9 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-unstable
-          # Nix >= 2.36 ships no x86_64-darwin installer; 2.35.2 is the last one that does
-          install_url: ${{ matrix.os == 'macos-15-intel' && 'https://releases.nixos.org/nix/nix-2.35.2/install' || '' }}
-          install_sha256: ${{ matrix.os == 'macos-15-intel' && '9adda97297d9e8ab360df95c729eabff4f4f93d6db091953c3a68f29e3fb130c' || '' }}
       - name: configure cache
         if: github.ref == 'refs/heads/dev'
-        uses: cachix/cachix-action@728b2fd5fb64ac6c78700f653f1e76502820ff3d # main (unreleased, cachix/cachix-action#228: Cachix 1.11.1 on Intel macOS)
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: pwndbg
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
@@ -80,7 +76,6 @@ jobs:
         os: [
             ubuntu-latest, # x86_64-linux
             ubuntu-24.04-arm, # aarch64-linux
-            macos-15-intel, # x86_64-darwin
             macos-15, # aarch64-darwin
           ]
     runs-on: ${{ matrix.os }}
@@ -90,12 +85,9 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-unstable
-          # Nix >= 2.36 ships no x86_64-darwin installer; 2.35.2 is the last one that does
-          install_url: ${{ matrix.os == 'macos-15-intel' && 'https://releases.nixos.org/nix/nix-2.35.2/install' || '' }}
-          install_sha256: ${{ matrix.os == 'macos-15-intel' && '9adda97297d9e8ab360df95c729eabff4f4f93d6db091953c3a68f29e3fb130c' || '' }}
       - name: configure cache
         if: github.ref == 'refs/heads/dev'
-        uses: cachix/cachix-action@728b2fd5fb64ac6c78700f653f1e76502820ff3d # main (unreleased, cachix/cachix-action#228: Cachix 1.11.1 on Intel macOS)
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: pwndbg
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
