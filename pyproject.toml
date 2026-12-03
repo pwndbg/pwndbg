@@ -22,7 +22,7 @@ dependencies = [
     "ipython>=8.39.0,<9 ; python_full_version < '3.12'",
     "ipython>=8.39.0,<10 ; python_full_version >= '3.12'",
     # Optional? only for 'ropgadget' command
-    "ropgadget==7.6",
+    "ropgadget==7.7",
     # Optional? only for 'ai' commands
     "requests>=2.34.2,<3",
     # Optional? only for pretty print traceback
@@ -171,11 +171,13 @@ select = [
 default-groups = []
 exclude-newer-package = { gdb-for-pwndbg = false, lldb-for-pwndbg = false, uv = false, ruff = false }
 constraint-dependencies = [
-    # cryptography (pwntools -> paramiko) >= 49 ships no x86_64 macOS wheels (universal2 was
-    # replaced by arm64-only), so keep the last release that has them there. The lower bound on
-    # the other platforms is what makes uv lock the two versions separately.
+    # cryptography >= 49 and bcrypt >= 5.1 (pwntools -> paramiko) ship no x86_64 macOS wheels
+    # (universal2 was replaced by arm64-only), so keep the last releases that have them there.
+    # The lower bounds on the other platforms are what make uv lock two versions of each.
     "cryptography>=48.0.1,<49 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "cryptography>=51.0.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "bcrypt>=5.0.0,<5.1 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "bcrypt>=5.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 
 [tool.ruff.lint.flake8-builtins]
