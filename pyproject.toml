@@ -71,8 +71,7 @@ lint = [
     "vermin>=1.8.0,<2",
 ]
 tests = [
-    # Newer versions of pytest break CI on GitHub
-    "pytest==8.0.2",
+    "pytest>=9.2.0,<10",
     "coverage[toml]>=7.5.0,<8",
 ]
 docs = [
