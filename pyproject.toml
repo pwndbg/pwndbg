@@ -38,6 +38,10 @@ dependencies = [
     # For installing the decompiler plugins (we don't actually use it as a python library).
     # If you bump this, also bump the pwndbg/commands/decompiler_integration.py:d2d_required* variables.
     "decomp2dbg==3.14.1",
+    # Not used directly, only constrains decomp2dbg's own dependency: decomp2dbg 3.x imports
+    # `libbs.plugin_installer.LibBSPluginInstaller`, which libbs 3 (now a shim over `declib`)
+    # no longer has. Drop this when bumping decomp2dbg to 4.x (it depends on declib instead).
+    "libbs>=2.16.5,<3",
 ]
 
 [project.optional-dependencies]
