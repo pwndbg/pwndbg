@@ -67,7 +67,7 @@ dev = [
 ]
 lint = [
     "mypy>=1.18.2,<2",
-    "ruff==0.15.9",
+    "ruff==0.17.6",
     "vermin>=1.8.0,<2",
 ]
 tests = [
@@ -139,6 +139,7 @@ ignore = [
     "B905",    # flake8-bugbear zip-without-explicit-strict
     # We want to unignore the below lints, but they currently return too many errors
     "PLR0913", # pylint-refactor too-many-arguments
+    "PLR0917", # pylint-refactor too-many-positional-arguments
     "PLR0915", # pylint-refactor too-many-return-statements
     "PLR1704", # pylint-refactor redefined-argument-from-local (this will probably also catch some bugs)
     "PLR2004", # pylint-refactor magic-value-comparison
