@@ -22,7 +22,7 @@ dependencies = [
     "ipython>=8.39.0,<9 ; python_full_version < '3.12'",
     "ipython>=8.39.0,<10 ; python_full_version >= '3.12'",
     # Optional? only for 'ropgadget' command
-    "ropgadget==7.6",
+    "ropgadget==7.7",
     # Optional? only for 'ai' commands
     "requests>=2.34.2,<3",
     # Optional? only for pretty print traceback
@@ -38,6 +38,10 @@ dependencies = [
     # For installing the decompiler plugins (we don't actually use it as a python library).
     # If you bump this, also bump the pwndbg/commands/decompiler_integration.py:d2d_required* variables.
     "decomp2dbg==3.14.1",
+    # Not used directly, only constrains decomp2dbg's own dependency: decomp2dbg 3.x imports
+    # `libbs.plugin_installer.LibBSPluginInstaller`, which libbs 3 (now a shim over `declib`)
+    # no longer has. Drop this when bumping decomp2dbg to 4.x (it depends on declib instead).
+    "libbs>=2.16.5,<3",
 ]
 
 [project.optional-dependencies]
@@ -170,6 +174,15 @@ select = [
 [tool.uv]
 default-groups = []
 exclude-newer-package = { gdb-for-pwndbg = false, lldb-for-pwndbg = false, uv = false, ruff = false }
+constraint-dependencies = [
+    # cryptography >= 49 and bcrypt >= 5.1 (pwntools -> paramiko) ship no x86_64 macOS wheels
+    # (universal2 was replaced by arm64-only), so keep the last releases that have them there.
+    # The lower bounds on the other platforms are what make uv lock two versions of each.
+    "cryptography>=48.0.1,<49 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography>=51.0.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "bcrypt>=5.0.0,<5.1 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "bcrypt>=5.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 
 [tool.ruff.lint.flake8-builtins]
 builtins-ignorelist = [

@@ -114,7 +114,6 @@ let
     # decomp2dbg deps
     "decomp2dbg"
     "filelock"
-    "platformdirs"
     # end of decomp2dbg deps
   ];
   pkgsNeedHatchlingFancyReadme = [
@@ -162,6 +161,12 @@ let
 
     # ziglang is only supported on few platforms
     ziglang = prev.ziglang.override {
+      sourcePreference = "wheel";
+    };
+
+    # platformdirs >= 4.14.6 builds with the python-sbom hatch hook, which build-system-pkgs
+    # doesn't have. It is pure Python, so just use the wheel.
+    platformdirs = prev.platformdirs.override {
       sourcePreference = "wheel";
     };
 
