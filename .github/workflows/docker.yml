@@ -102,7 +102,7 @@ jobs:
           docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
             set -euo pipefail
             # Needed to prevent race conditions - prebuild binaries and create libpython symlink
-            make -C /pwndbg/tests/binaries/host -j4 all
+            uv run python3 -m tests.binaries.host -j4
             gdb --batch
 
             set +e
@@ -201,7 +201,7 @@ jobs:
           docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
             set -euo pipefail
             # Needed to prevent race conditions - prebuild binaries
-            make -C /pwndbg/tests/binaries/host -j4 all
+            uv run python3 -m tests.binaries.host -j4
 
             set +e
             echo "Running generic tests on gdb, generic tests on lldb, and cross-arch tests at the same time. This should take ~6-9 minutes, results outputted at the end..."

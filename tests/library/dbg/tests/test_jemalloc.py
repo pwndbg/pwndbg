@@ -5,6 +5,7 @@ import re
 import pytest
 
 from ....host import Controller
+from . import binary_unavailable_reason
 from . import get_binary
 from . import launch_to
 from . import pwndbg_test
@@ -12,9 +13,11 @@ from . import pwndbg_test
 HEAP_JEMALLOC_EXTENT_INFO = get_binary("heap_jemalloc_extent_info.native.out")
 HEAP_JEMALLOC_HEAP = get_binary("heap_jemalloc_heap.native.out")
 
+_UNAVAILABLE = binary_unavailable_reason(HEAP_JEMALLOC_EXTENT_INFO) or binary_unavailable_reason(
+    HEAP_JEMALLOC_HEAP
+)
 pytestmark = pytest.mark.skipif(
-    not (HEAP_JEMALLOC_EXTENT_INFO.exists() and HEAP_JEMALLOC_HEAP.exists()),
-    reason="jemalloc test binaries not built (needs a static jemalloc library)",
+    _UNAVAILABLE is not None, reason=f"jemalloc test binaries not available: {_UNAVAILABLE}"
 )
 # Relax address regex to accept different virtual address layouts (ASLR / jemalloc mappings).
 # Old pattern assumed addresses starting with 0x7ffff and a limited digit count which fails on some hosts.

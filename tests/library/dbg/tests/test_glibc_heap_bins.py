@@ -18,6 +18,8 @@ parametrize_glibc_versions = glibc_version_params(_BINS_BINARIES)
 
 BINARY = get_binary("heap_bins.native.out")
 GLIBC_2_43 = get_binary("heap_glibc2.43.native.out")
+INITIALIZED_HEAP = get_binary("initialized_heap.x86-64.out")
+INITIALIZED_HEAP_BIG_I386 = get_binary("initialized_heap_big.i386.out")
 
 
 @parametrize_glibc_versions
@@ -349,7 +351,7 @@ async def test_largebins_size_range_64bit(ctrl: Controller) -> None:
     Ensure the "largebins" command displays the correct largebin size ranges.
     This test targets 64-bit architectures.
     """
-    await launch_to(ctrl, get_binary("initialized_heap.x86-64.out"), "break_here")
+    await launch_to(ctrl, INITIALIZED_HEAP, "break_here")
 
     command_output = (await ctrl.execute_and_capture("largebins --verbose")).splitlines()[1:]
 
@@ -429,7 +431,7 @@ async def test_largebins_size_range_32bit_big(ctrl: Controller) -> None:
     Ensure the "largebins" command displays the correct largebin size ranges.
     This test targets 32-bit architectures with MALLOC_ALIGNMENT == 16.
     """
-    await launch_to(ctrl, get_binary("initialized_heap_big.i386.out"), "break_here")
+    await launch_to(ctrl, INITIALIZED_HEAP_BIG_I386, "break_here")
 
     command_output = (await ctrl.execute_and_capture("largebins --verbose")).splitlines()[1:]
 
@@ -509,7 +511,7 @@ async def test_smallbins_sizes_64bit(ctrl: Controller) -> None:
     Ensure the "smallbins" command displays the correct smallbin sizes.
     This test targets 64-bit architectures.
     """
-    await launch_to(ctrl, get_binary("initialized_heap.x86-64.out"), "break_here")
+    await launch_to(ctrl, INITIALIZED_HEAP, "break_here")
 
     command_output = (await ctrl.execute_and_capture("smallbins --verbose")).splitlines()[1:]
 
@@ -589,7 +591,7 @@ async def test_smallbins_sizes_32bit_big(ctrl: Controller) -> None:
     This test targets 32-bit architectures with MALLOC_ALIGNMENT == 16.
     """
 
-    await launch_to(ctrl, get_binary("initialized_heap_big.i386.out"), "break_here")
+    await launch_to(ctrl, INITIALIZED_HEAP_BIG_I386, "break_here")
 
     command_output = (await ctrl.execute_and_capture("smallbins --verbose")).splitlines()[1:]
 

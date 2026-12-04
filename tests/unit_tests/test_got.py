@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
-BINARY_PATH = "tests/binaries/host/reference-binary.native.out"
+from tests.binaries import host as test_binaries
+
+BINARY_PATH = str(test_binaries.path_of("reference-binary.native.out"))
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the GOT of a glibc ELF binary")
 @pytest.mark.skipif(not os.path.exists(BINARY_PATH), reason="test binary not built")
 def test_get_got_entry() -> None:
     import pwndbg.lib.got
