@@ -3,12 +3,10 @@ from __future__ import annotations
 from ....host import Controller
 from . import break_at_sym
 from . import get_binary
-from . import pwndbg_test
 
 MMAP_GAPS_BINARY = get_binary("mmap_gaps.native.out")
 
 
-@pwndbg_test
 async def test_dump_mmap_args(ctrl: Controller):
     """
     Tests dumpargs command on an xmmap call

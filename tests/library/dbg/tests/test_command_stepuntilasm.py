@@ -3,12 +3,10 @@ from __future__ import annotations
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 STEPUNTILASM_X64_BINARY = get_binary("stepuntilasm.x86-64.out")
 
 
-@pwndbg_test
 async def test_command_untilasm_x64(ctrl: Controller) -> None:
     await launch_to(ctrl, STEPUNTILASM_X64_BINARY, "break_here")
 

@@ -10,7 +10,6 @@ from . import get_binary
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
-from . import pwndbg_test
 
 _BINS_BINARIES = glibc_version_binaries("heap_bins")
 
@@ -23,7 +22,6 @@ INITIALIZED_HEAP_BIG_I386 = get_binary("initialized_heap_big.i386.out")
 
 
 @parametrize_glibc_versions
-@pwndbg_test
 async def test_heap_bins(ctrl: Controller, binary: Path) -> None:
     """
     Tests pwndbg.aglib.heap bins commands
@@ -211,7 +209,6 @@ async def test_heap_bins(ctrl: Controller, binary: Path) -> None:
     await ctrl.execute("bins")
 
 
-@pwndbg_test
 async def test_tcache_bins_respects_heap_dereference_limit(ctrl: Controller) -> None:
     """Ensure tcache rendering uses heap-dereference-limit for chains longer than seven."""
     import pwndbg.aglib.heap
@@ -244,7 +241,6 @@ async def test_tcache_bins_respects_heap_dereference_limit(ctrl: Controller) -> 
         assert hex(address) in output
 
 
-@pwndbg_test
 async def test_heap_bins_2_43(ctrl: Controller) -> None:
     """
     Tests pwndbg.aglib.heap bins commands (Only for glibc 2.43+ targets)
@@ -345,7 +341,6 @@ async def test_heap_bins_2_43(ctrl: Controller) -> None:
     assert pwndbg.aglib.vmmap.find(bin.fd_chain[0])
 
 
-@pwndbg_test
 async def test_largebins_size_range_64bit(ctrl: Controller) -> None:
     """
     Ensure the "largebins" command displays the correct largebin size ranges.
@@ -425,7 +420,6 @@ async def test_largebins_size_range_64bit(ctrl: Controller) -> None:
         assert size_range.split(":")[0] == expected[bin_index]
 
 
-@pwndbg_test
 async def test_largebins_size_range_32bit_big(ctrl: Controller) -> None:
     """
     Ensure the "largebins" command displays the correct largebin size ranges.
@@ -505,7 +499,6 @@ async def test_largebins_size_range_32bit_big(ctrl: Controller) -> None:
         assert size_range.split(":")[0] == expected[bin_index]
 
 
-@pwndbg_test
 async def test_smallbins_sizes_64bit(ctrl: Controller) -> None:
     """
     Ensure the "smallbins" command displays the correct smallbin sizes.
@@ -584,7 +577,6 @@ async def test_smallbins_sizes_64bit(ctrl: Controller) -> None:
         assert bin_size.split(":")[0] == expected[bin_index]
 
 
-@pwndbg_test
 async def test_smallbins_sizes_32bit_big(ctrl: Controller) -> None:
     """
     Ensure the "smallbins" command displays the correct smallbin sizes.
@@ -665,7 +657,6 @@ async def test_smallbins_sizes_32bit_big(ctrl: Controller) -> None:
 
 
 @parametrize_glibc_versions
-@pwndbg_test
 async def test_heap_corruption_low_dereference(ctrl: Controller, binary: Path) -> None:
     """
     Tests that the bins corruption check doesn't report

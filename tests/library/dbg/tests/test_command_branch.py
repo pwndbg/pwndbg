@@ -8,12 +8,10 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 CONDBR_X64_BINARY = get_binary("conditional_branch_breakpoints.x86-64.out")
 
 
-@pwndbg_test
 @pytest.mark.parametrize("binary", [CONDBR_X64_BINARY], ids=["x86-64"])
 async def test_command_break_if_x64(ctrl: Controller, binary: Path) -> None:
     """
