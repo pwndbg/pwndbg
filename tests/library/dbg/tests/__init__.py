@@ -1,41 +1,25 @@
 from __future__ import annotations
 
-import functools
 from collections.abc import Callable
-from collections.abc import Coroutine
-from inspect import signature
 from pathlib import Path
 from typing import Any
-from typing import Concatenate
-from typing import ParamSpec
+from typing import TypeVar
 
 import pytest
 
-from .... import host
 from ....binaries import host as test_binaries
 from ....binaries.host import targets as test_binary_targets
 from ....host import Controller
 
-T = ParamSpec("T")
+F = TypeVar("F", bound=Callable[..., Any])
 
 
-def pwndbg_test(
-    test: Callable[Concatenate[Controller, T], Coroutine[Any, Any, None]],
-) -> Callable[T, None]:
-    @functools.wraps(test)
-    def inner_test(*args: T.args, **kwargs: T.kwargs) -> None:
-        async def _test(controller: Controller) -> None:
-            await test(controller, *args, **kwargs)
-
-        print(f"[+] Launching test {test.__name__} asynchronously")
-        host.start(_test)
-
-    # Remove the controller from the signature, as seen by Pytest.
-    sig = signature(inner_test)
-    sig = sig.replace(parameters=tuple(sig.parameters.values())[1:])
-    inner_test.__signature__ = sig  # type: ignore[attr-defined]
-
-    return inner_test
+def pwndbg_test(test: F) -> F:
+    """
+    Not needed anymore: tests/library/dbg/conftest.py runs every `async def`
+    test in the debugger. Kept so that tests written with it still work.
+    """
+    return test
 
 
 def get_binary(name: str) -> Path:

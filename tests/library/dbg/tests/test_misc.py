@@ -12,7 +12,7 @@ STACK_COMMANDS: list[tuple[str, list[str], str, str]] = [
 
 
 @pwndbg_test
-async def test_list_and_filter_commands_filter(_ctrl: Controller):
+async def test_list_and_filter_commands_filter(ctrl: Controller):
     from pwndbg.commands.pwndbg_ import list_and_filter_commands
 
     for cmd in STACK_COMMANDS:
@@ -20,7 +20,7 @@ async def test_list_and_filter_commands_filter(_ctrl: Controller):
 
 
 @pwndbg_test
-async def test_list_and_filter_commands_full_list(_ctrl: Controller):
+async def test_list_and_filter_commands_full_list(ctrl: Controller):
     import pwndbg.commands
     from pwndbg.commands.pwndbg_ import list_and_filter_commands
 
