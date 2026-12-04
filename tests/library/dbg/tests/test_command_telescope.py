@@ -9,6 +9,7 @@ from . import launch_to
 from . import pwndbg_test
 
 TELESCOPE_BINARY = get_binary("telescope_binary.native.out")
+LINKED_LISTS_BINARY = get_binary("linked-lists.native.out")
 
 
 @pwndbg_test
@@ -206,7 +207,7 @@ async def test_command_telescope_truncated_chain_uses_right_arrow(ctrl: Controll
 
     See https://github.com/pwndbg/pwndbg/issues/4114
     """
-    await ctrl.launch(get_binary("linked-lists.native.out"))
+    await ctrl.launch(LINKED_LISTS_BINARY)
 
     # &node_a.next -> node_b -> node_b.value (1, not a pointer, chain ends here)
     await ctrl.execute("set dereference-limit 2")

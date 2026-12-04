@@ -86,7 +86,7 @@ HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 ```
 
-We import some convenience functions provided to us by [`tests/library/dbg/tests/__init__.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) and the [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) class which implements the debugger-agnostic control. The `get_binary` function returns a [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) from the [`binaries`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host) directory. You should be able to reuse the binaries in this folder for most tests, but if not feel free to add a new one.
+We import some convenience functions provided to us by [`tests/library/dbg/tests/__init__.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) and the [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) class which implements the debugger-agnostic control. The `get_binary` function returns the [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) of a binary built from the sources in the [`binaries`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host) directory. You should be able to reuse the binaries in this folder for most tests, but if not feel free to add a new one: a `<name>.native.c` source is built into `<name>.native.out` with the default flags, and the binaries that need other flags, sources or toolchains are declared in [`targets.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/binaries/host/targets.py). The test runner builds the binaries a test module refers to before it starts the tests, so call `get_binary` at module level, like below. A binary that can't be built on the host (e.g. a Linux-only one on macOS) makes the tests that launch it skip, with the reason; one that fails to build makes them fail. To build the binaries by hand, run `uv run python -m tests.binaries.host` (`--list` shows the ones that can't be built on the host, and why).
 
 Here's a function form the file:
 
@@ -168,6 +168,5 @@ Rather than write new per-version tests, we parametrize the existing tests over 
 
 ```bash
 ./scripts/download-test-libs.sh glibc # or musl (Note: this step needs Docker)
-make -C tests/binaries/host -j4 all
 ./tests.sh -d gdb -g dbg test_heap_glibc_versions
 ```

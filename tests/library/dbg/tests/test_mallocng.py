@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from ....host import Controller
+from . import binary_unavailable_reason
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
@@ -24,7 +25,7 @@ def _mallocng_binaries() -> list[Path]:
             continue
         for linkage in ("dynamic", "static"):
             bins.append(get_binary(f"heap_musl.musl-{ver}-{linkage}.out"))
-    return [b for b in bins if b.exists()]
+    return [b for b in bins if binary_unavailable_reason(b) is None]
 
 
 def _mallocng_id(binary: Path) -> str:

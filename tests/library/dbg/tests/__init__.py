@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import functools
-import os
-import re
 from collections.abc import Callable
 from collections.abc import Coroutine
 from inspect import signature
@@ -14,9 +12,9 @@ from typing import ParamSpec
 import pytest
 
 from .... import host
+from ....binaries import host as test_binaries
+from ....binaries.host import targets as test_binary_targets
 from ....host import Controller
-
-BINARIES_PATH = os.environ.get("TEST_BINARIES_ROOT", "/")
 
 T = ParamSpec("T")
 
@@ -41,20 +39,36 @@ def pwndbg_test(
 
 
 def get_binary(name: str) -> Path:
-    return Path(BINARIES_PATH) / name
+    """
+    The path of a test binary (see tests/binaries/host/targets.py).
+
+    The test runner builds the binaries a test module refers to at module level
+    or in the test parameters, before it starts the tests. So call this at
+    module level, not in a test.
+    """
+    return test_binaries.path_of(name)
 
 
-def _dockerfile_versions(libc: str) -> list[str]:
-    dockerfile = Path(__file__).resolve().parents[4] / f"Dockerfile.{libc}-test-libs"
-    return re.findall(r"(?m)^FROM base-builder AS build-([0-9][0-9.]*)", dockerfile.read_text())
+def get_source(name: str) -> Path:
+    """
+    The path of a source file in tests/binaries/host.
+    """
+    return test_binaries.SOURCES_DIR / name
+
+
+def binary_unavailable_reason(binary: Path) -> str | None:
+    """
+    Why the test binary can't be built on this host, or `None` if it can.
+    """
+    return test_binaries.unavailable_reason(binary)
 
 
 def glibc_test_versions() -> list[str]:
-    return _dockerfile_versions("glibc")
+    return list(test_binary_targets.GLIBC_VERSIONS)
 
 
 def musl_test_versions() -> list[str]:
-    return _dockerfile_versions("musl")
+    return list(test_binary_targets.MUSL_VERSIONS)
 
 
 def glibc_version_binaries(
@@ -91,8 +105,11 @@ def glibc_version_params(
     params = []
     for ident, b in binaries:
         marks = [pytest.mark.xfail(reason=xfails[ident], strict=False)] if ident in xfails else []
-        if not b.exists():
-            marks.append(pytest.mark.skip(reason=f"glibc {ident} test binary not available"))
+        unavailable = binary_unavailable_reason(b)
+        if unavailable is not None:
+            marks.append(
+                pytest.mark.skip(reason=f"glibc {ident} test binary not available: {unavailable}")
+            )
         values = (ident, b) if with_version else (b,)
         params.append(pytest.param(*values, id=ident, marks=marks))
     return pytest.mark.parametrize("glibc_version,binary" if with_version else "binary", params)

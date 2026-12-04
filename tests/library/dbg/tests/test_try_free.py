@@ -7,10 +7,11 @@ from pathlib import Path
 
 from ....host import Controller
 from . import get_binary
+from . import get_source
 from . import pwndbg_test
 
 HEAP_BINARY = get_binary("heap_bugs.x86-64.out")
-HEAP_CODE = get_binary("heap_bugs.x86-64.c")
+HEAP_CODE = get_source("heap_bugs.x86-64.c")
 _, OUTPUT_FILE = tempfile.mkstemp()
 
 

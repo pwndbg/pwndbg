@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pwndbg.lib.compiler.zig import _get_executable
 
+from .host import CollectedTest
 from .host import TestHost
 from .host import TestResult
 from .host import TestStatus
@@ -30,11 +31,11 @@ def main() -> None:
     print(f"[*] Local Pwndbg root: {local_pwndbg_root}")
 
     if args.clean:
-        # Run `make clean` for all our binaries.
-        binaries_path: Path = local_pwndbg_root / "tests/binaries/host"
-        qemu_binaries_path: Path = local_pwndbg_root / "tests/binaries/qemu_user"
-        clean_binaries(local_pwndbg_root, binaries_path)
-        clean_binaries(local_pwndbg_root, qemu_binaries_path)
+        from .binaries import host as test_binaries
+
+        print(f"[+] Removing the test binaries in {test_binaries.SOURCES_DIR}")
+        test_binaries.clean()
+        clean_binaries(local_pwndbg_root, local_pwndbg_root / "tests/binaries/qemu_user")
         sys.exit(0)
 
     coverage_out = None
@@ -45,54 +46,95 @@ def main() -> None:
         print("Will run tests in serial and with Python debugger")
         args.serial = True
 
-    # Build the binaries for the test group.
-    #
-    # As the nix store is read-only, we always use the local Pwndbg root for
-    # building tests, even if the user has requested a nix-compatible test.
-    #
-    # Ideally, however, we would build the test targets as part of `nix verify`.
-    make_all(local_pwndbg_root / args.group.binary_dir())
-
     if not args.driver.can_run(args.group):
         print(
             f"ERROR: Driver '{args.driver}' can't run test group '{args.group}'. Use another driver."
         )
         sys.exit(1)
 
+    # As the nix store is read-only, we always use the local Pwndbg root for
+    # building tests, even if the user has requested a nix-compatible test.
+    if args.group.uses_host_binaries():
+        from .binaries import builder
+        from .binaries import host as test_binaries
+
+        # So that the debuggers that run the tests don't detect the toolchains again.
+        builder.share_probes()
+        binaries_root = test_binaries.BUILD_DIR
+        binaries_root.mkdir(parents=True, exist_ok=True)
+    else:
+        binaries_root = local_pwndbg_root / args.group.binary_dir()
+        make_all(binaries_root)
+
     assert args.driver in (Driver.GDB, Driver.LLDB)
     match args.driver:
         case Driver.GDB:
-            host = get_gdb_host(args, local_pwndbg_root)
+            host = get_gdb_host(args, local_pwndbg_root, binaries_root)
         case Driver.LLDB:
-            host = get_lldb_host(args, local_pwndbg_root)
+            host = get_lldb_host(args, local_pwndbg_root, binaries_root)
+
+    if args.group == Group.DBG:
+        # The dbg tests are collected here, so that only the binaries the tests
+        # need are built, and so that skipped tests don't start a debugger.
+        from .host.collect import collect_on_host
+
+        tests = collect_on_host(local_pwndbg_root, local_pwndbg_root / args.group.library())
+    else:
+        if args.group.uses_host_binaries() and not args.collect_only:
+            # The tests are collected in the debugger, which needs all of the binaries.
+            if build_host_binaries(None):
+                sys.exit(1)
+        tests = [CollectedTest(name) for name in host.collect()]
 
     # Handle the case in which the user only wants the collection to run.
     if args.collect_only:
-        for test in host.collect():
-            print(test)
+        for test in tests:
+            print(test.name)
         sys.exit(0)
+
+    tests = [test for test in tests if re.search(args.test_name_filter, test.name)]
+
+    build_failed = False
+    if args.group == Group.DBG:
+        needed = set().union(*(test.binaries for test in tests if test.skip_reason is None))
+        build_failed = build_host_binaries(sorted(needed))
 
     # Actually run the tests.
     run_tests_and_print_stats(
         host,
-        args.test_name_filter,
+        tests,
         args.pdb,
         args.serial,
         args.verbose,
         coverage_out,
+        build_failed,
     )
+
+
+def build_host_binaries(names: list[str] | None) -> bool:
+    """
+    Builds the given test binaries (all of them if `None`). Returns whether any failed to build.
+    """
+    from .binaries import host as test_binaries
+
+    if names is None:
+        targets = list(test_binaries.TARGETS.values())
+    else:
+        targets = [test_binaries.TARGETS[name] for name in names]
+    return test_binaries.report(test_binaries.new_builder().build(targets))
 
 
 def run_tests_and_print_stats(
     host: TestHost,
-    regex_filter: str | None,
+    tests_list: list[CollectedTest],
     pdb: bool,
     serial: bool,
     verbose: bool,
     coverage_out: Path | None,
+    build_failed: bool = False,
 ) -> None:
     """
-    Runs all the tests made available by a given test host.
+    Runs the given tests on a given test host.
     """
     stats = TestStats()
     start = time.monotonic_ns()
@@ -103,33 +145,30 @@ def run_tests_and_print_stats(
         print("         requested parallel execution. Tests will *not* run in parallel.")
         serial = True
 
-    tests_list = host.collect()
-    if regex_filter is not None:
-        # Filter test names if required.
-        tests_list = [case for case in tests_list if re.search(regex_filter, case)]
+    def run(test: CollectedTest) -> TestResult:
+        if test.skip_reason is not None:
+            return TestResult(TestStatus.SKIPPED, 0, "", "", test.skip_reason)
+        return host.run(test.name, coverage_out, pdb)
 
     if serial:
         print("\nRunning tests in series")
         for test in tests_list:
-            result = host.run(test, coverage_out, pdb)
-            stats.handle_test_result(test, result, verbose)
+            stats.handle_test_result(test.name, run(test), verbose)
     else:
         print("\nRunning tests in parallel")
 
         interrupted = False
         lock = threading.Lock()
 
-        def on_done(test: str, future: concurrent.futures.Future[TestResult]) -> None:
+        def on_done(test: CollectedTest, future: concurrent.futures.Future[TestResult]) -> None:
             with lock:
                 if not interrupted:
-                    stats.handle_test_result(test, future.result(), verbose)
+                    stats.handle_test_result(test.name, future.result(), verbose)
 
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count())
         try:
             for test in tests_list:
-                executor.submit(host.run, test, coverage_out, pdb).add_done_callback(
-                    functools.partial(on_done, test)
-                )
+                executor.submit(run, test).add_done_callback(functools.partial(on_done, test))
             executor.shutdown(wait=True)
         except KeyboardInterrupt:
             # the Ctrl-C already killed the running tests, just need to make sure
@@ -155,10 +194,15 @@ def run_tests_and_print_stats(
         print("\nFailing tests:")
         for test_case in stats.fail_tests_names:
             print(f"- {test_case}")
+    if build_failed:
+        print("\nSome test binaries failed to build, see the logs above the test results.")
+    if stats.fail_tests != 0 or build_failed:
         sys.exit(1)
 
 
-def get_gdb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
+def get_gdb_host(
+    args: argparse.Namespace, local_pwndbg_root: Path, binaries_root: Path
+) -> TestHost:
     """
     Build a GDB-based test host.
     """
@@ -199,12 +243,14 @@ def get_gdb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
     return GDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        local_pwndbg_root / args.group.binary_dir(),
+        binaries_root,
         gdb_path,
     )
 
 
-def get_lldb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
+def get_lldb_host(
+    args: argparse.Namespace, local_pwndbg_root: Path, binaries_root: Path
+) -> TestHost:
     """
     Build an LLDB-based test host.
     """
@@ -217,7 +263,7 @@ def get_lldb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost
     return LLDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        local_pwndbg_root / args.group.binary_dir(),
+        binaries_root,
     )
 
 
@@ -249,6 +295,13 @@ class Group(Enum):
                 return Path("tests/library/qemu_user/")
             case other:
                 raise AssertionError(f"group {other} is unaccounted for")
+
+    def uses_host_binaries(self) -> bool:
+        """
+        Whether the group tests the binaries in tests/binaries/host (built by
+        tests/binaries/builder.py, not by a Makefile).
+        """
+        return self in (Group.GDB, Group.LLDB, Group.DBG)
 
     def binary_dir(self) -> Path:
         """

@@ -56,7 +56,8 @@ jobs:
               - 'tests/library/dbg/tests/test_mallocng*'
               - 'tests/library/dbg/tests/test_command_dt*'
               - 'tests/library/dbg/tests/__init__.py'
-              - 'tests/binaries/host/Makefile'
+              - 'tests/binaries/builder.py'
+              - 'tests/binaries/host/targets.py'
               - 'tests/binaries/host/heap_malloc_chunk.native.c'
               - 'tests/binaries/host/heap_malloc_chunk_dump.native.c'
               - 'tests/binaries/host/heap_bins.native.c'
@@ -232,7 +233,7 @@ jobs:
           docker compose run -T --rm --quiet-pull -v "$(pwd):/pwndbg" ubuntu24.04 bash -c '
             set -euo pipefail
             # glibc/musl compile their per-version test binaries in the container.
-            make -C /pwndbg/tests/binaries/host -j4 all
+            uv run python3 -m tests.binaries.host -j4
             echo "Running ${{ matrix.libc }} multi-version tests..."
             ./tests.sh -d gdb -g dbg "${{ matrix.test_filter }}"
           '

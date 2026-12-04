@@ -18,6 +18,7 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
     from pwndbg.dbg_mod.lldb.repl import PwndbgController
 
     from ...host import Controller
+    from ...host import check_binary
 
     assert isinstance(ctrl, PwndbgController)
 
@@ -34,8 +35,7 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
                 env = {}
             if args is None:
                 args = []
-            if not os.path.exists(binary):
-                pytest.skip(f"{os.path.basename(binary)} does not exist. Platform not supported.")
+            check_binary(binary)
 
             await self.pc.execute("set context-reserve-lines never")
             await self.pc.execute("set heuristic-backwards-disasm off")
@@ -105,7 +105,6 @@ def run(pytest_args: list[str], pytest_plugins: list[Any] | None) -> int:
     host.start = _start
 
     # Run Pytest.
-    import pytest
 
     return pytest.main(pytest_args, plugins=pytest_plugins)
 
