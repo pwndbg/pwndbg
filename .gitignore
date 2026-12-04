@@ -109,3 +109,4 @@ result*
 
 # lsp configuration
 pyrightconfig.json
+/testsnew/build/
