@@ -77,18 +77,18 @@ def _refine_memory_map(pages: MemoryMap) -> MemoryMap:
             final_pages.append(page)
             continue
 
-        # We do not support partial overlaps between other mappings and the
-        # shared cache.
-        #
-        # While conceptually there's nothing stopping these from happening,
-        # if we ever encounter such a situation, it likely means that we
-        # either got something wrong, or that Darwin/LLDB has changed in
-        # such a way that we are likely not able to gracefully handle.
-        #
-        assert page.start >= shared_cache_start and page.end <= shared_cache_end
+        # The mapping may stick out of the shared cache: GDB reports the whole
+        # region reserved for it (e.g. 0x180000000-0xfc0000000) as one mapping.
+        # Keep the parts outside of the shared cache as they are, and only
+        # split up the part inside of it.
+        inner_start = max(page.start, shared_cache_start)
+        inner_end = min(page.end, shared_cache_end)
 
-        one_past_index = bisect.bisect_right(images_base, page.start)
-        curr_base = page.start
+        if page.start < inner_start:
+            final_pages.append(_sub_page(page, page.start, inner_start))
+
+        one_past_index = bisect.bisect_right(images_base, inner_start)
+        curr_base = inner_start
 
         while True:
             if one_past_index > len(images):
@@ -99,17 +99,17 @@ def _refine_memory_map(pages: MemoryMap) -> MemoryMap:
                 # still part of the shared cache itself. Use a special name
                 # for it.
                 objfile = "[SharedCacheHeader]"
-            elif images_base[one_past_index - 1] >= page.end:
+            elif images_base[one_past_index - 1] >= inner_end:
                 break
             else:
                 # Name this mapping after the image it belongs to.
                 objfile = images[one_past_index - 1][0].decode("ascii")
-                curr_base = max(images_base[one_past_index - 1], page.start)
+                curr_base = max(images_base[one_past_index - 1], inner_start)
 
             if one_past_index == len(images):
-                end = page.end
+                end = inner_end
             else:
-                end = min(page.end, images_base[one_past_index])
+                end = min(inner_end, images_base[one_past_index])
 
             final_pages.append(
                 Page(
@@ -125,7 +125,27 @@ def _refine_memory_map(pages: MemoryMap) -> MemoryMap:
 
             one_past_index += 1
 
+        if inner_end < page.end:
+            final_pages.append(_sub_page(page, inner_end, page.end))
+
     return pages.with_pages(final_pages)
+
+
+def _sub_page(page: Page, start: int, end: int) -> Page:
+    """
+    The `[start, end)` part of `page`, with everything else about it kept.
+    """
+    return Page(
+        start,
+        end - start,
+        page.flags,
+        page.offset + (start - page.start),
+        page.arch_ptrsize,
+        page.objfile,
+        in_darwin_shared_cache=page.in_darwin_shared_cache,
+        protection_key=page.protection_key,
+        vm_flags=page.vm_flags,
+    )
 
 
 _persistent_memory_map: MemoryMap | None = None
