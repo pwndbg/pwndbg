@@ -7,14 +7,12 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 SEARCH_BINARY = get_binary("search_memory.native.out")
 SEARCH_PATTERN = 0xD00DBEEF
 SEARCH_PATTERN2 = 0xABCDEF1234567890
 
 
-@pwndbg_test
 async def test_command_search_literal(ctrl: Controller) -> None:
     """
     Searches for a string literal in a few different ways
@@ -38,7 +36,6 @@ async def test_command_search_literal(ctrl: Controller) -> None:
         assert re.match(".*? /\\* 'Hello!' \\*/", line) is not None
 
 
-@pwndbg_test
 async def test_command_search_limit_single_page(ctrl: Controller) -> None:
     """
     Tests simple search limit for single memory page
@@ -58,7 +55,6 @@ async def test_command_search_limit_single_page(ctrl: Controller) -> None:
     assert result_value == hex(SEARCH_PATTERN)
 
 
-@pwndbg_test
 async def test_command_search_limit_multiple_pages(ctrl: Controller) -> None:
     """
     Tests simple search limit for multiple memory pages
@@ -79,7 +75,6 @@ async def test_command_search_limit_multiple_pages(ctrl: Controller) -> None:
     assert result_count == search_limit
 
 
-@pwndbg_test
 async def test_command_search_alignment(ctrl: Controller) -> None:
     """
     Tests aligned search
@@ -96,7 +91,6 @@ async def test_command_search_alignment(ctrl: Controller) -> None:
             assert int(result_address, 16) % alignment == 0
 
 
-@pwndbg_test
 async def test_command_search_step(ctrl: Controller) -> None:
     """
     Tests stepped search
@@ -114,7 +108,6 @@ async def test_command_search_step(ctrl: Controller) -> None:
     assert result_count == 0x100
 
 
-@pwndbg_test
 async def test_command_search_byte_width(ctrl: Controller) -> None:
     """
     Tests 1-byte search
@@ -130,7 +123,6 @@ async def test_command_search_byte_width(ctrl: Controller) -> None:
     assert result_count > 0x100
 
 
-@pwndbg_test
 async def test_command_search_word_width(ctrl: Controller) -> None:
     """
     Tests 2-byte word search
@@ -146,7 +138,6 @@ async def test_command_search_word_width(ctrl: Controller) -> None:
     assert result_count > 0x100
 
 
-@pwndbg_test
 async def test_command_search_dword_width(ctrl: Controller) -> None:
     """
     Tests 4-byte dword search
@@ -162,7 +153,6 @@ async def test_command_search_dword_width(ctrl: Controller) -> None:
     assert result_count > 0x100
 
 
-@pwndbg_test
 async def test_command_search_qword_width(ctrl: Controller) -> None:
     """
     Tests 8-byte qword search
@@ -178,7 +168,6 @@ async def test_command_search_qword_width(ctrl: Controller) -> None:
     assert result_count > 0x100
 
 
-@pwndbg_test
 async def test_command_search_negative_value(ctrl: Controller) -> None:
     """
     Negative values should be searched as signed integers of the given width
@@ -196,7 +185,6 @@ async def test_command_search_negative_value(ctrl: Controller) -> None:
     assert "invalid input for type byte" in result
 
 
-@pwndbg_test
 async def test_command_search_rwx(ctrl: Controller) -> None:
     """
     Tests searching for rwx memory only
@@ -212,7 +200,6 @@ async def test_command_search_rwx(ctrl: Controller) -> None:
     assert result_count == 0
 
 
-@pwndbg_test
 async def test_command_search_asm(ctrl: Controller) -> None:
     """
     Tests searching for asm instructions
@@ -227,7 +214,6 @@ async def test_command_search_asm(ctrl: Controller) -> None:
     assert result_count > 2
 
 
-@pwndbg_test
 async def test_command_set_breakpoint_search_asm(ctrl: Controller) -> None:
     """
     Tests setting breakpoints on found asm instructions
@@ -254,7 +240,6 @@ def _hit_addresses(output: str) -> list[int]:
     return hits
 
 
-@pwndbg_test
 async def test_command_search_mapping(ctrl: Controller) -> None:
     """
     Tests restricting the search to a mapping name, an address range or "any"

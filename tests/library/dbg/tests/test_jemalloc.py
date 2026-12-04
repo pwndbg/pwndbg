@@ -8,7 +8,6 @@ from ....host import Controller
 from . import binary_unavailable_reason
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 HEAP_JEMALLOC_EXTENT_INFO = get_binary("heap_jemalloc_extent_info.native.out")
 HEAP_JEMALLOC_HEAP = get_binary("heap_jemalloc_heap.native.out")
@@ -24,7 +23,6 @@ pytestmark = pytest.mark.skipif(
 re_match_valid_address = r"0x[0-9a-fA-F]{6,16}"
 
 
-@pwndbg_test
 async def test_jemalloc_find_extent(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -57,7 +55,6 @@ async def test_jemalloc_find_extent(ctrl: Controller) -> None:
     assert expected_idx == len(expected_output)
 
 
-@pwndbg_test
 async def test_jemalloc_extent_info(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -94,7 +91,6 @@ async def test_jemalloc_extent_info(ctrl: Controller) -> None:
     assert expected_idx == len(expected_output)
 
 
-@pwndbg_test
 async def test_jemalloc_heap(ctrl: Controller) -> None:
     import pwndbg.aglib
 

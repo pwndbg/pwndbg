@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
@@ -19,7 +18,6 @@ def inferior_args() -> list[str]:
     return args
 
 
-@pwndbg_test
 async def test_launch_uses_configured_args(ctrl: Controller) -> None:
     """
     Launching without arguments uses the ones configured in the debugger
@@ -37,7 +35,6 @@ async def test_launch_uses_configured_args(ctrl: Controller) -> None:
     assert inferior_args() == ["foo", "bar"]
 
 
-@pwndbg_test
 async def test_launch_saves_args(ctrl: Controller) -> None:
     """
     Launching with arguments saves them for subsequent runs

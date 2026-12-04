@@ -7,7 +7,6 @@ from . import binary_unavailable_reason
 from . import get_binary
 from . import launch_to
 from . import musl_test_versions
-from . import pwndbg_test
 
 MUSL_VERSIONS = musl_test_versions()
 assert MUSL_VERSIONS, "no musl versions parsed from Dockerfile.musl-test-libs"
@@ -43,7 +42,6 @@ _COMBOS = _version_linkages()
 
 
 @pytest.mark.parametrize("musl_version,linkage", _COMBOS)
-@pwndbg_test
 async def test_musl_version_detection(ctrl: Controller, musl_version: str, linkage: str) -> None:
     binary = BINARIES[(musl_version, linkage)]
 

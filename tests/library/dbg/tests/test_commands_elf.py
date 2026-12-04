@@ -6,7 +6,6 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 NO_SECTS_BINARY = get_binary("gosample.i386.out")
 PIE_BINARY_WITH_PLT = "reference_bin_pie.native.out"
@@ -16,7 +15,6 @@ STATIC_BINARY_WITH_IFUNC = get_binary("static_ifunc.native.out")
 PLT_BINARIES = {name: get_binary(name) for name in (PIE_BINARY_WITH_PLT, NOPIE_BINARY_WITH_PLT)}
 
 
-@pwndbg_test
 async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> None:
     from pathlib import Path
 
@@ -38,7 +36,6 @@ async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> Non
 @pytest.mark.parametrize(
     "binary_name,is_pie", ((PIE_BINARY_WITH_PLT, True), (NOPIE_BINARY_WITH_PLT, False))
 )
-@pwndbg_test
 async def test_command_plt(ctrl: Controller, binary_name: str, is_pie: bool) -> None:
     import pwndbg
 
@@ -77,7 +74,6 @@ async def test_command_plt(ctrl: Controller, binary_name: str, is_pie: bool) -> 
 @pytest.mark.parametrize(
     "binary_name,is_pie", ((NOPIE_BINARY_WITH_PLT, False), (PIE_BINARY_WITH_PLT, True))
 )
-@pwndbg_test
 async def test_command_elf(ctrl: Controller, binary_name: str, is_pie: bool) -> None:
     import pwndbg.aglib
 
@@ -116,7 +112,6 @@ async def test_command_elf(ctrl: Controller, binary_name: str, is_pie: bool) -> 
             )
 
 
-@pwndbg_test
 async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.elf

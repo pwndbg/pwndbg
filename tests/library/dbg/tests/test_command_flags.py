@@ -4,12 +4,10 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
-@pwndbg_test
 async def test_flags_command(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -55,7 +53,6 @@ async def test_flags_command(ctrl: Controller) -> None:
     assert old_flags == pwndbg.aglib.regs.read_reg(register_name)
 
 
-@pwndbg_test
 async def test_flags_command_multibit(ctrl: Controller) -> None:
     import pwndbg.aglib
 

@@ -6,13 +6,11 @@ from ....host import Controller
 from . import get_binary
 from . import get_expr
 from . import launch_to
-from . import pwndbg_test
 
 TELESCOPE_BINARY = get_binary("telescope_binary.native.out")
 LINKED_LISTS_BINARY = get_binary("linked-lists.native.out")
 
 
-@pwndbg_test
 async def test_command_telescope(ctrl: Controller) -> None:
     """
     Tests simple telescope
@@ -33,7 +31,6 @@ async def test_command_telescope(ctrl: Controller) -> None:
         assert f"{expected_addr:x}" in result_lines[fields[i].bitpos // 64]
 
 
-@pwndbg_test
 async def test_command_telescope_reverse(ctrl: Controller) -> None:
     """
     Tests reversed telescope
@@ -54,7 +51,6 @@ async def test_command_telescope_reverse(ctrl: Controller) -> None:
         assert f"{expected_addr:x}" in result_lines[fields[i].bitpos // 64]
 
 
-@pwndbg_test
 async def test_command_telescope_n_records(ctrl: Controller) -> None:
     """
     Tests telescope defined number of records
@@ -66,7 +62,6 @@ async def test_command_telescope_n_records(ctrl: Controller) -> None:
     assert len(result) == n
 
 
-@pwndbg_test
 async def test_telescope_command_with_address_as_count(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.proc
@@ -85,7 +80,6 @@ async def test_telescope_command_with_address_as_count(ctrl: Controller) -> None
     assert re.search(expected, out[1])
 
 
-@pwndbg_test
 async def test_telescope_command_with_address_as_count_and_reversed_flag(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -100,7 +94,6 @@ async def test_telescope_command_with_address_as_count_and_reversed_flag(ctrl: C
     assert re.match(rf"01:0008│\s+\w+\s+{sp:#x} ◂— 1", out[1])
 
 
-@pwndbg_test
 async def test_command_telescope_reverse_skipped_records_shows_input_address(
     ctrl: Controller,
 ) -> None:
@@ -125,7 +118,6 @@ async def test_command_telescope_reverse_skipped_records_shows_input_address(
     assert expected_value in result_lines[-1]
 
 
-@pwndbg_test
 async def test_command_telescope_frame(ctrl: Controller) -> None:
     """
     Tests telescope --frame
@@ -150,7 +142,6 @@ async def test_command_telescope_frame(ctrl: Controller) -> None:
     assert rbp in result_lines[-2]
 
 
-@pwndbg_test
 async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     """
     Tests telescope --frame when base pointer is below stack pointer
@@ -172,7 +163,6 @@ async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     assert "Cannot display stack frame because base pointer is below stack pointer" in result_str
 
 
-@pwndbg_test
 async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) -> None:
     """
     Tests telescope --frame when base pointer and stack pointer are on different vmmap pages
@@ -199,7 +189,6 @@ async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) 
     )
 
 
-@pwndbg_test
 async def test_command_telescope_truncated_chain_uses_right_arrow(ctrl: Controller) -> None:
     """
     Tests that a deref chain cut off by dereference-limit ends with the right
