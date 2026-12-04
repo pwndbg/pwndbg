@@ -58,7 +58,7 @@ options:
 ```
 ## Writing tests
 
-Each test is a Python function that runs inside of an isolated debugger session which is dispatched through the [`@pwndbg_test`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) decorator. The cross-arch-user QEMU tests are passed an appropriate starting function using [`pytest`](https://docs.pytest.org/en/latest/) [`fixtures`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/conftest.py). Each test runs some commands and uses Python `assert` statements to verify correctness. We can access Pwndbg library code like `pwndbg.aglib.regs.sp`, execute common debugger actions through the test control API like `await ctrl.cont()`, or use the same to execute Pwndbg commands e.g. `await ctrl.execute_and_capture("telescope")`. Do not `ctrl.execute()` debugger-specific commands! - add a new function to the `Controller` in [`tests/host/__init__.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) if you need it.
+Each test is an `async def` Python function that runs inside of an isolated debugger session, which [`conftest.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/conftest.py) dispatches it to, passing the debugger's `Controller` as the `ctrl` parameter. The cross-arch-user QEMU tests are passed an appropriate starting function using [`pytest`](https://docs.pytest.org/en/latest/) [`fixtures`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/conftest.py). Each test runs some commands and uses Python `assert` statements to verify correctness. We can access Pwndbg library code like `pwndbg.aglib.regs.sp`, execute common debugger actions through the test control API like `await ctrl.cont()`, or use the same to execute Pwndbg commands e.g. `await ctrl.execute_and_capture("telescope")`. Do not `ctrl.execute()` debugger-specific commands! - add a new function to the `Controller` in [`tests/host/__init__.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) if you need it.
 
 If sensible, prefer to make less big test functions rather than many smaller test functions. This makes the tests run faster because less debugger instances need to be spun up.
 
@@ -77,7 +77,6 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 HEAP_MALLOCNG_DYN = get_binary("heap_musl_dyn.native.out")
 HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
@@ -86,12 +85,11 @@ HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 ```
 
-We import some convenience functions provided to us by [`tests/library/dbg/tests/__init__.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) and the [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) class which implements the debugger-agnostic control. The `get_binary` function returns a [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) from the [`binaries`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host) directory. You should be able to reuse the binaries in this folder for most tests, but if not feel free to add a new one.
+We import some convenience functions provided to us by [`tests/library/dbg/tests/__init__.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) and the [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) class which implements the debugger-agnostic control. The `get_binary` function returns the [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) of a binary built from the sources in the [`binaries`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host) directory. You should be able to reuse the binaries in this folder for most tests, but if not feel free to add a new one: a `<name>.native.c` source is built into `<name>.native.out` with the default flags, and the binaries that need other flags, sources or toolchains are declared in [`targets.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/binaries/host/targets.py). The test runner builds the binaries a test module refers to before it starts the tests, so call `get_binary` at module level, like below. A binary that can't be built on the host (e.g. a Linux-only one on macOS) makes the tests that launch it skip, with the reason; one that fails to build makes them fail. To build the binaries by hand, run `uv run python -m tests.binaries.host` (`--list` shows the ones that can't be built on the host, and why).
 
 Here's a function form the file:
 
 ```python
-@pwndbg_test
 @pytest.mark.parametrize(
     "binary", [HEAP_MALLOCNG_DYN, HEAP_MALLOCNG_STATIC], ids=["dynamic", "static"]
 )
@@ -120,7 +118,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
         assert slotu_buffer5_out != slots_buffer5_out
 ```
 
-`pytest` will run any function that starts with `test_` as a new test. We decorate our test function with `@pwndbg_test` as explained before. Furthermore, as we want to run this specific function both for the dynamically compiled binary and the statically compiled binary, we decorate it with `@pytest.mark.parametrize` as well. We put all pwndbg imports inside the function itself - putting them at the top of the test file is currently not supported. We use `launch_to` to run the binary until our `break_here` function, and then exit from that helper function back to main with `ctrl.finish()`. Finally, we assert on the output of `ctrl.execute_and_capture` to check whether the output of our command is as expected.
+`pytest` will run any function that starts with `test_` as a new test, and as explained before, an `async def` one runs in the debugger with its `Controller` as `ctrl`. As we want to run this specific function both for the dynamically compiled binary and the statically compiled binary, we decorate it with `@pytest.mark.parametrize`. We put all pwndbg imports inside the function itself - putting them at the top of the test file is currently not supported. We use `launch_to` to run the binary until our `break_here` function, and then exit from that helper function back to main with `ctrl.finish()`. Finally, we assert on the output of `ctrl.execute_and_capture` to check whether the output of our command is as expected.
 
 Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/tests/binaries/host/heap_musl.native.c) looks like:
 
@@ -168,6 +166,5 @@ Rather than write new per-version tests, we parametrize the existing tests over 
 
 ```bash
 ./scripts/download-test-libs.sh glibc # or musl (Note: this step needs Docker)
-make -C tests/binaries/host -j4 all
 ./tests.sh -d gdb -g dbg test_heap_glibc_versions
 ```

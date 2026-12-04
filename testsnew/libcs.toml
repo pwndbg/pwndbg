@@ -1,0 +1,21 @@
+# The libcs the tests run against, besides the host's own one ("system").
+#
+# Tests ask for libcs by kind and features:
+#     @pytest.mark.libcs(kind="glibc", features={"tcache"}, variants=("debug", "nodebug"))
+# and get one test case per matching libc. A libc that isn't downloaded makes its
+# cases skip with the reason, so the test IDs are the same on every machine.
+
+# The first glibc version with each feature (shared by the catalog and the system glibc).
+[glibc.features]
+tcache = "2.26"
+tcache-key = "2.29"
+safe-linking = "2.32"
+no-hooks = "2.34"
+
+# Built from source by Dockerfile.glibc-test-libs, for the host's architecture:
+#     ./scripts/download-test-libs.sh glibc
+# into tests/binaries/host/glibcs/<version> (and glibcs-nodebug/<version>, stripped).
+[glibc.upstream]
+versions = ["2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43"]
+debug_dir = "tests/binaries/host/glibcs"
+nodebug_dir = "tests/binaries/host/glibcs-nodebug"

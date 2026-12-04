@@ -8,7 +8,6 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 USE_FDS_BINARY = get_binary("use-fds.native.out")
@@ -18,7 +17,6 @@ STACK_VARS_BINARY = get_binary("stack_vars.native.out")
 CONTEXT_ARGS_BINARY = get_binary("context_args.native.out")
 
 
-@pwndbg_test
 async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     """
     Tests context disasm command and whether it shows properly opened fd filepath
@@ -76,7 +74,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     line_call_read, line_fd, line_buf, line_nbytes, *_rest = lines_after_call_read
 
     line_fd = line_fd.strip()
-    assert re.match(r"fd:\s+3\s+\(.*?/tests/binaries/host/use-fds.native.out\)", line_fd)
+    assert re.match(r"fd:\s+3\s+\(.*?/tests/binaries/host/.*?use-fds\.native\.out\)", line_fd)
 
     line_buf = line_buf.strip()
     assert re.match(r"buf:\s+0x[0-9a-f]+(?: \{buf\})? ◂— 0", line_buf)
@@ -86,7 +84,6 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
 
 
 @pytest.mark.parametrize("sections", ("''", '""', "none", "-"))
-@pwndbg_test
 async def test_empty_context_sections(ctrl: Controller, sections: str) -> None:
     import pwndbg
 
@@ -110,7 +107,6 @@ async def test_empty_context_sections(ctrl: Controller, sections: str) -> None:
     assert (await ctrl.execute_and_capture("context")) != ""
 
 
-@pwndbg_test
 async def test_source_code_tabstop(ctrl: Controller) -> None:
     await ctrl.launch(TABSTOP_BINARY)
 
@@ -160,7 +156,6 @@ async def test_source_code_tabstop(ctrl: Controller) -> None:
     assert """10 \n""" in src
 
 
-@pwndbg_test
 async def test_context_disasm_syscalls_args_display(ctrl: Controller) -> None:
     await ctrl.launch(SYSCALLS_BINARY)
 
@@ -207,7 +202,6 @@ async def test_context_disasm_syscalls_args_display(ctrl: Controller) -> None:
     )
 
 
-@pwndbg_test
 async def test_context_disasm_syscalls_args_display_no_emulate(ctrl: Controller) -> None:
     await ctrl.execute("set emulate off")
 
@@ -256,7 +250,6 @@ async def test_context_disasm_syscalls_args_display_no_emulate(ctrl: Controller)
     )
 
 
-@pwndbg_test
 async def test_context_disasm_works_properly_with_disasm_flavor_switch(ctrl: Controller) -> None:
     await ctrl.launch(SYSCALLS_BINARY)
 
@@ -291,7 +284,6 @@ async def test_context_disasm_works_properly_with_disasm_flavor_switch(ctrl: Con
 
 
 @pytest.mark.parametrize("patch_or_api", (True, False))
-@pwndbg_test
 async def test_context_disasm_proper_render_on_mem_change_issue_1818(
     ctrl: Controller, patch_or_api: bool
 ) -> None:
@@ -337,7 +329,6 @@ async def test_context_disasm_proper_render_on_mem_change_issue_1818(
 ONE_GADGET_BINARY = get_binary("onegadget.x86-64.out")
 
 
-@pwndbg_test
 async def test_context_disasm_fsbase_annotations(ctrl: Controller) -> None:
     """
     This test checks that fsbase support in annotations is working properly.
@@ -367,7 +358,6 @@ async def test_context_disasm_fsbase_annotations(ctrl: Controller) -> None:
 LONG_FUNCTION_X64_BINARY = get_binary("long_function.x86-64.out")
 
 
-@pwndbg_test
 async def test_context_disasm_call_instruction_split(ctrl: Controller) -> None:
     """
     This checks for the following scenario:
@@ -409,7 +399,6 @@ async def test_context_disasm_call_instruction_split(ctrl: Controller) -> None:
     assert dis == expected
 
 
-@pwndbg_test
 async def test_context_hide_sections(ctrl: Controller) -> None:
     await ctrl.launch(SYSCALLS_BINARY)
 
@@ -471,7 +460,6 @@ def extract_context_sections(output: str) -> list[str]:
     return section_names
 
 
-@pwndbg_test
 async def test_context_all_sections_flag(ctrl: Controller) -> None:
     """
     Tests that context -a/--all shows all sections regardless of context-sections config
@@ -505,7 +493,6 @@ async def test_context_all_sections_flag(ctrl: Controller) -> None:
     assert alias_out == all_out_after_nextcall
 
 
-@pwndbg_test
 async def test_context_history_prev_next(ctrl: Controller) -> None:
     import pwndbg
 
@@ -566,7 +553,6 @@ async def test_context_history_prev_next(ctrl: Controller) -> None:
         gdb.execute("cunwatch 1")
 
 
-@pwndbg_test
 async def test_context_history_search(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -617,7 +603,6 @@ async def test_context_history_search(ctrl: Controller) -> None:
     assert "Section 'nonexistent' not found in context history." in search_result
 
 
-@pwndbg_test
 async def test_context_output_redirection(ctrl: Controller) -> None:
     import pwndbg.commands.context
 
@@ -646,7 +631,6 @@ async def test_context_output_redirection(ctrl: Controller) -> None:
     pwndbg.commands.context.resetcontextoutput("regs")
 
 
-@pwndbg_test
 async def test_stack_variable_names_from_dwarf(ctrl: Controller) -> None:
     """
     Test that stack variable names from DWARF debug info are displayed correctly
@@ -680,7 +664,6 @@ async def test_stack_variable_names_from_dwarf(ctrl: Controller) -> None:
     assert "{buffer}" in telescope_out
 
 
-@pwndbg_test
 async def test_regs_command_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     """
     If running `regs pc` or `regs sp`, these aliases should be resolved
@@ -708,7 +691,6 @@ async def test_regs_command_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     assert hex(real_pc_value) in regs_pc_output
 
 
-@pwndbg_test
 async def test_cli_fixup_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     """
     CLI argument fixup should resolve "sp" and "pc" correctly.
@@ -743,7 +725,6 @@ async def test_cli_fixup_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     assert hex(real_pc_value) in regs_pc_output
 
 
-@pwndbg_test
 async def test_regs_flags_register_pretty_printed(ctrl: Controller) -> None:
     """
     Make sure that you can do `regs flags_register`, and it pretty-prints it
@@ -759,7 +740,6 @@ async def test_regs_flags_register_pretty_printed(ctrl: Controller) -> None:
     assert out.lstrip("* ") == "EFLAGS 0x246 [ cf PF af ZF sf IF df of iopl:00 ac ]\n"
 
 
-@pwndbg_test
 async def test_regs_vector_register(ctrl: Controller) -> None:
     """
     Test for `regs xmm0`

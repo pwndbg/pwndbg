@@ -1,0 +1,142 @@
+"""
+Runs one test case in GDB: imported by `pwndbg -ex "py import testsnew.debugger.gdb_launcher"`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import sys
+import time
+from collections.abc import Callable
+from collections.abc import Coroutine
+from typing import Any
+
+import gdb
+import pytest
+
+from .. import debugger
+from ..harness import paths
+from ..harness.model import current_cell
+from . import Controller
+from . import Debuggee
+from . import servers
+
+
+class GDBController(Controller):
+    def _execute(self, command: str) -> None:
+        print(f"pwndbg> {command}")
+        gdb.execute(command)
+
+    def _show_context(self) -> None:
+        # Not prompt_hook(): it also fires events, which would run event handlers twice.
+        self._execute("context")
+
+    async def launch(
+        self, debuggee: Debuggee, args: list[str] | None = None, env: dict[str, str] | None = None
+    ) -> None:
+        args = args or []
+        env = env or {}
+        binary = self.binary_path(debuggee)
+
+        os.environ["PWNDBG_IN_TEST"] = "1"
+        os.environ["COLUMNS"] = "80"
+        self._execute(f"file {binary}")
+        for setting in (
+            "set exception-verbose on",
+            "set width 80",
+            "set context-reserve-lines never",
+            "set heuristic-backwards-disasm off",
+            "set context-disasm-back-linear-lines 0",
+        ):
+            self._execute(setting)
+        # Breakpoints are set by address, which changes between launches with ASLR.
+        self._execute("delete breakpoints")
+
+        connection = self.cell.profile.connection
+        if connection == "direct":
+            for key, value in env.items():
+                self._execute(f"set environment {key}={value}")
+            self._execute("starti " + " ".join(args))
+        else:
+            server = servers.start_server(connection, self.cell.target, binary, args, env)
+            self._connect(server)
+        self._show_context()
+
+    def _connect(self, server: servers.Server) -> None:
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                self._execute(f"target remote 127.0.0.1:{server.port}")
+                return
+            except gdb.error:
+                if server.ready or time.monotonic() > deadline or server.process.poll() is not None:
+                    raise
+                time.sleep(0.05)
+
+    async def cont(self) -> None:
+        self._execute("continue")
+        self._show_context()
+
+    async def execute(self, command: str) -> None:
+        from pwndbg.dbg_mod import DebuggerError
+
+        try:
+            self._execute(command)
+        except gdb.error as e:
+            raise DebuggerError(e)
+
+    async def execute_and_capture(self, command: str) -> str:
+        print(f"pwndbg> {command}")
+        result = gdb.execute(command, to_string=True)
+        print(result)
+        return result
+
+    async def step_instruction(self) -> None:
+        self._execute("stepi")
+        self._show_context()
+
+    async def finish(self) -> None:
+        self._execute("finish")
+        self._show_context()
+
+    async def select_thread(self, tid: int) -> None:
+        self._execute(f"thread {tid}")
+
+    async def disable_debuginfod(self) -> None:
+        self._execute("set debug-file-directory")
+        self._execute("set debuginfod enabled off")
+
+
+def _start(test: Callable[[Controller], Coroutine[Any, Any, None]]) -> None:
+    # GDB's controller is synchronous: the coroutine never suspends.
+    coroutine = test(GDBController(current_cell()))
+    with contextlib.suppress(StopIteration):
+        coroutine.send(None)
+
+
+debugger.start = _start
+sys._pwndbg_unittest_run = True  # type: ignore[attr-defined]
+
+pytest_args = [
+    os.environ["TESTSNEW_NODEID"],
+    "--rootdir",
+    str(paths.REPO_ROOT),
+    "-p",
+    "no:cacheprovider",
+    "-p",
+    "testsnew.harness.outcome",
+    "-vv",
+    "-s",
+    "-rs",
+    "--color=no",
+]
+if os.environ.get("TESTSNEW_PDB") == "1":
+    pytest_args.append("--pdb")
+
+status = pytest.main(pytest_args)
+
+# os._exit: sys.exit would make GDB detach, and gdbinit may have replaced it anyway.
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(status)

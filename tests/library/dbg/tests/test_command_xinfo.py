@@ -4,7 +4,6 @@ from pathlib import Path
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 XINFO_MMAP_BINARY = get_binary("xinfo_mmap.native.out")
 
@@ -19,7 +18,6 @@ def _stop_at_break_here(ctrl: Controller) -> None:
     inf.break_at(BreakpointLocation(int(addr)))
 
 
-@pwndbg_test
 async def test_xinfo_on_not_an_elf_mapped_file(ctrl: Controller, tmp_path: Path) -> None:
     """
     A mapping backed by a file that is not an ELF object (a data blob, a Mach-O
