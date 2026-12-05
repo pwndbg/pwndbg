@@ -38,7 +38,8 @@ def kmod(module_name: str | None = None, path: str | None = None) -> None:
 
     print(f"Kernel modules address found at {modules_head:#x}.\n")
 
-    table = []
+    # (address, name, size, used by)
+    table: list[tuple[str, str, int, int | str]] = []
     headers = ["Address", "Name", "Size", "Used by"]
     krelease = pwndbg.aglib.kernel.krelease()
     if pwndbg.aglib.typeinfo.load("struct module") is not None:
@@ -60,7 +61,7 @@ def kmod(module_name: str | None = None, path: str | None = None) -> None:
 
             # If module_name is provided, filter modules by name substring
             if not module_name or module_name in name:
-                table.append([f"{addr:#x}", name, size, uses])
+                table.append((f"{addr:#x}", name, size, uses))
     else:
         cur = pwndbg.aglib.memory.read_pointer_width(modules_head)
         name_offset = pwndbg.aglib.kernel.kmod.module_name_offset()
@@ -88,10 +89,10 @@ def kmod(module_name: str | None = None, path: str | None = None) -> None:
                 size = pwndbg.aglib.memory.u32(cur + size_offset)
 
             if not module_name or module_name in name:
-                table.append([f"{addr:#x}", name, size, "-"])
+                table.append((f"{addr:#x}", name, size, "-"))
     if path is not None:
         if len(table) == 1:
-            addr = table[0][0]
+            addr = int(table[0][0], 16)
             pwndbg.dbg.selected_inferior().add_symbol_file(path, addr)
             # FIXME: Reintroduce rizin/radare2 support here.
             # if pwndbg.config.decompiler == "radare2":

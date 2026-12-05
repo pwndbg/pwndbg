@@ -505,10 +505,11 @@ class IntegrationManager:
 
         # The connection could have failed because it's a Ghidra connection on endpoint d2d
         try:
-            server = xmlrpc.client.ServerProxy(f"http://{host}:{port}").d2d
-            server.ping()
+            d2d_server = xmlrpc.client.ServerProxy(f"http://{host}:{port}").d2d
+            d2d_server.ping()
             # Success!
-            self._connection = DecompilerConnection(server)
+            # The `d2d` namespace proxy is used exactly like a ServerProxy.
+            self._connection = DecompilerConnection(cast(xmlrpc.client.ServerProxy, d2d_server))
             return True
         except (ConnectionRefusedError, AttributeError):
             # We could also silently catch xmlrpc.client.Fault

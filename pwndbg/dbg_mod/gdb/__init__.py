@@ -1706,7 +1706,6 @@ class GDBValue(pwndbg.dbg_mod.Value):
     @override
     def cast(self, type: pwndbg.dbg_mod.Type | Any) -> pwndbg.dbg_mod.Value:
         assert isinstance(type, GDBType)
-        type: GDBType = type
 
         if type.code == pwndbg.dbg_mod.TypeCode.FUNC:
             raise pwndbg.dbg_mod.DebuggerError("Cast to function type is not allowed, use pointer")

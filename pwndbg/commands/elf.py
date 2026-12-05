@@ -54,7 +54,7 @@ def elfsections(no_rebase: bool) -> None:
 
     with open(local_path, "rb") as f:
         elffile = ELFFile(f)
-        sections = []
+        sections: list[tuple[int, int, int, str, int]] = []
         for section in elffile.iter_sections():
             start = section["sh_addr"]
             privilege = section["sh_flags"]
@@ -70,7 +70,7 @@ def elfsections(no_rebase: bool) -> None:
             if not no_rebase:
                 start = bin_base_addr + start if start < bin_base_addr else start
 
-            sections.append([start, start + size, size, section.name, privilege])
+            sections.append((start, start + size, size, section.name, privilege))
 
         sections.sort()
 

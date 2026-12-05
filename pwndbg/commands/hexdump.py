@@ -53,7 +53,7 @@ def address_or_module_name(s) -> int:
     raise argparse.ArgumentTypeError("Unknown hexdump argument type.")
 
 
-def format_c(data: bytes) -> str:
+def format_c(data: bytes | bytearray) -> str:
     toks = [f"{b:#02x}" for b in data]
     lines = []
     for i in range(0, len(toks), 16):
@@ -63,7 +63,7 @@ def format_c(data: bytes) -> str:
     return f"static const unsigned char data[] = {{\n{body}\n}};\n"
 
 
-def format_py(data: bytes) -> str:
+def format_py(data: bytes | bytearray) -> str:
     lines = []
     for i in range(0, len(data), 16):
         seg = "".join(f"\\x{b:02x}" for b in data[i : i + 16])

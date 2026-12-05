@@ -70,7 +70,7 @@ async def test_callstack_iter_is_lazy(ctrl: Controller) -> None:
     frames = pwndbg.aglib.stack.callstack_iter()
     assert inspect.isgenerator(frames)
 
-    first = list(itertools.islice(frames, 1))
+    first: list[int] = list(itertools.islice(frames, 1))
 
     assert first == pwndbg.aglib.stack.callstack()[:1]
     # The generator is only suspended, not exhausted: the outer frames were never walked.
