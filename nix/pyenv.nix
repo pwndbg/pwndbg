@@ -154,6 +154,11 @@ let
 
   withPythonSbom =
     final: package:
+    let
+      buildPython = pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}";
+      # build-system-pkgs does not package this Hatch hook.
+      sbomPythonPath = buildPython.pkgs.makePythonPath [ buildPython.pkgs.python-sbom ];
+    in
     package.overrideAttrs (old: {
       nativeBuildInputs =
         old.nativeBuildInputs
@@ -161,11 +166,10 @@ let
           hatchling = [ ];
           hatch-vcs = [ ];
           hatch-fancy-pypi-readme = [ ];
-        }
-        ++ [
-          # build-system-pkgs does not package this Hatch hook.
-          pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}".pkgs.python-sbom
-        ];
+        };
+      preBuild = (old.preBuild or "") + ''
+        export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
+      '';
     });
 
   pyprojectOverrides2 = final: prev: {
