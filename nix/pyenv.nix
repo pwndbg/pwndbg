@@ -113,7 +113,6 @@ let
     "iniconfig"
     # decomp2dbg deps
     "decomp2dbg"
-    "filelock"
     # end of decomp2dbg deps
   ];
   pkgsNeedHatchlingFancyReadme = [
@@ -167,6 +166,11 @@ let
     # platformdirs >= 4.14.6 builds with the python-sbom hatch hook, which build-system-pkgs
     # doesn't have. It is pure Python, so just use the wheel.
     platformdirs = prev.platformdirs.override {
+      sourcePreference = "wheel";
+    };
+
+    # filelock 4.3.0 also requires the python-sbom Hatch hook for source builds.
+    filelock = prev.filelock.override {
       sourcePreference = "wheel";
     };
 
