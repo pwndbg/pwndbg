@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 USE_FDS_BINARY = get_binary("use-fds.native.out")
 
 
+@pwndbg_test
 async def test_mmap_executes_properly(ctrl: Controller) -> None:
     """
     Tests the mmap command

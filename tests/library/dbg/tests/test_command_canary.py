@@ -7,11 +7,13 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 CANARY_X86_64_BINARY = get_binary("canary.x86-64.out")
 CANARY_I386_BINARY = get_binary("canary.i386.out")
 
 
+@pwndbg_test
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "binary, reg_name, skips",

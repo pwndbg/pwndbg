@@ -6,6 +6,7 @@ import itertools
 from ....host import Controller
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
@@ -17,6 +18,7 @@ def _symbol_names(pairs: list[tuple[int, str | None]]) -> list[str]:
     return [symbol.split("+")[0] for _, symbol in pairs if symbol is not None]
 
 
+@pwndbg_test
 async def test_callstack_readable(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.stack
@@ -29,6 +31,7 @@ async def test_callstack_readable(ctrl: Controller) -> None:
     assert all(pwndbg.aglib.memory.is_readable_address(address) for address in addresses)
 
 
+@pwndbg_test
 async def test_callstack_symbols(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 
@@ -46,6 +49,7 @@ async def test_callstack_symbols(ctrl: Controller) -> None:
     assert [address for address, _ in pairs] == pwndbg.aglib.stack.callstack()
 
 
+@pwndbg_test
 async def test_callstack_iter_matches_callstack(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 
@@ -54,6 +58,7 @@ async def test_callstack_iter_matches_callstack(ctrl: Controller) -> None:
     assert list(pwndbg.aglib.stack.callstack_iter()) == pwndbg.aglib.stack.callstack()
 
 
+@pwndbg_test
 async def test_callstack_iter_is_lazy(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 

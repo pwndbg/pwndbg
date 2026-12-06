@@ -5,24 +5,23 @@ import re
 import pytest
 
 from ....host import Controller
-from . import binary_unavailable_reason
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 HEAP_JEMALLOC_EXTENT_INFO = get_binary("heap_jemalloc_extent_info.native.out")
 HEAP_JEMALLOC_HEAP = get_binary("heap_jemalloc_heap.native.out")
 
-_UNAVAILABLE = binary_unavailable_reason(HEAP_JEMALLOC_EXTENT_INFO) or binary_unavailable_reason(
-    HEAP_JEMALLOC_HEAP
-)
 pytestmark = pytest.mark.skipif(
-    _UNAVAILABLE is not None, reason=f"jemalloc test binaries not available: {_UNAVAILABLE}"
+    not (HEAP_JEMALLOC_EXTENT_INFO.exists() and HEAP_JEMALLOC_HEAP.exists()),
+    reason="jemalloc test binaries not built (needs a static jemalloc library)",
 )
 # Relax address regex to accept different virtual address layouts (ASLR / jemalloc mappings).
 # Old pattern assumed addresses starting with 0x7ffff and a limited digit count which fails on some hosts.
 re_match_valid_address = r"0x[0-9a-fA-F]{6,16}"
 
 
+@pwndbg_test
 async def test_jemalloc_find_extent(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -55,6 +54,7 @@ async def test_jemalloc_find_extent(ctrl: Controller) -> None:
     assert expected_idx == len(expected_output)
 
 
+@pwndbg_test
 async def test_jemalloc_extent_info(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -91,6 +91,7 @@ async def test_jemalloc_extent_info(ctrl: Controller) -> None:
     assert expected_idx == len(expected_output)
 
 
+@pwndbg_test
 async def test_jemalloc_heap(ctrl: Controller) -> None:
     import pwndbg.aglib
 

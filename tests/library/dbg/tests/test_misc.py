@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ....host import Controller
+from . import pwndbg_test
 
 STACK_COMMANDS: list[tuple[str, list[str], str, str]] = [
     ("canary", [], "Stack", "Print out the current stack canary."),
@@ -10,14 +11,16 @@ STACK_COMMANDS: list[tuple[str, list[str], str, str]] = [
 ]
 
 
-async def test_list_and_filter_commands_filter(ctrl: Controller):
+@pwndbg_test
+async def test_list_and_filter_commands_filter(_ctrl: Controller):
     from pwndbg.commands.pwndbg_ import list_and_filter_commands
 
     for cmd in STACK_COMMANDS:
         assert cmd in list_and_filter_commands("stack")
 
 
-async def test_list_and_filter_commands_full_list(ctrl: Controller):
+@pwndbg_test
+async def test_list_and_filter_commands_full_list(_ctrl: Controller):
     import pwndbg.commands
     from pwndbg.commands.pwndbg_ import list_and_filter_commands
 

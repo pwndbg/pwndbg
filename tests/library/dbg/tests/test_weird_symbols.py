@@ -8,6 +8,7 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 # In #4189 we document some tricky cases.
 
@@ -170,6 +171,7 @@ def symbol_address(linkage_name: str) -> int:
 
 
 @pytest.mark.parametrize("binary", BINARIES)
+@pwndbg_test
 async def test_quoted_symbol_argument(
     ctrl: Controller, binary: Path, request: pytest.FixtureRequest
 ) -> None:
@@ -214,6 +216,7 @@ async def test_quoted_symbol_argument(
 
 
 @pytest.mark.parametrize("binary", BINARIES)
+@pwndbg_test
 async def test_lldb_lambda_symbol_argument(
     ctrl: Controller, binary: Path, request: pytest.FixtureRequest
 ) -> None:
@@ -238,6 +241,7 @@ async def test_lldb_lambda_symbol_argument(
 
 
 @pytest.mark.parametrize("binary", BINARIES)
+@pwndbg_test
 async def test_command_argument_parsing(
     ctrl: Controller, binary: Path, request: pytest.FixtureRequest
 ) -> None:
@@ -411,6 +415,7 @@ async def test_command_argument_parsing(
     assert "is 0x0 bytes (0x0 words)" in out
 
 
+@pwndbg_test
 async def test_command_argument_parsing_w_dinfo(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:
@@ -487,6 +492,7 @@ async def test_command_argument_parsing_w_dinfo(
     assert 'No symbol "operator+" in current context.' in out
 
 
+@pwndbg_test
 async def test_command_argument_parsing_stripped(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:
@@ -544,6 +550,7 @@ async def test_command_argument_parsing_stripped(
 
 
 @pytest.mark.parametrize("binary", BINARIES)
+@pwndbg_test
 async def test_symbol_name_at_address(ctrl: Controller, binary: Path) -> None:
     """
     Tests that symbol_name_at_address() can recover a demangled symbol name given its address.
@@ -562,6 +569,7 @@ async def test_symbol_name_at_address(ctrl: Controller, binary: Path) -> None:
         assert inf.symbol_name_at_address(addr) == name
 
 
+@pwndbg_test
 async def test_context_backtrace_show_proper_symbol_names(ctrl: Controller) -> None:
     """
     Test that the backtrace renders the demangled symbols properly.

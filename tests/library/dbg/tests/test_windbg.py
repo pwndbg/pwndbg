@@ -6,11 +6,13 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 MEMORY_BINARY = get_binary("memory.native.out")
 X86_BINARY = get_binary("gosample.i386.out")
 
 
+@pwndbg_test
 async def test_windbg_dX_commands(ctrl: Controller) -> None:
     """
     Tests windbg compatibility commands that dump memory
@@ -253,6 +255,7 @@ async def test_windbg_dX_commands(ctrl: Controller) -> None:
             await ctrl.execute("pi del pwndbg.commands.windbg.dds.check_repeated")
 
 
+@pwndbg_test
 async def test_windbg_eX_commands(ctrl: Controller) -> None:
     """
     Tests windbg compatibility commands that write to memory
@@ -330,6 +333,7 @@ async def test_windbg_eX_commands(ctrl: Controller) -> None:
     assert pwndbg.aglib.memory.read(stack_last_qword_ea, 8) == b"\xef\xbe\xad\xde\xbe\xba\xfe\xca"
 
 
+@pwndbg_test
 async def test_windbg_commands_x86(ctrl: Controller) -> None:
     """
     Tests windbg compatibility commands that dump memory

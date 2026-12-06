@@ -6,11 +6,13 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 HEAP_VIS = get_binary("heap_vis.native.out")
 HEAP_2_43 = get_binary("heap_glibc2.43.native.out")
 
 
+@pwndbg_test
 async def test_vis_heap_chunk_command(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
@@ -314,6 +316,7 @@ async def test_vis_heap_chunk_command(ctrl: Controller) -> None:
     del full_result_no_collapse
 
 
+@pwndbg_test
 async def test_vis_heap_chunk_command_2_43(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory

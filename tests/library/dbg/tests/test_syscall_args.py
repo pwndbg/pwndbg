@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 SYSCALL_ARGS_X64_BINARY = get_binary("syscall_args.x86-64.out")
 
 
+@pwndbg_test
 async def test_syscall_args(ctrl: Controller) -> None:
     import pwndbg.aglib
 

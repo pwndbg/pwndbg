@@ -17,7 +17,6 @@ import pwndbg.aglib.kernel.slab
 import pwndbg.aglib.memory
 import pwndbg.aglib.vmmap
 import pwndbg.color
-from testsnew.tests import kernel_diagnostics as diagnostics
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -35,38 +34,57 @@ def KernelTest(func: Callable[P, T]) -> Callable[P, T | None]:
 
 @KernelTest
 def test_command_kchecksec() -> None:
-    diagnostics.check_kchecksec(gdb.execute("kchecksec", to_string=True))
+    res = gdb.execute("kchecksec", to_string=True)
+    assert res != ""  # for F841 warning
+    # TODO: do something with res
 
 
 @KernelTest
-def test_command_kcmdline(caplog: pytest.LogCaptureFixture) -> None:
-    diagnostics.check_kcmdline(gdb.execute("kcmdline", to_string=True), caplog.messages)
+def test_command_kcmdline() -> None:
+    res = gdb.execute("kcmdline", to_string=True)
+    assert res != ""  # for F841 warning
+    # TODO: do something with res
 
 
 @KernelTest
 def test_command_kconfig() -> None:
-    diagnostics.check_kconfig(gdb.execute("kconfig", to_string=True))
+    res = gdb.execute("kconfig", to_string=True)
+    assert " = y" in res
 
 
 @KernelTest
-def test_command_kdmesg(caplog: pytest.LogCaptureFixture) -> None:
-    log = gdb.execute("kdmesg", to_string=True)
-    timed_log = (
-        gdb.execute("kdmesg -T", to_string=True) if pwndbg.aglib.kernel.has_debug_info() else None
+def test_command_kdmesg() -> None:
+    if not pwndbg.aglib.kernel.has_debug_info():
+        res = gdb.execute("kdmesg", to_string=True)
+        assert "may only be run when debugging a Linux kernel with debug" in res
+        return
+
+    res = gdb.execute("kdmesg", to_string=True)
+    assert "Linux version" in res
+
+    res = gdb.execute("kdmesg -T", to_string=True)
+    ctime_regex = r"(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4}"
+    assert (
+        any(re.search(ctime_regex, line) for line in res.splitlines())
+        or "`struct tk_data` is not defined in the current debug symbols." in res
     )
-    diagnostics.check_kdmesg(log, timed_log, caplog.messages)
 
 
 @KernelTest
 def test_command_kmod() -> None:
-    diagnostics.check_kmod(gdb.execute("kmod", to_string=True))
+    if not pwndbg.aglib.kernel.has_debug_symbols("find_module_all"):
+        res = gdb.execute("kmod", to_string=True)
+        return
+
+    res = gdb.execute("kmod", to_string=True)
+    assert "Kernel modules address found at" in res or "The modules symbol was not found." in res
 
 
 @KernelTest
-def test_command_ksyscalls(caplog: pytest.LogCaptureFixture) -> None:
+def test_command_ksyscalls() -> None:
     if not pwndbg.aglib.kernel.has_debug_symbols():
-        gdb.execute("ksyscalls", to_string=True)
-        diagnostics.check_missing_kernel_symbols("ksyscalls", caplog.messages)
+        res = gdb.execute("ksyscalls", to_string=True)
+        assert "may only be run when debugging a Linux kernel with debug" in res
         return
 
     res = gdb.execute("ksyscalls", to_string=True)
@@ -107,16 +125,21 @@ def test_command_kversion() -> None:
 
 
 @KernelTest
-def test_command_slab_list(caplog: pytest.LogCaptureFixture) -> None:
+def test_command_slab_list() -> None:
+    if not pwndbg.aglib.kernel.has_debug_symbols():
+        res = gdb.execute("slab list", to_string=True)
+        assert "may only be run when debugging a Linux kernel with debug" in res
+        return
+
     res = gdb.execute("slab list", to_string=True)
-    diagnostics.check_slab_list(res, caplog.messages)
+    assert "kmalloc" in res
 
 
 @KernelTest
-def test_command_slab_info(caplog: pytest.LogCaptureFixture) -> None:
+def test_command_slab_info() -> None:
     if not pwndbg.aglib.kernel.has_debug_symbols():
-        gdb.execute("slab info kmalloc-512", to_string=True)
-        diagnostics.check_missing_kernel_symbols("slab", caplog.messages)
+        res = gdb.execute("slab info kmalloc-512", to_string=True)
+        assert "may only be run when debugging a Linux kernel with debug" in res
         return
     for cache in pwndbg.aglib.kernel.slab.caches():
         cache_name = cache.name
@@ -126,16 +149,15 @@ def test_command_slab_info(caplog: pytest.LogCaptureFixture) -> None:
         for cpu in range(pwndbg.aglib.kernel.nproc()):
             assert f"[CPU {cpu}]" in res
 
-    name = "nonexistent-pwndbg-test-cache"
-    res = gdb.execute(f"slab info -v {name}", to_string=True)
-    diagnostics.check_slab_cache_not_found(res, name)
+    res = gdb.execute("slab info -v does_not_exit", to_string=True)
+    assert "not found" in res
 
 
 @KernelTest
-def test_command_slab_contains(caplog: pytest.LogCaptureFixture) -> None:
+def test_command_slab_contains() -> None:
     if not pwndbg.aglib.kernel.has_debug_symbols():
-        gdb.execute("slab contains 0", to_string=True)
-        diagnostics.check_missing_kernel_symbols("slab", caplog.messages)
+        res = gdb.execute("slab contains 0x123", to_string=True)
+        assert "may only be run when debugging a Linux kernel with debug" in res
         return
 
     pwndbg.aglib.kernel.slab.recover_slab_typeinfo()
@@ -156,7 +178,12 @@ def test_command_slab_contains(caplog: pytest.LogCaptureFixture) -> None:
     reason="function page_offset is only implemented for x86",
 )
 def test_x64_extra_registers_under_kernel_mode() -> None:
-    diagnostics.check_x86_context_labels(gdb.execute("context", to_string=True))
+    res = gdb.execute("context", to_string=True)
+    for reg in ["cr0", "cr3", "cr4", "fs_base", "gs_base", "efer", "ss", "cs"]:
+        assert reg.upper() in res
+    # those are the most important ones, and their presence should indicate it's working as intended
+    for flag in ["smep", "smap", "wp"]:
+        assert flag in res or flag.upper() in res
 
 
 def get_slab_object_address() -> tuple[list[Any], str]:

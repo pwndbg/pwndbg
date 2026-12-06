@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 
 from ....host import Controller
-from . import binary_unavailable_reason
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
 from . import musl_test_versions
+from . import pwndbg_test
 
 HEAP_MALLOCNG_DYN = get_binary("heap_musl_dyn.native.out")
 HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
@@ -24,7 +24,7 @@ def _mallocng_binaries() -> list[Path]:
             continue
         for linkage in ("dynamic", "static"):
             bins.append(get_binary(f"heap_musl.musl-{ver}-{linkage}.out"))
-    return [b for b in bins if binary_unavailable_reason(b) is None]
+    return [b for b in bins if b.exists()]
 
 
 def _mallocng_id(binary: Path) -> str:
@@ -43,6 +43,7 @@ _MALLOCNG_IDS = [_mallocng_id(b) for b in _MALLOCNG_BINARIES]
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -191,6 +192,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
         assert "not readable" in buffer2_out
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -217,6 +219,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
         assert slotu_buffer5_out != slots_buffer5_out
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_group(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -292,6 +295,7 @@ async def test_mallocng_group(ctrl: Controller, binary: Path):
         assert "donated by ld" in cur_group_out[pgline_idx]
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_meta(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -316,6 +320,7 @@ async def test_mallocng_meta(ctrl: Controller, binary: Path):
     assert meta_out == group_out
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -355,6 +360,7 @@ async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
     assert "init_done:" in ctx_out
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_find(ctrl: Controller, binary: Path):
     import pwndbg
@@ -402,6 +408,7 @@ async def test_mallocng_find(ctrl: Controller, binary: Path):
     assert "nested" not in find_out.splitlines()[-1]
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -433,6 +440,7 @@ async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
         assert re.match(expected_out[i], meta_area_out[i])
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_vis(ctrl: Controller, binary: Path):
     from pwndbg import color
@@ -505,6 +513,7 @@ async def test_mallocng_vis(ctrl: Controller, binary: Path):
     assert len(vis_out3) > len(vis_out)
 
 
+@pwndbg_test
 @pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
 async def test_mallocng_dump(ctrl: Controller, binary: Path):
     await ctrl.disable_debuginfod()

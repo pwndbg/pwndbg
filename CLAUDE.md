@@ -162,10 +162,11 @@ Use this for new GDB/LLDB tests and for any architecture-agnostic things.
 # tests/library/dbg/tests/test_my_feature.py
 from __future__ import annotations
 from ....host import Controller
-from . import get_binary
+from . import get_binary, pwndbg_test
 
 BINARY = get_binary("reference-binary.native.out")
 
+@pwndbg_test
 async def test_my_feature(ctrl: Controller) -> None:
     await ctrl.launch(BINARY)
     result = await ctrl.execute_and_capture("my-command")

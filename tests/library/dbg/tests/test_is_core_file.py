@@ -5,10 +5,12 @@ from pathlib import Path
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
 
 
+@pwndbg_test
 async def test_is_core_file(ctrl: Controller) -> None:
     """
     Ensure Process.is_core_file() correctly distinguishes between

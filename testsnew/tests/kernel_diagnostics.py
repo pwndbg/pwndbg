@@ -1,4 +1,4 @@
-"""Assertions shared by the matrix and legacy GDB kernel tests."""
+"""Diagnostic assertions for the kernel test matrix."""
 
 from __future__ import annotations
 

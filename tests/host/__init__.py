@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import dataclasses
-import os
 import re
 from collections.abc import Callable
 from collections.abc import Coroutine
@@ -9,34 +7,6 @@ from enum import Enum
 from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any
-
-
-@dataclasses.dataclass(frozen=True)
-class CollectedTest:
-    name: str
-    "The pytest node ID, relative to the Pwndbg root."
-    skip_reason: str | None = None
-    "Why the test is skipped, if that is known without running it."
-    binaries: frozenset[str] = frozenset()
-    "The test binaries the test may launch."
-
-
-def check_binary(binary: Path) -> None:
-    """
-    Skips or fails the calling test if it can't launch `binary`.
-    """
-    import pytest
-
-    from ..binaries import host as test_binaries
-
-    problem = test_binaries.binary_problem(binary)
-    if problem is not None:
-        kind, message = problem
-        if kind == "skip":
-            pytest.skip(message)
-        pytest.fail(message, pytrace=False)
-    if not os.path.exists(binary):
-        pytest.skip(f"{os.path.basename(binary)} does not exist. Platform not supported.")
 
 
 def _collection_from_pytest(

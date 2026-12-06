@@ -6,10 +6,12 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
+@pwndbg_test
 async def test_config(ctrl: Controller) -> None:
     await ctrl.launch(REFERENCE_BINARY)
 
@@ -21,6 +23,7 @@ async def test_config(ctrl: Controller) -> None:
     assert "'#' ('\u2500')" in (await ctrl.execute_and_capture("theme"))
 
 
+@pwndbg_test
 async def test_config_filtering(ctrl: Controller) -> None:
     await ctrl.launch(REFERENCE_BINARY)
 
@@ -42,6 +45,7 @@ async def test_config_filtering(ctrl: Controller) -> None:
     )
 
 
+@pwndbg_test
 async def test_config_filtering_missing(ctrl: Controller):
     await ctrl.launch(REFERENCE_BINARY)
 
@@ -49,6 +53,7 @@ async def test_config_filtering_missing(ctrl: Controller):
     assert out == 'No config parameter found with filter "asdasdasdasd"\n'
 
 
+@pwndbg_test
 async def test_config_color_validation(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.dbg_mod import DebuggerError
@@ -76,6 +81,7 @@ async def test_config_color_validation(ctrl: Controller) -> None:
         assert "red,bold" in (await ctrl.execute_and_capture("show telescope-register-color"))
 
 
+@pwndbg_test
 async def test_can_add_new_colours(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.color import color

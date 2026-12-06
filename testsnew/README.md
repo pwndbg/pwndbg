@@ -97,8 +97,7 @@ On images without DWARF, commands requiring additional type information report
 `XFAIL` for LLDB's unimplemented `add_symbol_file`. The tests still execute,
 other exceptions fail normally, and a successful run reports `XPASS`.
 
-The legacy GDB suite uses the same image bundle. Its diagnostic tests share assertions in
-`testsnew/tests/kernel_diagnostics.py`.
+The legacy GDB suite uses the same image bundle and keeps its original tests and runner.
 
 ## Writing a test
 

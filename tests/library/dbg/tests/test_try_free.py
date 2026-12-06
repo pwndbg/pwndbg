@@ -7,10 +7,10 @@ from pathlib import Path
 
 from ....host import Controller
 from . import get_binary
-from . import get_source
+from . import pwndbg_test
 
 HEAP_BINARY = get_binary("heap_bugs.x86-64.out")
-HEAP_CODE = get_source("heap_bugs.x86-64.c")
+HEAP_CODE = get_binary("heap_bugs.x86-64.c")
 _, OUTPUT_FILE = tempfile.mkstemp()
 
 
@@ -91,6 +91,7 @@ async def setup_heap(ctrl: Controller, bug_no: int) -> dict[str, int]:
     return chunks
 
 
+@pwndbg_test
 async def test_try_free_invalid_overflow(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 1)
 
@@ -99,6 +100,7 @@ async def test_try_free_invalid_overflow(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_misaligned(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 2)
 
@@ -107,6 +109,7 @@ async def test_try_free_invalid_misaligned(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_size_minsize(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 3)
 
@@ -115,6 +118,7 @@ async def test_try_free_invalid_size_minsize(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_size_misaligned(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 4)
 
@@ -123,6 +127,7 @@ async def test_try_free_invalid_size_misaligned(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_double_free_tcache(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 5)
 
@@ -131,6 +136,7 @@ async def test_try_free_double_free_tcache(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_next_size_fast(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 6)
 
@@ -139,6 +145,7 @@ async def test_try_free_invalid_next_size_fast(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_double_free(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 7)
 
@@ -147,6 +154,7 @@ async def test_try_free_double_free(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_fastbin_entry(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 8)
 
@@ -155,6 +163,7 @@ async def test_try_free_invalid_fastbin_entry(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_double_free_or_corruption_top(ctrl: Controller) -> None:
     import pwndbg.aglib.heap.glibc
 
@@ -173,6 +182,7 @@ async def test_try_free_double_free_or_corruption_top(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_double_free_or_corruption_out(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 10)
 
@@ -181,6 +191,7 @@ async def test_try_free_double_free_or_corruption_out(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_double_free_or_corruption_prev(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 11)
 
@@ -189,6 +200,7 @@ async def test_try_free_double_free_or_corruption_prev(ctrl: Controller) -> None
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_invalid_next_size_normal(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 12)
 
@@ -197,6 +209,7 @@ async def test_try_free_invalid_next_size_normal(ctrl: Controller) -> None:
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_corrupted_consolidate_backward(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 13)
 
@@ -205,6 +218,7 @@ async def test_try_free_corrupted_consolidate_backward(ctrl: Controller) -> None
     os.remove(OUTPUT_FILE)
 
 
+@pwndbg_test
 async def test_try_free_corrupted_unsorted_chunks(ctrl: Controller) -> None:
     chunks = await setup_heap(ctrl, 14)
 

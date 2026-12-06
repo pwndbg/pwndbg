@@ -3,11 +3,13 @@ from __future__ import annotations
 from ....host import Controller
 from . import break_at_sym
 from . import get_binary
+from . import pwndbg_test
 
 # We use the heap_vis binary as it enforces pthreads and so will have TLS on all distros
 REFERENCE_BINARY = get_binary("heap_vis.native.out")
 
 
+@pwndbg_test
 async def test_command_errno(ctrl: Controller) -> None:
     """
     Tests the errno command display

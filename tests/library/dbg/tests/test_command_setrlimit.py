@@ -9,10 +9,12 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
+@pwndbg_test
 async def test_setrlimit_invalid_arguments(ctrl: Controller) -> None:
     await ctrl.launch(REFERENCE_BINARY)
     for command, expected in (
@@ -25,6 +27,7 @@ async def test_setrlimit_invalid_arguments(ctrl: Controller) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Checks Linux resource limit enforcement")
+@pwndbg_test
 async def test_setrlimit_applies_limits(ctrl: Controller, tmp_path: Path) -> None:
     import resource
 

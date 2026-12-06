@@ -11,6 +11,7 @@ from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
 from . import mock_for_heuristic
+from . import pwndbg_test
 
 GLIBC_VERSIONS = glibc_test_versions()
 assert GLIBC_VERSIONS, "no glibc versions parsed from Dockerfile.glibc-test-libs"
@@ -27,6 +28,7 @@ parametrize_malloc_chunk_versions = glibc_version_params(
 
 
 @parametrize_malloc_chunk_versions
+@pwndbg_test
 async def test_heap_version_detection(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
@@ -44,6 +46,7 @@ async def test_heap_version_detection(ctrl: Controller, glibc_version: str, bina
 
 
 @parametrize_malloc_chunk_versions
+@pwndbg_test
 async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
@@ -62,6 +65,7 @@ async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary
 
 
 @glibc_version_params(glibc_version_binaries("heap_bins", include_system=False), with_version=True)
+@pwndbg_test
 async def test_heap_bins_glibc_version(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -143,6 +147,7 @@ async def test_heap_bins_glibc_version(ctrl: Controller, glibc_version: str, bin
 
 
 @parametrize_malloc_chunk_versions
+@pwndbg_test
 async def test_heap_malloc_chunk_glibc_version(
     ctrl: Controller, glibc_version: str, binary: Path
 ) -> None:
@@ -185,6 +190,7 @@ async def test_heap_malloc_chunk_glibc_version(
 
 @parametrize_malloc_chunk_versions
 @pytest.mark.parametrize("use_heuristic", [False, True], ids=["debug-syms", "heuristic"])
+@pwndbg_test
 async def test_heap_heuristic_glibc_version(
     ctrl: Controller, glibc_version: str, binary: Path, use_heuristic: bool
 ) -> None:
@@ -223,6 +229,7 @@ async def test_heap_heuristic_glibc_version(
     {"2.42": "stripped glibc 2.42 heuristic can't recover main_arena"},
     with_version=True,
 )
+@pwndbg_test
 async def test_heap_heuristic_nodebug_glibc_version(
     ctrl: Controller, glibc_version: str, binary: Path
 ) -> None:

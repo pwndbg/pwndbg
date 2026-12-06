@@ -4,6 +4,7 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 BINARY = get_binary("reference-binary.native.out")
 
@@ -38,6 +39,7 @@ async def run_tests(
         assert result == expected_result
 
 
+@pwndbg_test
 async def test_hexdump(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib
@@ -69,6 +71,7 @@ async def test_hexdump(ctrl: Controller) -> None:
     await run_tests(ctrl, stack_addr, False, expected)
 
 
+@pwndbg_test
 async def test_hexdump_collapse_lines(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
@@ -108,6 +111,7 @@ async def test_hexdump_collapse_lines(ctrl: Controller) -> None:
     )
 
 
+@pwndbg_test
 async def test_hexdump_saved_address_and_offset(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
@@ -134,6 +138,7 @@ async def test_hexdump_saved_address_and_offset(ctrl: Controller) -> None:
     assert pwndbg.commands.hexdump.hexdump.offset == SIZE  # type: ignore[attr-defined]
 
 
+@pwndbg_test
 async def test_hexdump_limit_check(ctrl: Controller):
     """
     Tests that the hexdump command respects the hexdump-limit-mb settings.

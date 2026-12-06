@@ -44,7 +44,8 @@ class _GDBController(host.Controller):
             env = {}
         if args is None:
             args = []
-        host.check_binary(binary)
+        if not os.path.exists(binary):
+            pytest.skip(f"{os.path.basename(binary)} does not exist. Platform not supported.")
 
         os.environ["PWNDBG_IN_TEST"] = "1"
         self._gdb_execute(f"file {binary}")

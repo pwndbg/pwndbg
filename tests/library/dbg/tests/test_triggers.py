@@ -5,6 +5,7 @@ from unittest import mock
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
@@ -58,6 +59,7 @@ async def single_param(ctrl: Controller, param_name: str, triggers: Any):
     config.triggers[param_name] = orig_triggers
 
 
+@pwndbg_test
 async def test_triggers(ctrl: Controller) -> None:
     # The behavior of some triggers depend on the value of other parameters!
     #

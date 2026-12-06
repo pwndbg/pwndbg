@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from ....host import Controller
 from . import get_binary
+from . import pwndbg_test
 
 LOOP_INSTRUCTION_BINARY = get_binary("loop_instruction.x86-64.out")
 
@@ -112,10 +113,12 @@ async def context_disasm_loop_instruction_helper(
     assert dis == expected
 
 
+@pwndbg_test
 async def test_context_disasm_loop_instruction(ctrl: Controller):
     await context_disasm_loop_instruction_helper(ctrl, None)
 
 
+@pwndbg_test
 async def test_context_disasm_loop_instruction_with_multiple_ctx_disasm_calls(ctrl: Controller):
     """
     "context disasm" run multiple times when stopping should not mess with the caches.
@@ -130,6 +133,7 @@ async def test_context_disasm_loop_instruction_with_multiple_ctx_disasm_calls(ct
 ADD_TO_RSP_BINARY = get_binary("add_to_rsp.x86-64.out")
 
 
+@pwndbg_test
 async def test_context_disasm_non_global_cache(ctrl: Controller) -> None:
     """
     This checks that a call to `nearpc` does not interfere with the `context disasm` instruction flow cache.
@@ -183,6 +187,7 @@ async def test_context_disasm_non_global_cache(ctrl: Controller) -> None:
 RET_TO_UNMAPPED_PAGE_BINARY = get_binary("ret_to_unmapped_page.x86-64.out")
 
 
+@pwndbg_test
 async def test_context_disasm_ret_to_unmapped_page(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.color
@@ -245,6 +250,7 @@ async def test_context_disasm_ret_to_unmapped_page(ctrl: Controller) -> None:
 JMP_TO_UNMAPPED_PAGE_BINARY = get_binary("jmp_to_unmapped_page.x86-64.out")
 
 
+@pwndbg_test
 async def test_context_disasm_jmp_to_unmapped_page(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.color
@@ -309,6 +315,7 @@ MEMORY_INDIRECT_JMP_UNMAPPED_JUMP_TARGET = get_binary(
 )
 
 
+@pwndbg_test
 async def test_context_disasm_memory_indirect_jmp_unmapped_jump_target(ctrl: Controller) -> None:
 
     import pwndbg.aglib
@@ -402,6 +409,7 @@ MEMORY_INDIRECT_JMP_UNMAPPED_MEMORY_ADDRESS = get_binary(
 )
 
 
+@pwndbg_test
 async def test_context_disasm_memory_indirect_jmp_unmapped_memory_address(ctrl: Controller) -> None:
 
     import pwndbg.color
@@ -470,6 +478,7 @@ async def test_context_disasm_memory_indirect_jmp_unmapped_memory_address(ctrl: 
 RET_WITH_RSP_AT_UNMAPPED_ADDRESS = get_binary("ret_with_rsp_at_unmapped_address.x86-64.out")
 
 
+@pwndbg_test
 async def test_context_disasm_ret_with_rsp_at_unmapped_address(ctrl: Controller) -> None:
 
     import pwndbg.color

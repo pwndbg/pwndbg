@@ -9,6 +9,7 @@ import pytest
 from ....host import Controller
 from . import break_at_sym
 from . import get_binary
+from . import pwndbg_test
 
 REFERENCE_BINARY_NET = get_binary("reference-binary-net.native.out")
 REFERENCE_BINARY_NETLINK = get_binary("reference-binary-netlink.native.out")
@@ -42,6 +43,7 @@ class TCPServerThread(threading.Thread):
             pass  # Socket closed
 
 
+@pwndbg_test
 @pytest.mark.parametrize("ip_connect", ["127.0.0.1", "::1"])
 async def test_command_procinfo_net(ctrl: Controller, ip_connect: str) -> None:
     import pwndbg.aglib.proc
@@ -73,6 +75,7 @@ async def test_command_procinfo_net(ctrl: Controller, ip_connect: str) -> None:
     server.stop()
 
 
+@pwndbg_test
 async def test_command_procinfo_netlink(ctrl: Controller) -> None:
     await ctrl.launch(REFERENCE_BINARY_NETLINK)
 
@@ -91,6 +94,7 @@ async def test_command_procinfo_netlink(ctrl: Controller) -> None:
     assert "portid=" in result
 
 
+@pwndbg_test
 async def test_command_procinfo_unix_socketpair_peer(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
 
@@ -117,6 +121,7 @@ async def test_command_procinfo_unix_socketpair_peer(ctrl: Controller) -> None:
         assert "inode=" in line
 
 
+@pwndbg_test
 async def test_command_procinfo_pipe(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
 

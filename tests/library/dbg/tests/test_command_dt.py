@@ -11,6 +11,7 @@ from . import get_expr
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
+from . import pwndbg_test
 
 _HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries("heap_malloc_chunk")
 DT_RECURSIVE_OFFSETS = get_binary("dt_recursive_offsets.native.out")
@@ -18,6 +19,7 @@ DT_BITFIELDS = get_binary("dt_bitfields.native.out")
 
 
 @glibc_version_params(_HEAP_MALLOC_CHUNK_BINARIES)
+@pwndbg_test
 async def test_command_dt_works_with_address(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
 
@@ -40,6 +42,7 @@ async def test_command_dt_works_with_address(ctrl: Controller, binary: Path) -> 
 
 
 @glibc_version_params(_HEAP_MALLOC_CHUNK_BINARIES)
+@pwndbg_test
 async def test_command_dt_works_with_no_address(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
 
@@ -58,6 +61,7 @@ async def test_command_dt_works_with_no_address(ctrl: Controller, binary: Path) 
     assert re.match(exp_regex, out)
 
 
+@pwndbg_test
 async def test_command_dt_recursively_prints_nested_offsets(ctrl: Controller) -> None:
     await launch_to(ctrl, DT_RECURSIVE_OFFSETS, "break_here")
 
@@ -72,6 +76,7 @@ async def test_command_dt_recursively_prints_nested_offsets(ctrl: Controller) ->
     assert re.search(r"\+0x000c y\s+: 0x44", out)
 
 
+@pwndbg_test
 async def test_command_dt_bitfield_alignment(ctrl: Controller) -> None:
     await launch_to(ctrl, DT_BITFIELDS, "break_here")
 
