@@ -169,10 +169,19 @@ let
       sourcePreference = "wheel";
     };
 
-    # filelock 4.3.0 also requires the python-sbom Hatch hook for source builds.
-    filelock = prev.filelock.override {
-      sourcePreference = "wheel";
-    };
+    filelock = prev.filelock.overrideAttrs (old: {
+      nativeBuildInputs =
+        old.nativeBuildInputs
+        ++ final.resolveBuildSystem {
+          hatchling = [ ];
+          hatch-vcs = [ ];
+          hatch-fancy-pypi-readme = [ ];
+        }
+        ++ [
+          # build-system-pkgs does not package this Hatch hook.
+          pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}".pkgs.python-sbom
+        ];
+    });
 
     psutil = pkgs.callPackage (
       {
