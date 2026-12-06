@@ -44,9 +44,6 @@ async def _run(pc: Any, test: Callable[[Controller], Coroutine[Any, Any, None]])
                 "set context-reserve-lines never",
                 "set heuristic-backwards-disasm off",
                 "set context-disasm-back-linear-lines 0",
-                # A partial debuginfod download aborts LLDB with `LLVM ERROR: CachedFileStream
-                # was not committed`: https://github.com/llvm/llvm-project/issues/184728
-                "settings clear plugin.symbol-locator.debuginfod.server-urls",
             ):
                 await pc.execute(setting)
             await pc.execute(f"target create {binary}")
