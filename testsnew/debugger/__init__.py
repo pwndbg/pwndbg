@@ -20,6 +20,7 @@ from ..binaries import resolve
 from ..harness import paths
 from ..harness.model import Cell
 from ..harness.model import current_cell
+from .kernel import KernelGuest
 
 Debuggee = Binary | Executable | Resolved | Path
 
@@ -45,6 +46,10 @@ class Controller:
         raise NotImplementedError()
 
     async def execute_and_capture(self, command: str) -> str:
+        raise NotImplementedError()
+
+    async def connect_kernel(self, guest: KernelGuest) -> None:
+        """Load the image's symbols and connect to the paused test guest."""
         raise NotImplementedError()
 
     async def execute(self, command: str) -> None:

@@ -13,6 +13,7 @@ tests/binaries/**/div_zero_binary/binary
 !tests/binaries/**/*.go
 
 # ignore QEMU test images (could also be tainted)
+tests/binaries/kernel-images
 tests/library/qemu_system/kimages
 
 # ignore .git directory

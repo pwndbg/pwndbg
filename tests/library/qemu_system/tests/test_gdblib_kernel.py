@@ -8,6 +8,7 @@ import pwndbg
 import pwndbg.aglib.kernel
 import pwndbg.aglib.kernel.kallsyms
 import pwndbg.aglib.symbol
+from testsnew.tests import kernel_diagnostics as diagnostics
 
 ARCH = os.getenv("PWNDBG_ARCH")
 KERNEL_TYPE = os.getenv("PWNDBG_KERNEL_TYPE")
@@ -35,23 +36,12 @@ def test_gdblib_kernel_archops_address_translation():
         assert kernel.paging.page_to_phys(kernel.paging.phys_to_page(phys)) == phys
 
 
-@pytest.mark.skipif(
-    not pwndbg.aglib.kernel.has_debug_symbols(), reason="test requires debug symbols"
-)
 def test_gdblib_kernel_krelease():
-    release_ver = pwndbg.aglib.kernel.krelease()
-    # release should be int tuple of form (major, minor, patch) or (major, minor)
-    assert len(release_ver) >= 2
-    release_str = "Linux version " + ".".join([str(x) for x in release_ver])
-    assert release_str in pwndbg.aglib.kernel.kversion()
+    diagnostics.check_krelease()
 
 
-@pytest.mark.skipif(
-    not pwndbg.aglib.kernel.has_debug_symbols(), reason="test requires debug symbols"
-)
 def test_gdblib_kernel_nproc():
-    # make sure no exception occurs
-    pwndbg.aglib.kernel.nproc()
+    diagnostics.check_nproc()
 
 
 @pytest.mark.skipif(

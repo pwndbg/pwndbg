@@ -147,7 +147,14 @@ def tools() -> dict[str, str]:
     The debug servers and emulators of this host.
     """
     found = {}
-    for name in ("gdbserver", "lldb-server", "pwndbg", "pwndbg-lldb"):
+    for name in (
+        "gdbserver",
+        "lldb-server",
+        "pwndbg",
+        "pwndbg-lldb",
+        "qemu-system-aarch64",
+        "qemu-system-x86_64",
+    ):
         path = shutil.which(name)
         if path is not None:
             found[name] = path

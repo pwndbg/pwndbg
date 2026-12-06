@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shlex
 import sys
 import time
 from collections.abc import Callable
@@ -21,6 +22,7 @@ from ..harness.model import current_cell
 from . import Controller
 from . import Debuggee
 from . import servers
+from .kernel import KernelGuest
 
 
 class GDBController(Controller):
@@ -62,6 +64,11 @@ class GDBController(Controller):
             server = servers.start_server(connection, self.cell.target, binary, args, env)
             self._connect(server)
         self._show_context()
+
+    async def connect_kernel(self, guest: KernelGuest) -> None:
+        await self.disable_debuginfod()
+        await self.execute(f"file {shlex.quote(str(guest.image.symbols))}")
+        await self.execute(f"target remote {guest.socket_path}")
 
     def _connect(self, server: servers.Server) -> None:
         deadline = time.monotonic() + 15

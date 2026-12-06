@@ -14,9 +14,9 @@ from testsnew.debugger import launch_to
 
 @pytest.mark.requires("procfs")
 @pytest.mark.known_bug(
-    "Pwndbg can't read the files of a remote process in LLDB (no vFile packets)",
+    "LLDB cannot read procfs files from the remote process",
     debugger="lldb",
-    profile=("process/gdbserver", "process/lldb-server"),
+    profile=("process/gdbserver", "process/lldb-server", "process/qemu-user"),
 )
 async def test_procinfo(ctrl: Controller) -> None:
     await launch_to(ctrl, bins.reference_binary, "break_here")

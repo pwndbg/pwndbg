@@ -9,6 +9,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from ..binaries.kernel import LINUX_KERNEL_ARCHES
+from . import probes
 from .model import Cell
 from .model import Profile
 from .model import Subject
@@ -68,6 +70,14 @@ def cell_problem(cell: Cell) -> str | None:
         return f"profile {profile.name} doesn't support {cell.debugger}"
     if profile.host_os and host.os not in profile.host_os:
         return f"profile {profile.name} needs a {'/'.join(sorted(profile.host_os))} host"
+    if profile.name == "kernel/qemu":
+        if cell.target.os != "linux" or cell.target.arch not in LINUX_KERNEL_ARCHES:
+            return f"kernel/qemu has no test images for {cell.target}"
+        emulator = f"qemu-system-{cell.target.arch}"
+        if emulator not in probes.tools():
+            return f"{emulator} is missing from PATH"
+        if "pwndbg" not in probes.tools():
+            return "kernel/qemu needs pwndbg (GDB) on PATH for early boot"
     if profile.native_only and not host_runs(cell.target):
         return f"profile {profile.name} only runs what the host runs ({host}), not {cell.target}"
     return None

@@ -17,9 +17,9 @@ VMLINUX_LIST=($(basename -a "${TESTING_KERNEL_IMAGES_DIR}"/vmlinux*))
 if [ ! -d "$TESTING_KERNEL_IMAGES_DIR" ] || [ "$VMLINUX_LIST" = "vmlinux*" ]; then
     echo "No kernel images found. Downloading to ${TESTING_KERNEL_IMAGES_DIR}..."
     echo "(This may take some time.)"
-    echo "(You can always run the download yourself with ./tests/library/qemu_system/download-kernel-images.sh .)"
+    echo "(You can also run ./scripts/download-kernel-images.sh from the repository root.)"
     echo ""
-    ./download-kernel-images.sh
+    "${PWNDBG_ABS_PATH}/scripts/download-kernel-images.sh"
     echo "Download finished."
 fi
 

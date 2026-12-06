@@ -20,6 +20,7 @@ from ..harness.model import current_cell
 from . import Controller
 from . import Debuggee
 from . import servers
+from .kernel import KernelGuest
 
 
 async def _run(pc: Any, test: Callable[[Controller], Coroutine[Any, Any, None]]) -> None:
@@ -70,6 +71,12 @@ async def _run(pc: Any, test: Callable[[Controller], Coroutine[Any, Any, None]])
                         f"couldn't connect to the {connection} on port {server.port}"
                     )
                 time.sleep(0.05)
+
+        async def connect_kernel(self, guest: KernelGuest) -> None:
+            await self.disable_debuginfod()
+            await pc.execute(f"target create {shlex.quote(str(guest.image.symbols))}")
+            url = shlex.quote(f"unix-connect://{guest.socket_path}")
+            await pc.execute(f"process connect -p gdb-remote {url}")
 
         async def cont(self) -> None:
             await pc.execute("continue")

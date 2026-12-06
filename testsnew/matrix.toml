@@ -44,11 +44,22 @@ debuggers = ["gdb", "lldb"]
 host_os = ["linux"]
 native_only = false
 timeout_factor = 3
-# qemu-user's gdbstub sees the process through qemu: no /proc of its own,
-# partial threads and signals, no attach or core files.
-capabilities = ["process", "libc", "remote"]
+# GDB can read /proc through QEMU's gdbstub. Some entries describe the emulator process.
+# LLDB's remote file reads are tracked in https://github.com/pwndbg/pwndbg/issues/2631.
+# Thread and signal support is partial. Attach and core files are unsupported.
+capabilities = ["process", "procfs", "libc", "remote"]
 
-# Not implemented yet: listed so that the shape of the matrix is visible.
+[profiles."kernel/qemu"]
+subject = "kernel"
+launcher = "qemu-system"
+connection = "gdbstub"
+debuggers = ["gdb", "lldb"]
+native_only = false
+# A fresh boot and exhaustive list checks under LLDB can exceed the process timeout.
+timeout_factor = 3
+capabilities = ["kernel", "hw_breakpoints", "early_boot", "remote"]
+
+# Planned profiles.
 
 [profiles."process/vm"]
 subject = "process"
@@ -58,15 +69,6 @@ debuggers = ["gdb", "lldb"]
 native_only = false
 implemented = false
 capabilities = ["process", "procfs", "libc", "threads", "signals", "attach", "core", "remote"]
-
-[profiles."kernel/qemu"]
-subject = "kernel"
-launcher = "qemu-system"
-connection = "gdbstub"
-debuggers = ["gdb"]
-native_only = false
-implemented = false
-capabilities = ["kernel", "hw_breakpoints", "early_boot", "remote"]
 
 [profiles."kernel/kgdb"]
 subject = "kernel"
@@ -106,4 +108,9 @@ cells = [
     { debugger = "lldb", profile = "process/lldb-server" },
     { debugger = "lldb", profile = "process/debugserver" },
     { debugger = "gdb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "lldb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "gdb", profile = "kernel/qemu", target = "aarch64-linux" },
+    { debugger = "lldb", profile = "kernel/qemu", target = "aarch64-linux" },
+    { debugger = "gdb", profile = "kernel/qemu", target = "x86_64-linux" },
+    { debugger = "lldb", profile = "kernel/qemu", target = "x86_64-linux" },
 ]

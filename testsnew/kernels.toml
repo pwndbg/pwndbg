@@ -1,0 +1,13 @@
+# Upstream Linux images used by @pytest.mark.kernels for this target.
+# Download the images with ./scripts/download-kernel-images.sh.
+[linux.aarch64]
+versions = ["5.10.210", "5.15.149", "6.1.79", "6.6.18"]
+
+# Bundle name and UTS_RELEASE for each Android Common Kernel image.
+[linux.ack]
+"ack-android13-5.10-lts" = "5.10.209-g20a2cc181f16"
+"ack-android14-5.15-lts" = "5.15.148-g20a2cc181f16"
+
+[linux.x86_64]
+versions = ["5.10.210", "5.15.149", "6.1.79", "6.6.18"]
+la57 = true

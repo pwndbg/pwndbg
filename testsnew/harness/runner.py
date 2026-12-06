@@ -168,6 +168,9 @@ def run_case(cell: Cell, case: Case, timeout: float, pdb: bool) -> Result:
             "TESTSNEW_NODEID": case.nodeid,
             "NO_COLOR": "1",
         }
+        if cell.profile.name == "kernel/qemu":
+            # Concurrent kernel versions may generate different structures with the same name.
+            env["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
         if pdb:
             env["TESTSNEW_PDB"] = "1"
         argv = debugger_argv(cell.debugger)

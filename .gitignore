@@ -89,6 +89,7 @@ tests/binaries/**/div_zero_binary/binary
 /tests/binaries/host/build/
 
 # QEMU test images
+tests/binaries/kernel-images
 tests/library/qemu_system/kimages
 
 # VS Code files

@@ -2,12 +2,13 @@
 How the tests meet the matrix.
 
 - `async def` tests run in the debugger, with its `Controller` as `ctrl`.
-- `@pytest.mark.subject("kernel")`: what the test debugs (default: a process).
+- `@pytest.mark.subject("kernel")`: select kernel cells for tests without a kernel image parameter.
 - `@pytest.mark.requires("procfs", arch="x86_64", os="linux")`: what the cell must have.
 - `@pytest.mark.known_bug("why", debugger=..., profile=..., os=..., arch=..., hangs=False)`:
   xfail in the matching cells (skip if the bug makes the test hang).
 - `@pytest.mark.libcs(kind="glibc", features={"tcache"}, variants=("debug", "nodebug"))`:
   one test case per libc, passed as the `libc` argument.
+- `@pytest.mark.kernels`: select kernel cells and pass each matching image as `kernel`.
 
 The cell comes from the test runner (see testsnew/harness/model.py). This file
 runs both when the runner collects the tests and in the debugger that runs one,
@@ -22,9 +23,12 @@ from collections.abc import Iterable
 import pytest
 
 from testsnew import debugger
+from testsnew.binaries import kernel as kernels
 from testsnew.binaries import libcs
+from testsnew.binaries.kernel import KernelImage
 from testsnew.binaries.libcs import Libc
 from testsnew.debugger import Controller
+from testsnew.debugger.kernel import kernel_guest as kernel_guest
 from testsnew.harness.model import Cell
 from testsnew.harness.model import Subject
 from testsnew.harness.model import current_cell
@@ -39,6 +43,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "a bug in the matching cells, xfail there (skip if it hangs)"
         ),
         "libcs(kind='glibc', features=(), variants=('debug',)): one test case per libc",
+        "kernels(variants=False): run on upstream images and optionally Android or LA57 variants",
     ):
         config.addinivalue_line("markers", line)
 
@@ -67,6 +72,12 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    kernel_mark = metafunc.definition.get_closest_marker("kernels")
+    if kernel_mark is not None:
+        variants = kernel_mark.kwargs.get("variants", False)
+        images = kernels.select(current_cell().target, variants=variants)
+        metafunc.parametrize("kernel", [pytest.param(image, id=image.case_id) for image in images])
+
     mark = metafunc.definition.get_closest_marker("libcs")
     if mark is None:
         return
@@ -88,11 +99,6 @@ def _as_set(value: str | Iterable[str] | None) -> set[str] | None:
 
 
 def _skip_reason(item: pytest.Item, cell: Cell) -> str | None:
-    mark = item.get_closest_marker("subject")
-    subject = Subject(mark.args[0]) if mark else Subject.PROCESS
-    if subject != cell.profile.subject:
-        return f"a {subject.value} test, the cell debugs a {cell.profile.subject.value}"
-
     capabilities = cell.capabilities()
     for mark in item.iter_markers("requires"):
         missing = set(mark.args) - capabilities
@@ -104,7 +110,12 @@ def _skip_reason(item: pytest.Item, cell: Cell) -> str | None:
                 return f"needs {key} {'/'.join(sorted(wanted))}, the target is {cell.target}"
 
     callspec = getattr(item, "callspec", None)
-    libc = callspec.params.get("libc") if callspec is not None else None
+    if callspec is None:
+        return None
+    kernel = callspec.params.get("kernel")
+    if isinstance(kernel, KernelImage):
+        return kernel.unavailable_reason()
+    libc = callspec.params.get("libc")
     if isinstance(libc, Libc):
         why = libc.unavailable_reason(cell.target)
         if why is not None:
@@ -125,9 +136,21 @@ def _matches(mark: pytest.Mark, cell: Cell) -> bool:
     return True
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     cell = current_cell()
+    selected = []
+    deselected = []
     for item in items:
+        if mark := item.get_closest_marker("subject"):
+            subject = Subject(mark.args[0])
+        elif item.get_closest_marker("kernels") is not None:
+            subject = Subject.KERNEL
+        else:
+            subject = Subject.PROCESS
+        if subject != cell.profile.subject:
+            deselected.append(item)
+            continue
+        selected.append(item)
         reason = _skip_reason(item, cell)
         if reason is not None:
             item.add_marker(pytest.mark.skip(reason=reason))
@@ -141,3 +164,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             else:
                 item.add_marker(pytest.mark.xfail(reason=f"known bug: {why}", strict=False))
             break
+    if deselected:
+        items[:] = selected
+        config.hook.pytest_deselected(items=deselected)

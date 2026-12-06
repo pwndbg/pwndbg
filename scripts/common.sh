@@ -4,7 +4,7 @@ _COMMON_ABS_DIR=$(realpath "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)")
 # dirname of a directory gives the parent directory.
 PWNDBG_ABS_PATH=$(dirname $_COMMON_ABS_DIR)
 
-TESTING_KERNEL_IMAGES_DIR="${PWNDBG_ABS_PATH}/tests/library/qemu_system/kimages"
+TESTING_KERNEL_IMAGES_DIR="${PWNDBG_ABS_PATH}/tests/binaries/kernel-images"
 
 # We run CI on ubuntu-latest which is currently 26.04
 CI_PYTHON="3.14.4"
