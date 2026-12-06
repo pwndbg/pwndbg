@@ -152,24 +152,9 @@ let
 
   dummy = pkgs.runCommand "dummy" { } "mkdir $out";
 
-  pyprojectOverrides2 = final: prev: {
-    # paramiko is only used in pwntools for pwnlib.tubes.ssh
-    paramiko = dummy;
-    pip = dummy;
-    uv = dummy;
-
-    # ziglang is only supported on few platforms
-    ziglang = prev.ziglang.override {
-      sourcePreference = "wheel";
-    };
-
-    # platformdirs >= 4.14.6 builds with the python-sbom hatch hook, which build-system-pkgs
-    # doesn't have. It is pure Python, so just use the wheel.
-    platformdirs = prev.platformdirs.override {
-      sourcePreference = "wheel";
-    };
-
-    filelock = prev.filelock.overrideAttrs (old: {
+  withPythonSbom =
+    final: package:
+    package.overrideAttrs (old: {
       nativeBuildInputs =
         old.nativeBuildInputs
         ++ final.resolveBuildSystem {
@@ -182,6 +167,20 @@ let
           pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}".pkgs.python-sbom
         ];
     });
+
+  pyprojectOverrides2 = final: prev: {
+    # paramiko is only used in pwntools for pwnlib.tubes.ssh
+    paramiko = dummy;
+    pip = dummy;
+    uv = dummy;
+
+    # ziglang is only supported on few platforms
+    ziglang = prev.ziglang.override {
+      sourcePreference = "wheel";
+    };
+
+    filelock = withPythonSbom final prev.filelock;
+    platformdirs = withPythonSbom final prev.platformdirs;
 
     psutil = pkgs.callPackage (
       {
