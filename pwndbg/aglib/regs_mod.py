@@ -281,29 +281,25 @@ class RegisterManager:
     def _fs_gs_helper(self, segment: str) -> int:
         """Read an i386 segment base from the debugger or a local Linux TLS descriptor."""
 
-        frame = pwndbg.dbg.selected_frame()
-        if frame is None:
-            return 0
         # Remote stubs such as QEMU can expose the base even for i386 targets.
-        value = self.get_register(f"{segment}_base", frame)
+        value = self.read_reg(f"{segment}_base")
         if value is not None:
-            return int(value)
+            return value
 
         if sys.platform != "linux" or pwndbg.aglib.remote.is_remote():
             return 0
 
         thread = pwndbg.dbg.selected_thread()
-        selector = self.get_register(segment, frame)
+        selector = self.read_reg(segment)
         if thread is None or selector is None:
             return 0
         lwpid = thread.ptid()
         if not lwpid:
             return 0
-        selector_value = int(selector)
-        index = selector_value >> 3
+        index = selector >> 3
         # A null selector has no base. GET_THREAD_AREA only reads GDT TLS
         # entries, so an LDT selector (TI bit set) cannot use this fallback.
-        if index == 0 or selector_value & 4:
+        if index == 0 or selector & 4:
             return 0
 
         # struct user_desc: entry_number, base_addr, limit, packed flags.
