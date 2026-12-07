@@ -5,9 +5,7 @@ standardized interface to registers like "sp" and "pc".
 
 from __future__ import annotations
 
-import ctypes
 import re
-import sys
 from collections.abc import Generator
 from collections.abc import Iterator
 from typing import Any
@@ -15,16 +13,12 @@ from typing import Any
 import pwndbg
 import pwndbg.aglib
 import pwndbg.aglib.proc
-import pwndbg.aglib.remote
 import pwndbg.dbg_mod
 import pwndbg.lib.cache
 from pwndbg.dbg_mod import EventType
 from pwndbg.lib.regs import BitFlags
 from pwndbg.lib.regs import KernelRegisterSet
 from pwndbg.lib.regs import RegisterSet
-
-# Read i386 TLS descriptors when the debugger does not expose segment bases.
-PTRACE_GET_THREAD_AREA = 25
 
 
 class RegisterManager:
@@ -279,38 +273,34 @@ class RegisterManager:
         return self.read_reg("gs_base") or 0
 
     def _fs_gs_helper(self, segment: str) -> int:
-        """Read an i386 segment base from the debugger or a local Linux TLS descriptor."""
+        """Read an i386 segment base from a base register or a TLS descriptor register."""
 
         # Remote stubs such as QEMU can expose the base even for i386 targets.
         value = self.read_reg(f"{segment}_base")
         if value is not None:
             return value
 
-        thread = pwndbg.dbg.selected_thread()
         selector = self.read_reg(segment)
-        if thread is None or selector is None:
-            return 0
-        if sys.platform != "linux" or pwndbg.aglib.remote.is_remote():
-            return 0
-        lwpid = thread.ptid()
-        if not lwpid:
+        if selector is None:
             return 0
         index = selector >> 3
-        # A null selector has no base. GET_THREAD_AREA only reads GDT TLS
-        # entries, so an LDT selector (TI bit set) cannot use this fallback.
+        # A null selector has no base; TLS descriptor registers only describe
+        # GDT entries, so they cannot resolve an LDT selector (TI bit set).
         if index == 0 or selector & 4:
             return 0
 
-        # struct user_desc: entry_number, base_addr, limit, packed flags.
-        desc = (ctypes.c_uint32 * 4)()
-        libc = ctypes.CDLL("libc.so.6", use_errno=True)
-        libc.ptrace.restype = ctypes.c_long
-        result = libc.ptrace(
-            PTRACE_GET_THREAD_AREA, lwpid, ctypes.c_void_p(index), ctypes.byref(desc)
-        )
-
-        if result == 0:
-            return int(desc[1])
+        # GDB 18.1+ exposes Linux i386 TLS descriptor registers as uint32[4]:
+        # entry_number, base_addr, limit, flags.
+        # https://sourceware.org/pipermail/gdb-cvs/2025-November/061197.html
+        for slot in range(3):
+            desc = self.read_reg_abstract_value(f"i386_tls_gdt_{slot}")
+            if desc is None:
+                continue
+            try:
+                if int(desc[0]) == index:
+                    return int(desc[1])
+            except (ValueError, pwndbg.dbg_mod.DebuggerError):
+                continue
         return 0
 
 
