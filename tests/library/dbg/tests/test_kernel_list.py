@@ -1,81 +1,85 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-from unittest.mock import patch
+import cProfile
 
 import pytest
 
 from ....host import Controller
+from . import get_binary
+from . import launch_to
 from . import pwndbg_test
 
-
-def _list_head(*addresses: int) -> MagicMock:
-    head = MagicMock()
-    head.address = 0x1000
-    next_link = head.address
-    for address in reversed(addresses):
-        link = MagicMock()
-        link.__int__.return_value = address
-        link.dereference.return_value.__getitem__.return_value = next_link
-        next_link = link
-    head.__getitem__.return_value = next_link
-    return head
+KERNEL_LIST_BINARY = get_binary("kernel_list.native.out")
 
 
+@pytest.mark.parametrize(
+    "head_name,typename,entries_name",
+    [
+        ("zero_head", "struct entry_zero", "zero_entries"),
+        ("offset_head", "struct entry_offset", "offset_entries"),
+    ],
+    ids=["link-first", "link-after-value"],
+)
 @pwndbg_test
-@pytest.mark.parametrize("offset", [0, 0x18])
-async def test_kernel_list_resolves_metadata_once_per_traversal(
-    ctrl: Controller, offset: int
+async def test_kernel_list_traversal(
+    ctrl: Controller, head_name: str, typename: str, entries_name: str
 ) -> None:
-    import pwndbg.aglib.kernel.macros
+    import pwndbg
+    import pwndbg.aglib.typeinfo
+    from pwndbg.aglib.kernel.macros import for_each_entry
 
-    head = _list_head(0x2018, 0x3018, 0x4018)
-    entry_type = MagicMock()
-    entry_type.offsetof.return_value = offset
-    with (
-        patch("pwndbg.aglib.typeinfo.load", return_value=entry_type) as load,
-        patch("pwndbg.aglib.memory.get_typed_pointer", side_effect=lambda typ, addr: addr) as ptr,
-    ):
-        iterator = pwndbg.aglib.kernel.macros.for_each_entry(head, "struct entry", "link")
-        load.assert_not_called()
-        assert list(iterator) == [addr - offset for addr in (0x2018, 0x3018, 0x4018)]
-        load.assert_called_once_with("struct entry")
-        entry_type.offsetof.assert_called_once_with("link")
-        assert all(call.args[0] is entry_type for call in ptr.call_args_list)
+    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    head = frame.evaluate_expression(head_name)
+    expected_addresses = [int(frame.evaluate_expression(f"&{entries_name}[{i}]")) for i in range(3)]
 
-        # A later traversal must resolve fresh metadata after an inferior change.
-        other_type = MagicMock()
-        other_type.offsetof.return_value = offset + 8
-        load.return_value = other_type
-        assert list(pwndbg.aglib.kernel.macros.for_each_entry(head, "struct entry", "link")) == [
-            addr - offset - 8 for addr in (0x2018, 0x3018, 0x4018)
+    for _ in range(2):
+        # Profile actual debugger calls rather than replacing type resolution.
+        # A new traversal must resolve the type again, but only once per list.
+        profiler = cProfile.Profile()
+        entries = profiler.runcall(list, for_each_entry(head, typename, "link"))
+        assert [int(entry) for entry in entries] == expected_addresses
+        assert [int(entry.dereference()["value"]) for entry in entries] == [11, 22, 33]
+        load_calls = [
+            call.callcount
+            for call in profiler.getstats()
+            if call.code == pwndbg.aglib.typeinfo.load.__code__
         ]
-        assert load.call_count == 2
-        assert ptr.call_args.args[0] is other_type
+        assert load_calls == [1]
 
 
 @pwndbg_test
 async def test_kernel_list_empty_needs_no_metadata(ctrl: Controller) -> None:
-    import pwndbg.aglib.kernel.macros
+    import pwndbg
+    from pwndbg.aglib.kernel.macros import for_each_entry
 
-    with patch("pwndbg.aglib.typeinfo.load") as load:
-        assert (
-            list(pwndbg.aglib.kernel.macros.for_each_entry(_list_head(), "missing", "link")) == []
-        )
-        load.assert_not_called()
+    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    head = frame.evaluate_expression("empty_head")
+    assert list(for_each_entry(head, "struct missing_entry", "link")) == []
 
 
+@pytest.mark.parametrize(
+    "typename,field,message",
+    [
+        ("struct missing_entry", "link", "Type 'struct missing_entry' not found"),
+        ("struct entry_offset", "missing_link", "Cannot determine offset of 'missing_link'"),
+    ],
+    ids=["type", "field"],
+)
 @pwndbg_test
-@pytest.mark.parametrize("missing_type", [True, False])
-async def test_kernel_list_missing_metadata(ctrl: Controller, missing_type: bool) -> None:
-    import pwndbg.aglib.kernel.macros
+async def test_kernel_list_missing_metadata(
+    ctrl: Controller, typename: str, field: str, message: str
+) -> None:
+    import pwndbg
+    from pwndbg.aglib.kernel.macros import for_each_entry
     from pwndbg.dbg_mod import DebuggerError
 
-    entry_type = MagicMock()
-    entry_type.offsetof.return_value = None
-    message = "Type 'struct entry' not found" if missing_type else "Cannot determine offset"
-    with (
-        patch("pwndbg.aglib.typeinfo.load", return_value=None if missing_type else entry_type),
-        pytest.raises(DebuggerError, match=message),
-    ):
-        list(pwndbg.aglib.kernel.macros.for_each_entry(_list_head(0x2018), "struct entry", "link"))
+    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    entries = for_each_entry(frame.evaluate_expression("offset_head"), typename, field)
+    with pytest.raises(DebuggerError, match=message):
+        list(entries)
