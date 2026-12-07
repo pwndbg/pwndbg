@@ -151,8 +151,9 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
             # This issue occurs on certain architectures (e.g., it works fine on x86_64 but fails on aarch64).
             value = self.proc.lookup_symbol(name, type=type)
 
-        if value is not None:
-            value += offset
+        if value is not None and offset:
+            # Symbol offsets are bytes, regardless of the pointee's size.
+            value = self.proc.create_value(int(value) + offset).cast(value.type)
 
         return value
 
@@ -818,7 +819,17 @@ class LLDBValue(pwndbg.dbg_mod.Value):
             )
 
         ptrval = self.inner.unsigned
-        elmlen = self.inner.type.size
+        element_type = self.inner.type.GetPointeeType()
+        if element_type.GetCanonicalType().GetBasicType() == lldb.eBasicTypeVoid:
+            # Match GDB's byte-wise arithmetic on void pointers.
+            # https://gcc.gnu.org/onlinedocs/gcc/Pointer-Arith.html
+            elmlen = 1
+        else:
+            elmlen = element_type.GetByteSize()
+            if elmlen == 0:
+                raise pwndbg.dbg_mod.DebuggerError(
+                    "Cannot do pointer arithmetic on a type with unknown or zero size"
+                )
 
         ptrval += elmlen * val
 
