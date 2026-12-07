@@ -14,19 +14,11 @@ async def test_flags_command(ctrl: Controller) -> None:
 
     await ctrl.launch(REFERENCE_BINARY)
 
-    arch = pwndbg.aglib.arch.name
-
-    match arch:
-        case "i386" | "x86-64":
-            register_name = "eflags"
-            flag_name = "cf"
-            flag_bit = 1
-        case "aarch64":
-            register_name = "cpsr"
-            flag_name = "c"
-            flag_bit = 1 << 29
-        case _:
-            pytest.skip(f"Architechture {arch} not supported.")
+    register_name, flag_name, flag_bit = {
+        "i386": ("eflags", "cf", 1),
+        "x86-64": ("eflags", "cf", 1),
+        "aarch64": ("cpsr", "c", 1 << 29),
+    }[pwndbg.aglib.arch.name]
 
     old_flags = pwndbg.aglib.regs.read_reg(register_name)
     if old_flags is None:
@@ -60,10 +52,6 @@ async def test_flags_command_multibit(ctrl: Controller) -> None:
     import pwndbg.aglib
 
     await ctrl.launch(REFERENCE_BINARY)
-
-    arch = pwndbg.aglib.arch.name
-    if arch not in ("i386", "x86-64"):
-        pytest.skip(f"Architecture {arch} not supported.")
 
     # AC (bit 18) is outside of the IOPL bits (12-13)
     await ctrl.execute("setflag ac 1")

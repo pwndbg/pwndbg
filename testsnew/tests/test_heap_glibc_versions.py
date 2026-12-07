@@ -28,9 +28,6 @@ async def test_heap_version_detection(ctrl: Controller, libc: Libc) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
-
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
     detected = pwndbg.libc.version()
     expected = version_tuple(glibc_version)
@@ -46,9 +43,6 @@ async def test_heap_allocator_setup(ctrl: Controller, libc: Libc) -> None:
 
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
-
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
 
     allocator = pwndbg.aglib.heap.glibc.get_allocator()
 
@@ -69,9 +63,6 @@ async def test_heap_bins_glibc_version(ctrl: Controller, libc: Libc) -> None:
 
     await ctrl.disable_debuginfod()
     await ctrl.launch(binary)
-
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
 
     await ctrl.execute("set context-output /dev/null")
     await ctrl.execute("b breakpoint")
@@ -151,9 +142,6 @@ async def test_heap_malloc_chunk_glibc_version(ctrl: Controller, libc: Libc) -> 
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
 
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
-
     allocator = pwndbg.aglib.heap.glibc.get_allocator()
 
     malloc_chunk = allocator.malloc_chunk
@@ -194,9 +182,6 @@ async def test_heap_heuristic_glibc_version(
     await ctrl.disable_debuginfod()
     await ctrl.launch(binary)
 
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
-
     ctx = mock_for_heuristic(mock_all=True) if use_heuristic else contextlib.nullcontext()
     await ctrl.execute("b break_here")
     await ctrl.cont()
@@ -232,9 +217,6 @@ async def test_heap_heuristic_nodebug_glibc_version(
 
     await ctrl.disable_debuginfod()
     await ctrl.launch(binary)
-
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("glibc version tests are x86-64/aarch64 only")
 
     await ctrl.execute("b break_here")
     await ctrl.cont()

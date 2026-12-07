@@ -28,8 +28,9 @@ async def test_setrlimit_invalid_arguments(ctrl: Controller) -> None:
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Checks Linux resource limit enforcement")
 async def test_setrlimit_applies_limits(ctrl: Controller, tmp_path: Path) -> None:
+    # Narrows resource.prlimit's platform-specific stubs for type checkers.
     if sys.platform != "linux":
-        pytest.skip("resource.prlimit is only available on a Linux host")
+        raise AssertionError("the test marker requires a Linux host")
     if ctrl.cell.profile.launcher != "host":
         pytest.skip("resource.prlimit needs a native process PID; QEMU exposes the emulator PID")
 

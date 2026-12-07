@@ -121,12 +121,8 @@ def generate_expected_malloc_chunk_output(chunks: dict[str, Any]) -> dict[str, A
 @pytest.mark.libcs(kind="glibc")
 async def test_heap_command_count(ctrl: Controller, libc: Libc) -> None:
     binary = bins.heap_malloc_chunk.on(libc=libc)
-    import pwndbg.aglib
 
     await launch_to(ctrl, binary, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     count_output = await ctrl.execute_and_capture("heap allocated_chunk --count 2")
     count_addrs = extract_chunk_addrs(count_output)
     assert len(count_addrs) == 2
@@ -144,9 +140,6 @@ async def test_heap_command_range_and_count(ctrl: Controller, libc: Libc) -> Non
     await ctrl.disable_debuginfod()
 
     await launch_to(ctrl, binary, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     chunk_start_addr = pwndbg.aglib.symbol.lookup_symbol_value("allocated_chunk")
     assert chunk_start_addr is not None
 
@@ -278,9 +271,6 @@ async def test_malloc_chunk_command(ctrl: Controller, libc: Libc) -> None:
     import pwndbg.libc
 
     await launch_to(ctrl, bins.heap_malloc_chunk.on(libc=libc), "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     if pwndbg.libc.version() >= (2, 43):
         pytest.skip("Test is not applicable above glibc 2.43")
 
@@ -298,9 +288,6 @@ async def test_malloc_chunk_command_heuristic(ctrl: Controller, libc: Libc) -> N
     import pwndbg.libc
 
     await ctrl.launch(bins.heap_malloc_chunk.on(libc=libc))
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
 
@@ -317,20 +304,12 @@ async def test_malloc_chunk_command_heuristic(ctrl: Controller, libc: Libc) -> N
 @pytest.mark.requires("threads", arch="x86_64")
 @pytest.mark.libcs(kind="glibc", versions=("2.43",))
 async def test_malloc_chunk_2_43(ctrl: Controller, libc: Libc) -> None:
-    import pwndbg.aglib
-    import pwndbg.libc
 
     await ctrl.launch(
         bins.heap_glibc_2_43.on(libc=libc), env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
     )
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
-
-    if pwndbg.libc.version() < (2, 43):
-        pytest.skip("Test is not applicable below glibc 2.43")
 
     await resolve_malloc_chunks(
         ctrl,
@@ -342,20 +321,12 @@ async def test_malloc_chunk_2_43(ctrl: Controller, libc: Libc) -> None:
 @pytest.mark.requires("threads", arch="x86_64")
 @pytest.mark.libcs(kind="glibc", versions=("2.43",))
 async def test_malloc_chunk_2_43_heuristic(ctrl: Controller, libc: Libc) -> None:
-    import pwndbg.aglib
-    import pwndbg.libc
 
     await ctrl.launch(
         bins.heap_glibc_2_43.on(libc=libc), env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
     )
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
-
-    if pwndbg.libc.version() < (2, 43):
-        pytest.skip("Test is not applicable below glibc 2.43")
 
     await resolve_malloc_chunks(
         ctrl,
@@ -375,9 +346,6 @@ async def test_malloc_chunk_dump_command(ctrl: Controller, libc: Libc) -> None:
     import pwndbg.aglib.symbol
 
     await launch_to(ctrl, binary, "break_here")
-
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
 
     allocator = pwndbg.aglib.heap.glibc.get_allocator()
     assert allocator.malloc_chunk is not None
@@ -520,9 +488,6 @@ async def test_thread_cache_heuristic(
 
     # TODO: Support other architectures
     await ctrl.launch(binary)
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
     if is_multi_threaded:
@@ -578,9 +543,6 @@ async def test_thread_arena_heuristic(
 
     # TODO: Support other architectures
     await ctrl.launch(binary)
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
 
@@ -628,9 +590,6 @@ async def test_global_max_fast_heuristic(ctrl: Controller, libc: Libc) -> None:
 
     # TODO: Support other architectures
     await ctrl.launch(binary)
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     break_at_sym("break_here")
     await ctrl.cont()
 

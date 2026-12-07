@@ -50,9 +50,6 @@ async def test_gdb_parameter_default_value_works(
     import pwndbg
     import pwndbg.lib.config
 
-    if not params:
-        pytest.skip("Current GDB version does not support this testcase")
-
     name_suffix, default_value, displayed_value, metadata = params
     optional_kwargs = metadata.copy()
     param_class_name = optional_kwargs.get("param_class")

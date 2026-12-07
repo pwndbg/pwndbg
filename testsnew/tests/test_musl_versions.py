@@ -30,9 +30,6 @@ async def test_musl_version_detection(
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
 
-    if pwndbg.aglib.arch.name not in ("x86-64", "aarch64"):
-        pytest.skip("musl version tests are x86-64/aarch64 only")
-
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.MUSL
     detected = pwndbg.libc.version()
     expected = tuple(int(part) for part in musl_version.split("."))

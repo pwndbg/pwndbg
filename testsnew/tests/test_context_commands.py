@@ -589,12 +589,7 @@ async def test_context_history_prev_next(ctrl: Controller) -> None:
     profile="process/qemu-user",
 )
 async def test_context_history_search(ctrl: Controller) -> None:
-    import pwndbg.aglib
-
     await ctrl.launch(REFERENCE_BINARY)
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     await ctrl.execute("context")
 
     break_at_sym("main")

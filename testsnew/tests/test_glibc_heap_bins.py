@@ -261,9 +261,6 @@ async def test_heap_bins_2_43(ctrl: Controller, libc: Libc) -> None:
     break_at_sym("break_here")
     await ctrl.cont()
 
-    if pwndbg.libc.version() < (2, 43):
-        pytest.skip("Test is not applicable below glibc 2.43")
-
     bin_pattern = re.compile(r"^([^ ]+)(?: \[ *(\d)+\])?:")
 
     # check if all bins are empty at first

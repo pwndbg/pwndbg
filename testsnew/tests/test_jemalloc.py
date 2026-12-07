@@ -16,12 +16,7 @@ re_match_valid_address = r"0x[0-9a-fA-F]{6,16}"
 
 
 async def test_jemalloc_find_extent(ctrl: Controller) -> None:
-    import pwndbg.aglib
-
     await launch_to(ctrl, bins.heap_jemalloc_extent_info, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     # run jemalloc extent_info command
     result = (await ctrl.execute_and_capture("jemalloc find-extent ptr")).splitlines()
 
@@ -48,12 +43,7 @@ async def test_jemalloc_find_extent(ctrl: Controller) -> None:
 
 
 async def test_jemalloc_extent_info(ctrl: Controller) -> None:
-    import pwndbg.aglib
-
     await launch_to(ctrl, bins.heap_jemalloc_extent_info, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     find_extent_results = (await ctrl.execute_and_capture("jemalloc find-extent ptr")).splitlines()
     extent_address = None
     for line in find_extent_results:
@@ -84,12 +74,7 @@ async def test_jemalloc_extent_info(ctrl: Controller) -> None:
 
 
 async def test_jemalloc_heap(ctrl: Controller) -> None:
-    import pwndbg.aglib
-
     await launch_to(ctrl, bins.heap_jemalloc_heap, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     # run jemalloc extent_info command
     result = (await ctrl.execute_and_capture("jemalloc heap")).splitlines()
 

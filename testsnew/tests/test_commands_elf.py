@@ -117,14 +117,9 @@ async def test_command_plt(ctrl: Controller, binary_name: Debuggee, is_pie: bool
 )
 @pytest.mark.requires(arch="x86_64")
 async def test_command_elf(ctrl: Controller, binary_name: Debuggee, is_pie: bool) -> None:
-    import pwndbg.aglib
-
     binary = ctrl.binary_path(binary_name)
 
     await ctrl.launch(binary)
-
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
 
     out = (await ctrl.execute_and_capture("elf")).splitlines()
     # GCC and Zig emit different section sets. Check every allocated section
@@ -176,6 +171,7 @@ async def test_command_elf(ctrl: Controller, binary_name: Debuggee, is_pie: bool
             assert int(size, 16) == expected_size
 
 
+# pyelftools does not name IRELATIVE relocations correctly on aarch64, arm and riscv.
 @pytest.mark.requires(arch="x86_64")
 async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     import pwndbg.aglib
@@ -184,10 +180,6 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
 
     binary = ctrl.binary_path(STATIC_BINARY_WITH_IFUNC)
     await ctrl.launch(binary)
-
-    if pwndbg.aglib.arch.name != "x86-64":
-        # pyelftools does not name IRELATIVE relocations correctly on aarch64, arm and riscv
-        pytest.skip("TODO multiarch")
 
     # The slot of the ifunc is the only one in .got.plt. Its IRELATIVE relocation has no
     # symbol, so the entry is named after its addend: the address of the resolver

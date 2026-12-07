@@ -58,9 +58,6 @@ async def test_find_fake_fast_command(ctrl: Controller, libc: Libc) -> None:
 
     await launch_to(ctrl, binary, "break_here")
 
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
     # Ensure memory at fake_chunk's heap_info struct isn't mapped.
     fake_chunk = pwndbg.aglib.symbol.lookup_symbol_value("fake_chunk")
     assert fake_chunk is not None
