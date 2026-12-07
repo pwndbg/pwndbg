@@ -1,19 +1,23 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
 
-from . import get_binary
-
-WEIRD_SYMBOLS_BINARY = get_binary("weird_symbols.native.out")
+WEIRD_SYMBOLS_BINARY = bins.weird_symbols
 
 
-def test_symbol_duplicated_symbols_issue_1610():
+@pytest.mark.requires("debugger:gdb", os="linux")
+async def test_symbol_duplicated_symbols_issue_1610(ctrl: Controller) -> None:
     """
     Test for the bug from https://github.com/pwndbg/pwndbg/issues/1610
     """
-    gdb.execute(f"file {WEIRD_SYMBOLS_BINARY}")
+    import gdb
+
+    import pwndbg
+
+    await ctrl.load_binary(WEIRD_SYMBOLS_BINARY)
 
     main_addr = int(gdb.parse_and_eval("(unsigned long long)main"))
 
@@ -24,7 +28,7 @@ def test_symbol_duplicated_symbols_issue_1610():
     # This causes some confusion, see below :)
     # Note: {addr} argument is needed for old GDB (e.g. on Ubuntu 18.04)
     addr = _get_section_addr(".text")
-    gdb.execute(f"add-symbol-file {WEIRD_SYMBOLS_BINARY} {addr}")
+    gdb.execute(f"add-symbol-file {ctrl.binary_path(WEIRD_SYMBOLS_BINARY)} {addr}")
 
     # Sanity check - yeah, there are two symbols
     out = gdb.execute("info symbol main", to_string=True).split("\n")
@@ -45,7 +49,9 @@ def test_symbol_duplicated_symbols_issue_1610():
     assert pwndbg.dbg.selected_inferior().symbol_name_at_address(main_addr) == "main"
 
 
-def _get_section_addr(sect):
+def _get_section_addr(sect: str) -> int:
+    import gdb
+
     result = gdb.execute("maintenance info sections", to_string=True).split("\n")
     text_line = next(line for line in result if f": {sect} " in line)
     return int("0x" + text_line.split("->")[0].split("0x")[1], 16)

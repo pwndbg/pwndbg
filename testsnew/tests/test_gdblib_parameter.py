@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import gdb
+from typing import Any
+
 import pytest
 
-import pwndbg
-import pwndbg.lib.config
+from testsnew.debugger import Controller
 
 
 @pytest.mark.parametrize(
@@ -14,15 +14,15 @@ import pwndbg.lib.config
         ("bool", True, "on", {}),
         ("bool", False, "off", {}),
         ("string", "some-string-val", "some-string-val", {}),
-        ("auto-bool", None, "auto", {"param_class": pwndbg.lib.config.PARAM_AUTO_BOOLEAN}),
-        ("unlimited-uint", 0, "unlimited", {"param_class": pwndbg.lib.config.PARAM_UINTEGER}),
-        ("unlimited-int", 0, "unlimited", {"param_class": pwndbg.lib.config.PARAM_INTEGER}),
+        ("auto-bool", None, "auto", {"param_class": "PARAM_AUTO_BOOLEAN"}),
+        ("unlimited-uint", 0, "unlimited", {"param_class": "PARAM_UINTEGER"}),
+        ("unlimited-int", 0, "unlimited", {"param_class": "PARAM_INTEGER"}),
         (
             "enum",
             "enum1",
             "enum1",
             {
-                "param_class": pwndbg.lib.config.PARAM_ENUM,
+                "param_class": "PARAM_ENUM",
                 "enum_sequence": ["enum1", "enum2", "enum3"],
             },
         ),
@@ -31,33 +31,37 @@ import pwndbg.lib.config
             "zuint",
             0,
             "0",
-            {
-                "param_class": (
-                    pwndbg.lib.config.PARAM_ZUINTEGER
-                    if hasattr(gdb, "PARAM_ZUINTEGER")
-                    else "PARAM_ZUINTEGER"
-                )
-            },
+            {"param_class": "PARAM_ZUINTEGER"},
         ),
         (
             "unlimited-zuint",
             -1,
             "unlimited",
-            {
-                "param_class": (
-                    pwndbg.lib.config.PARAM_ZUINTEGER_UNLIMITED
-                    if hasattr(gdb, "PARAM_ZUINTEGER_UNLIMITED")
-                    else "PARAM_ZUINTEGER_UNLIMITED"
-                )
-            },
+            {"param_class": "PARAM_ZUINTEGER_UNLIMITED"},
         ),
     ),
 )
-def test_gdb_parameter_default_value_works(start_binary, params):
+@pytest.mark.requires("debugger:gdb")
+async def test_gdb_parameter_default_value_works(
+    ctrl: Controller, params: tuple[str, int | bool | str | None, str, dict[str, Any]]
+) -> None:
+    import gdb
+
+    import pwndbg
+    import pwndbg.lib.config
+
     if not params:
         pytest.skip("Current GDB version does not support this testcase")
 
-    name_suffix, default_value, displayed_value, optional_kwargs = params
+    name_suffix, default_value, displayed_value, metadata = params
+    optional_kwargs = metadata.copy()
+    param_class_name = optional_kwargs.get("param_class")
+    if param_class_name is not None:
+        # GDB < 9 needs the original string fallback for these two classes.
+        if param_class_name not in ("PARAM_ZUINTEGER", "PARAM_ZUINTEGER_UNLIMITED") or hasattr(
+            gdb, param_class_name
+        ):
+            optional_kwargs["param_class"] = getattr(pwndbg.lib.config, param_class_name)
 
     param_name = f"test-param-{name_suffix}"
     help_docstring = f"Help docstring for {param_name}"

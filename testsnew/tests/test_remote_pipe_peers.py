@@ -10,6 +10,7 @@ osdata listing, so this can't silently pass through the same-process fallback.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import select
@@ -17,20 +18,23 @@ import shutil
 import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
-from . import get_binary
-from .utils import run_gdb_with_script
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
+from testsnew.tests.gdb_helpers import run_gdb_with_script
 
 GDBSERVER = shutil.which("gdbserver")
-REFERENCE_BINARY_PIPE_FORK = get_binary("reference-binary-pipe-fork.native.out")
+REFERENCE_BINARY_PIPE_FORK = bins.reference_binary_pipe_fork
 
 
-@pytest.fixture
-def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
+@contextlib.contextmanager
+def gdbserver_with_pipe_fork_binary(binary: Path) -> Iterator[int]:
+    assert GDBSERVER is not None
     process = subprocess.Popen(
-        [GDBSERVER, "127.0.0.1:0", REFERENCE_BINARY_PIPE_FORK],
+        [GDBSERVER, "127.0.0.1:0", str(binary)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -59,29 +63,32 @@ def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
         process.wait()
         pytest.fail(f"gdbserver did not report a listening port; stderr so far: {seen!r}")
 
-    yield port
-
-    process.kill()
-    process.wait()
+    try:
+        yield port
+    finally:
+        process.kill()
+        process.wait()
+        process.stderr.close()
 
 
 @pytest.mark.skipif(GDBSERVER is None, reason="gdbserver is not installed")
-def test_procinfo_pipe_peers_on_remote_target(gdbserver_with_pipe_fork_binary: int) -> None:
-    port = gdbserver_with_pipe_fork_binary
-
-    result = run_gdb_with_script(
-        binary=REFERENCE_BINARY_PIPE_FORK,
-        pyafter=[
-            # Pwndbg defaults to following the fork *child*; the parent is the
-            # side that reaches break_here holding the pipe ends.
-            "set follow-fork-mode parent",
-            f"target remote 127.0.0.1:{port}",
-            "break break_here",
-            "continue",
-            "procinfo",
-        ],
-        timeout=120,
-    )
+@pytest.mark.requires("debugger:gdb", "direct", "procfs", os="linux")
+async def test_procinfo_pipe_peers_on_remote_target(ctrl: Controller) -> None:
+    binary = ctrl.binary_path(REFERENCE_BINARY_PIPE_FORK)
+    with gdbserver_with_pipe_fork_binary(binary) as port:
+        result = run_gdb_with_script(
+            binary=binary,
+            pyafter=[
+                # Pwndbg defaults to following the fork *child*; the parent is the
+                # side that reaches break_here holding the pipe ends.
+                "set follow-fork-mode parent",
+                f"target remote 127.0.0.1:{port}",
+                "break break_here",
+                "continue",
+                "procinfo",
+            ],
+            timeout=120,
+        )
 
     match = re.search(r"^pid\s+(\d+)", result, re.MULTILINE)
     assert match, f"no pid line in procinfo output:\n{result}"

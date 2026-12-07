@@ -23,6 +23,7 @@ from elftools.elf.sections import NoteSection
 from . import paths
 
 PROBES_ENV = "TESTSNEW_PROBES"
+GDB_COMMANDS_ENV = "TESTSNEW_GDB_COMMANDS"
 T = TypeVar("T")
 _probes: dict[str, Callable[[], Any]] = {}
 
@@ -54,6 +55,46 @@ def probe(detect: Callable[[], T]) -> Callable[[], T]:
 
 def share() -> None:
     os.environ[PROBES_ENV] = json.dumps({name: detect() for name, detect in _probes.items()})
+
+
+@functools.cache
+def gdb_command_names() -> list[str]:
+    """Collect registered commands lazily and share their exact IDs with test processes."""
+    shared = os.environ.get(GDB_COMMANDS_ENV)
+    if shared is None:
+        gdb = shutil.which("pwndbg")
+        if gdb is None:
+            raise RuntimeError("collecting the GDB command smoke tests needs `pwndbg` in PATH")
+        prefix = "TESTSNEW_COMMANDS="
+        command = (
+            "python import json; from pwndbg.commands import command_names; "
+            f"print({prefix!r} + json.dumps(sorted(command_names)))"
+        )
+        result = subprocess.run(
+            [gdb, "--batch", "--silent", "--nx", "--eval-command", command],
+            cwd=paths.REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        shared = next(
+            (
+                line.removeprefix(prefix)
+                for line in result.stdout.splitlines()
+                if line.startswith(prefix)
+            ),
+            None,
+        )
+        if shared is None:
+            raise RuntimeError(
+                f"GDB did not report command names:\n{result.stdout}\n{result.stderr}"
+            )
+        os.environ[GDB_COMMANDS_ENV] = shared
+    names = json.loads(shared)
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ValueError(f"invalid command list in {GDB_COMMANDS_ENV}")
+    return names
 
 
 @probe

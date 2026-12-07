@@ -10,7 +10,7 @@ subject = "process"
 launcher = "host"
 connection = "direct"
 debuggers = ["gdb", "lldb"]
-capabilities = ["process", "procfs", "libc", "threads", "signals", "attach", "core", "hw_breakpoints"]
+capabilities = ["process", "direct", "procfs", "libc", "threads", "signals", "attach", "core", "hw_breakpoints"]
 
 [profiles."process/gdbserver"]
 subject = "process"

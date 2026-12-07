@@ -23,6 +23,7 @@ from .execution_recipes import (
 )
 from .execution_recipes import nextret_to_double_ret_chain as nextret_to_double_ret_chain
 from .execution_recipes import onegadget as onegadget
+from .execution_recipes import onegadget_i386 as onegadget_i386
 from .execution_recipes import pku as pku
 from .execution_recipes import reference_bin_nopie as reference_bin_nopie
 from .execution_recipes import reference_bin_pie as reference_bin_pie
@@ -66,15 +67,18 @@ from .memory_recipes import canary_i386 as canary_i386
 from .memory_recipes import canary_x86_64 as canary_x86_64
 from .memory_recipes import dt_bitfields as dt_bitfields
 from .memory_recipes import dt_recursive_offsets as dt_recursive_offsets
+from .memory_recipes import issue_1565 as issue_1565
 from .memory_recipes import linked_lists as linked_lists
 from .memory_recipes import mmap_gaps as mmap_gaps
 from .memory_recipes import nested_structs as nested_structs
 from .memory_recipes import reference_binary_net as reference_binary_net
 from .memory_recipes import reference_binary_netlink as reference_binary_netlink
 from .memory_recipes import reference_binary_pipe as reference_binary_pipe
+from .memory_recipes import reference_binary_pipe_fork as reference_binary_pipe_fork
 from .memory_recipes import reference_binary_socketpair as reference_binary_socketpair
 from .memory_recipes import xinfo_mmap as xinfo_mmap
 from .recipes import crash_simple as crash_simple
+from .recipes import div_zero as div_zero
 from .recipes import heap_malloc_chunk as heap_malloc_chunk
 from .recipes import memory as memory
 from .recipes import multiple_threads as multiple_threads

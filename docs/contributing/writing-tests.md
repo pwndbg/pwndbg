@@ -7,7 +7,7 @@
 
 Pwndbg has userspace, cross-architecture, Linux kernel and unit tests.
 Shared userspace and kernel tests live in [`testsnew/tests`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/tests).
-The remaining legacy groups and debugger-independent unit tests live under [`tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests).
+The remaining legacy QEMU-user group and debugger-independent unit tests live under [`tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests).
 
 The **userspace tests** encompass most of the Pwndbg testing suite. If your tests do not belong in any of the other
 categories, they should go here. We run the same tests under both GDB and LLDB, and thus they use an abstraction layer to
@@ -17,9 +17,8 @@ perform actions like "set a breakpoint" or "continue execution". Run them with
 
 These tests are also run on an aarch64 host in the Pwndbg CI, so most of them should be architecture agnostic.
 
-The tests which are run with `--group gdb` (in [`./tests/library/gdb`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/gdb))
-are legacy code. Add new tests to `testsnew/tests`. For GDB-only functionality,
-declare the requirement before the debugger starts:
+The former GDB-specific tests also live in `testsnew/tests`. Declare their debugger
+requirement before the debugger starts:
 ```python
 @pytest.mark.requires("debugger:gdb")
 async def test_gdb_feature(ctrl: Controller) -> None:
@@ -80,7 +79,7 @@ to choose a libc, or `.on("x86-linux-gnu")` to pin an architecture. The runner
 builds referenced fixtures into `testsnew/build/` before starting the debugger.
 Reuse sources from [`tests/binaries/host`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host)
 where possible; add recipes to `testsnew/binaries/*recipes.py` and export them
-through `testsnew/binaries/bins.py`. Those sources remain shared with legacy groups.
+through `testsnew/binaries/bins.py`. The legacy QEMU-user fixtures remain under `tests/binaries/qemu_user`.
 
 Here's a function form the file:
 

@@ -3,19 +3,18 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import gdb
+import pytest
 
-import pwndbg
-import pwndbg.aglib.dt
-import pwndbg.aglib.structures
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
 
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
+REFERENCE_BINARY = bins.reference_binary
 
 
 # Might be useful for future expansion of the test case
 def create_struct_file(name: str, source: str) -> Path:
+    import pwndbg.aglib.structures
+
     path = pwndbg.aglib.structures.get_struct_path(name)
     with open(path, "w") as f:
         f.write(source)
@@ -23,15 +22,28 @@ def create_struct_file(name: str, source: str) -> Path:
 
 
 def check_type_doesnt_exist(name: str) -> None:
+    import pwndbg.aglib.dt
+
     try:
-        pwndbg.aglib.dt.dt(name)
+        result = pwndbg.aglib.dt.dt(name)
     except Exception as exception:
         # In case it is an AttributeError symbol_type doesn't exists.
         assert isinstance(exception, AttributeError)
+    else:
+        assert result == "Type not found."
 
 
-def test_cymbol(start_binary) -> None:
-    start_binary(REFERENCE_BINARY)
+@pytest.mark.requires("debugger:gdb", arch=("x86_64", "aarch64", "riscv64"))
+async def test_cymbol(ctrl: Controller, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import gdb
+
+    import pwndbg.aglib.dt
+    import pwndbg.aglib.structures
+
+    monkeypatch.setattr(pwndbg.aglib.structures, "storage_location", tmp_path)
+    await ctrl.launch(REFERENCE_BINARY)
+    # starti may stop in loader assembly; render the loaded C types as C.
+    await ctrl.execute("set language c")
 
     example_struct_body = """
         typedef struct example_struct {
@@ -78,8 +90,19 @@ def test_cymbol(start_binary) -> None:
     check_type_doesnt_exist("example_t")
 
 
-def test_cymbol_header_file(start_binary) -> None:
-    start_binary(REFERENCE_BINARY)
+@pytest.mark.requires("debugger:gdb", arch=("x86_64", "aarch64", "riscv64"))
+async def test_cymbol_header_file(
+    ctrl: Controller, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gdb
+
+    import pwndbg.aglib.dt
+    import pwndbg.aglib.structures
+
+    monkeypatch.setattr(pwndbg.aglib.structures, "storage_location", tmp_path)
+    await ctrl.launch(REFERENCE_BINARY)
+    # starti may stop in loader assembly; render the loaded C types as C.
+    await ctrl.execute("set language c")
 
     # Define the content of the header file
     header_content: str = """
@@ -140,6 +163,8 @@ def test_cymbol_header_file(start_binary) -> None:
     assert pwndbg.aglib.structures.loaded_structures.get(struct_name) is None
     # Ensure the symbol is no longer present in gdb.
     check_type_doesnt_exist(struct_name)
+    for type_name in expected_outputs:
+        check_type_doesnt_exist(type_name)
 
     # Load the symbol again for the next test case.
     gdb.execute(f"cymbol load {struct_name}")
@@ -147,5 +172,7 @@ def test_cymbol_header_file(start_binary) -> None:
     # Test whether remove_custom_structure() works properly.
     gdb.execute(f"cymbol remove {struct_name}")
     check_type_doesnt_exist("example_t")
+    for type_name in expected_outputs:
+        check_type_doesnt_exist(type_name)
     # Clean up temp files
     os.remove(header_file_path)

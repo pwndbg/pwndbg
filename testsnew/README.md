@@ -1,7 +1,7 @@
 # testsnew
 
 The runner for shared process and kernel tests under GDB and LLDB.
-The remaining legacy GDB and QEMU-user groups still use `tests.sh`.
+The remaining legacy QEMU-user group still uses `tests.sh`.
 
 ```bash
 uv run python -m testsnew                       # GDB, debuggee started by GDB, host target
@@ -40,8 +40,11 @@ The 244 test functions from the former 59 shared debugger modules now live
 here. Module and function names are preserved, except
 `test_next_command_doesnt_freeze_crashed_binary`, which was already in
 `test_process_features.py`. The tests use no legacy runner or helper imports.
-The program sources in `tests/binaries/host` remain shared with the legacy
-GDB and QEMU-user groups; the migrated DBG and QEMU-system test copies are removed.
+Program sources remain in `tests/binaries/host`; the migrated DBG, GDB and
+QEMU-system test copies are removed. Former GDB-specific tests use
+`@pytest.mark.requires("debugger:gdb")`. Tests that start separate native GDB
+sessions or manage local core files also require the `direct` capability, so
+other matrix profiles do not claim to exercise those local sessions.
 
 ```bash
 uv run --group tests --extra gdb python -m testsnew -j 4 --profile process/direct

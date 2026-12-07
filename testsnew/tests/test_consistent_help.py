@@ -1,16 +1,20 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg
-import pwndbg.commands
+from testsnew.debugger import Controller
 
 
-def test_consistent_help():
+@pytest.mark.requires("debugger:gdb")
+async def test_consistent_help(ctrl: Controller) -> None:
     """
     Tests that the help printed by gdb (via `help cmd`) is
     the exact same as the help printed by argparse (via `cmd -h`).
     """
+
+    import gdb
+
+    import pwndbg.commands
 
     for cmd in pwndbg.commands.commands:
         name = cmd.command_name

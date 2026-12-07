@@ -3,8 +3,13 @@ from __future__ import annotations
 import sys
 from contextlib import suppress
 
+import pytest
 
-def test_readline_import_error():
+from testsnew.debugger import Controller
+
+
+@pytest.mark.requires("debugger:gdb")
+async def test_readline_import_error(ctrl: Controller) -> None:
     """
     Importing CPython readline breaks GDB's use of GNU readline.
     This breaks GDB tab autocomplete.

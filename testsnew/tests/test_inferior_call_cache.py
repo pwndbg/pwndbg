@@ -14,14 +14,18 @@ each inferior function call completes.
 
 from __future__ import annotations
 
-import gdb
+import pytest
 
-from .. import get_binary
+from testsnew.binaries import Libc
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
 
-REFERENCE_BINARY = get_binary("reference_bin_pie.native.out")
+REFERENCE_BINARY = bins.reference_bin_pie
 
 
-def test_heap_after_many_inferior_mallocs(start_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "libc", os="linux")
+@pytest.mark.libcs(kind="glibc", system_only=True, variants=("nodebug",))
+async def test_heap_after_many_inferior_mallocs(ctrl: Controller, libc: Libc) -> None:
     """thread_arena must remain accessible after many inferior malloc calls.
 
     Reproducer from issue #1563: repeatedly call malloc from Python and
@@ -30,13 +34,14 @@ def test_heap_after_many_inferior_mallocs(start_binary):
     """
     import pwndbg.aglib.heap.glibc
 
-    start_binary(REFERENCE_BINARY)
-    gdb.execute("entry")
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(REFERENCE_BINARY.on(libc=libc))
+    await ctrl.execute("entry")
 
     allocator = pwndbg.aglib.heap.glibc.get_allocator()
 
     # Use a large size (0x10000) to force brk expansion quickly.
     print("Will print next thread arenas, their sizes should increase gradually")
     for _ in range(10):
-        gdb.execute("call (void *)malloc(0x10000)", to_string=True)
+        await ctrl.execute_and_capture("call (void *)malloc(0x10000)")
         print(allocator.thread_arena)

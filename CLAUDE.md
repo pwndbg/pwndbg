@@ -20,8 +20,7 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 # Shared process tests (GDB and LLDB)
 uv run --group tests --extra gdb python -m testsnew -j 4
 uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
-# Remaining legacy groups
-./tests.sh -d gdb -g gdb              # GDB-specific tests
+# Remaining legacy QEMU-user group
 ./tests.sh -d gdb -g cross-arch-user   # Cross-architecture tests
 # Kernel tests: download images with ./scripts/download-kernel-images.sh first
 uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
@@ -48,11 +47,11 @@ uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile 
 # Append a filter (matches test IDs by regex)
 uv run --group tests --extra gdb python -m testsnew test_config
 uv run --group tests --extra gdb python -m testsnew heap
-./tests.sh -d gdb -g gdb test_symbol           # Remaining legacy GDB tests
+uv run --group tests --extra gdb python -m testsnew test_symbol
 
 # Other useful options: -v (verbose), -s (serial), -p (pdb on failure)
 # Use --collect-only to inspect cases and skip reasons
-# See python -m testsnew --help (or ./tests.sh --help for legacy groups)
+# See python -m testsnew --help (or ./tests.sh --help for legacy QEMU-user tests)
 
 # For debugging cross-arch: see docs/contributing/testing-crossarch.md
 ```
@@ -154,7 +153,7 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ## Writing Tests
 
-**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. The migrated DBG and QEMU-system test copies have been removed; the remaining legacy GDB and QEMU-user groups still use `tests.sh`.
+**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. The migrated DBG, GDB and QEMU-system test copies have been removed; only the legacy QEMU-user group still uses `tests.sh`.
 
 **Read `docs/contributing/writing-tests.md` for full details.**
 

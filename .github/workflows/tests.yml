@@ -84,11 +84,6 @@ jobs:
 
       - name: Run GDB Tests
         if: matrix.type == 'tests'
-        run: |
-          ./tests.sh --nix -d gdb -g gdb
-
-      - name: Run DBG Tests on GDB
-        if: matrix.type == 'tests'
         env:
           PWNDBG_NO_AUTOUPDATE: '1'
         run: |

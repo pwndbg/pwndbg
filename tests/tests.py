@@ -198,7 +198,6 @@ class Group(Enum):
     Tests are divided into multiple groups.
     """
 
-    GDB = "gdb"
     CROSS_ARCH_USER = "cross-arch-user"
 
     def __str__(self) -> str:
@@ -209,8 +208,6 @@ class Group(Enum):
         Subdirectory relative to the Pwndbg root containing the tests.
         """
         match self:
-            case Group.GDB:
-                return Path("tests/library/gdb/")
             case Group.CROSS_ARCH_USER:
                 return Path("tests/library/qemu_user/")
             case other:
@@ -222,8 +219,6 @@ class Group(Enum):
         binaries for a given test group.
         """
         match self:
-            case Group.GDB:
-                return Path("tests/binaries/host/")
             case Group.CROSS_ARCH_USER:
                 return Path("tests/binaries/qemu_user/")
             case other:
@@ -232,7 +227,7 @@ class Group(Enum):
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run legacy tests. Shared debugger and kernel tests use python -m testsnew."
+        description="Run legacy QEMU-user tests. Process and kernel tests use python -m testsnew."
     )
     # https://stackoverflow.com/questions/25626109/python-argparse-conditionally-required-arguments
     has_clean = "--clean" in sys.argv

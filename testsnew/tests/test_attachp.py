@@ -6,11 +6,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from .utils import run_gdb_with_script
+from testsnew.tests.gdb_helpers import run_gdb_with_script
 
 can_attach = False
 
@@ -37,9 +38,17 @@ FLAG = "1"
 DEFAULT_SLEEP = "10"
 
 
+def _match_groups(pattern: str, output: str) -> tuple[str, ...]:
+    match = re.search(pattern, output)
+    assert match is not None, output
+    return match.groups()
+
+
 @pytest.fixture
-def launched_sleep_binary():
-    path = tempfile.mktemp()
+def launched_sleep_binary() -> Iterator[tuple[int, str]]:
+    # Keep names short enough for the process table's truncation assertions.
+    fd, path = tempfile.mkstemp()
+    os.close(fd)
     sleep_path = shutil.which("sleep")
     if not sleep_path:
         raise RuntimeError("Could not find the 'sleep' binary in PATH.")
@@ -49,40 +58,50 @@ def launched_sleep_binary():
     # Add a default sleep time so the process lives for at least the length of the test
     process = subprocess.Popen([path, DEFAULT_SLEEP], stdout=subprocess.PIPE, stdin=subprocess.PIPE)
 
-    yield process.pid, path
-
-    process.kill()
-
-    os.remove(path)  # Cleanup
+    try:
+        yield process.pid, path
+    finally:
+        process.kill()
+        process.wait()
+        if process.stdin is not None:
+            process.stdin.close()
+        if process.stdout is not None:
+            process.stdout.close()
+        os.unlink(path)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname(launched_sleep_binary: tuple[int, str]) -> None:
     pid, binary_path = launched_sleep_binary
 
     binary_name = binary_path.split("/")[-1]
     result = run_gdb_with_script(pyafter=f"attachp {binary_name}")
 
-    matches = re.search(r"Attaching to ([0-9]+)", result).groups()
+    matches = _match_groups(r"Attaching to ([0-9]+)", result)
     assert matches == (str(pid),)
 
     assert re.search(rf"Detaching from program: {binary_path}, process {pid}", result)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_pid(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_pid(launched_sleep_binary: tuple[int, str]) -> None:
     pid, binary_path = launched_sleep_binary
 
     result = run_gdb_with_script(pyafter=f"attachp {pid}")
 
-    matches = re.search(r"Attaching to ([0-9]+)", result).groups()
+    matches = _match_groups(r"Attaching to ([0-9]+)", result)
     assert matches == (str(pid),)
 
     assert re.search(rf"Detaching from program: {binary_path}, process {pid}", result)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname_resolve_none(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname_resolve_none(
+    launched_sleep_binary: tuple[int, str],
+) -> None:
     pid, binary_path = launched_sleep_binary
 
     process = subprocess.Popen(
@@ -95,13 +114,14 @@ def test_attachp_command_attaches_to_procname_resolve_none(launched_sleep_binary
     )
 
     process.kill()
+    process.wait()
 
     regex = r"pid +user +elapsed +command\n"
     regex += r"-+  -+  -+  -+\n"
     regex += r" *([0-9]+) +(\S+) +[0-9:-]+ +(.*)\n"
     regex += r" *([0-9]+) +(\S+) +[0-9:-]+ +(.*)\n"
     regex += r"Use `attach \<pid\>` to attach\n"
-    matches = re.search(regex, result).groups()
+    matches = _match_groups(regex, result)
 
     expected = (
         str(pid),
@@ -116,7 +136,10 @@ def test_attachp_command_attaches_to_procname_resolve_none(launched_sleep_binary
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname_resolve_none_no_truncate(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname_resolve_none_no_truncate(
+    launched_sleep_binary: tuple[int, str],
+) -> None:
     pid, binary_path = launched_sleep_binary
 
     process = subprocess.Popen(
@@ -129,6 +152,7 @@ def test_attachp_command_attaches_to_procname_resolve_none_no_truncate(launched_
     )
 
     process.kill()
+    process.wait()
 
     regex = r"pid +user +elapsed +command\n"
     regex += r"-+  -+  -+  -+\n"
@@ -136,7 +160,7 @@ def test_attachp_command_attaches_to_procname_resolve_none_no_truncate(launched_
     regex += r" *([0-9]+) +(\S+) +[0-9:-]+ +(.*)\n"
     regex += rf"(?: +-?(?: {FLAG})+(?: | -)?\n)+"
     regex += r"Use `attach \<pid\>` to attach\n"
-    matches = re.search(regex, result).groups()
+    matches = _match_groups(regex, result)
 
     expected = (
         str(pid),
@@ -151,7 +175,10 @@ def test_attachp_command_attaches_to_procname_resolve_none_no_truncate(launched_
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname_resolve_ask(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname_resolve_ask(
+    launched_sleep_binary: tuple[int, str],
+) -> None:
     pid, binary_path = launched_sleep_binary
 
     process = subprocess.Popen(
@@ -165,6 +192,7 @@ def test_attachp_command_attaches_to_procname_resolve_ask(launched_sleep_binary)
     )
 
     process.kill()
+    process.wait()
 
     regex = r"pid +user +elapsed +command\n"
     regex += r"-+  -+  -+  -+  -+\n"
@@ -172,7 +200,7 @@ def test_attachp_command_attaches_to_procname_resolve_ask(launched_sleep_binary)
     regex += r" 2 +([0-9]+) +(\S+) +[0-9:-]+ +(.*)\n"
     regex += r"Which process to attach to\? \(1-2\) "
     regex += r"Which process to attach to\? \(1-2\) "
-    matches = re.search(regex, result).groups()
+    matches = _match_groups(regex, result)
 
     expected = (
         str(pid),
@@ -185,14 +213,17 @@ def test_attachp_command_attaches_to_procname_resolve_ask(launched_sleep_binary)
     assert matches[:-1] == expected
     assert matches[-1].startswith(f"{binary_path} {FLAG} {FLAG}") and " ... " in matches[-1]
 
-    matches = re.search(r"Attaching to ([0-9]+)", result).groups()
+    matches = _match_groups(r"Attaching to ([0-9]+)", result)
     assert matches == (str(pid),)
 
     assert re.search(rf"Detaching from program: {binary_path}, process {pid}", result)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname_resolve_oldest(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname_resolve_oldest(
+    launched_sleep_binary: tuple[int, str],
+) -> None:
     pid, binary_path = launched_sleep_binary
 
     process = subprocess.Popen(
@@ -205,15 +236,19 @@ def test_attachp_command_attaches_to_procname_resolve_oldest(launched_sleep_bina
     )
 
     process.kill()
+    process.wait()
 
-    matches = re.search(r"Attaching to ([0-9]+)", result).groups()
+    matches = _match_groups(r"Attaching to ([0-9]+)", result)
     assert matches == (str(pid),)
 
     assert re.search(rf"Detaching from program: {binary_path}, process {pid}", result)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_attaches_to_procname_resolve_newest(launched_sleep_binary):
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_attaches_to_procname_resolve_newest(
+    launched_sleep_binary: tuple[int, str],
+) -> None:
     pid, binary_path = launched_sleep_binary
 
     process = subprocess.Popen(
@@ -226,22 +261,25 @@ def test_attachp_command_attaches_to_procname_resolve_newest(launched_sleep_bina
     )
 
     process.kill()
+    process.wait()
 
-    matches = re.search(r"Attaching to ([0-9]+)", result).groups()
+    matches = _match_groups(r"Attaching to ([0-9]+)", result)
     assert matches == (str(process.pid),)
 
     assert re.search(rf"Detaching from program: {binary_path}, process {process.pid}", result)
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
-def test_attachp_command_nonexistent_procname():
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_nonexistent_procname() -> None:
     result = run_gdb_with_script(
         pyafter="attachp some-nonexistent-process-name"
     )  # No chance there is a process name like this
     assert "Process some-nonexistent-process-name not found" in result
 
 
-def test_attachp_command_no_pids():
+@pytest.mark.requires("debugger:gdb", "direct", "attach", os="linux")
+def test_attachp_command_no_pids() -> None:
     try:
         # On some machines/GDB versions this halts/waits forever, so we add a timeout here
         result = run_gdb_with_script(

@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 
-from . import get_binary
-from .utils import run_gdb_with_script
+import pytest
+
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
+from testsnew.tests.gdb_helpers import run_gdb_with_script
 
 HELLO = [
     "pwndbg: loaded ### pwndbg commands. Type pwndbg [filter] for a list.",
@@ -14,35 +18,40 @@ HELLO = [
     ),
 ]
 
-BINARY = get_binary("div_zero.native.out")
+BINARY = bins.div_zero
 
 
-def test_loads_pure_gdb_without_crashing():
+@pytest.mark.requires("debugger:gdb", "direct")
+def test_loads_pure_gdb_without_crashing() -> None:
     output = run_gdb_with_script().splitlines()
     assert output == HELLO
 
 
-def test_loads_binary_without_crashing():
-    output = run_gdb_with_script(binary=BINARY).splitlines()
+@pytest.mark.requires("debugger:gdb", "direct")
+async def test_loads_binary_without_crashing(ctrl: Controller) -> None:
+    binary = ctrl.binary_path(BINARY)
+    output = run_gdb_with_script(binary=binary).splitlines()
 
     for h in HELLO:
         assert h in output
-    assert any(f"Reading symbols from {BINARY}..." in line for line in output)
+    assert any(f"Reading symbols from {binary}..." in line for line in output)
     assert any("pwndbg: loaded" in line for line in output)
 
 
-def test_loads_core_without_crashing(tmp_path):
+@pytest.mark.requires("debugger:gdb", "direct", "core", os="linux")
+async def test_loads_core_without_crashing(ctrl: Controller, tmp_path: Path) -> None:
+    binary = ctrl.binary_path(BINARY)
     # Generate the corefile if it doesn't already exist
     CORE = str(tmp_path / "corefile.core")
     assert os.path.isfile(CORE) is False
     create_coredump = ["run", f"generate-core-file {CORE}"]
-    run_gdb_with_script(binary=BINARY, pyafter=create_coredump)
+    run_gdb_with_script(binary=binary, pyafter=create_coredump)
     assert os.path.isfile(CORE) is True
 
     # Attempt loading both a binary and a corefile
-    output = run_gdb_with_script(binary=BINARY, core=CORE).splitlines()
+    output = run_gdb_with_script(binary=binary, core=CORE).splitlines()
 
-    assert any(f"Reading symbols from {BINARY}..." in line for line in output)
+    assert any(f"Reading symbols from {binary}..." in line for line in output)
     assert any("pwndbg: loaded" in line for line in output)
     assert any("Program terminated with signal" in line for line in output)
     for h in HELLO:
@@ -70,7 +79,8 @@ def test_loads_core_without_crashing(tmp_path):
     assert any(crash_address_line.match(line) for line in output)
 
 
-def test_entry_no_file_loaded():
+@pytest.mark.requires("debugger:gdb", "direct")
+def test_entry_no_file_loaded() -> None:
     # This test is just to demonstrate that if gdb fails, all we have left is its stdout/err
     output = run_gdb_with_script(binary="not_existing_binary", pyafter="entry").splitlines()
 

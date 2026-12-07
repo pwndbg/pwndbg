@@ -43,3 +43,13 @@ async def test_mprotect_executes_properly(ctrl: Controller) -> None:
     vm = pwndbg.aglib.vmmap.find(pc)
     assert vm is not None
     assert vm.read and vm.execute and not vm.write
+
+
+@pytest.mark.requires("debugger:gdb")
+async def test_cannot_run_mprotect_when_not_running(ctrl: Controller) -> None:
+    import gdb
+
+    # expect error message
+    assert "mprotect: The program is not being run.\n" == gdb.execute(
+        "mprotect 0x0 0x1000 PROT_EXEC|PROT_READ|PROT_WRITE", to_string=True
+    )

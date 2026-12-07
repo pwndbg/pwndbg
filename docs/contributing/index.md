@@ -46,7 +46,7 @@ The active `pwndbg` directory is mounted, preventing the need for a full rebuild
 
 Remove the `-mount` if you want the tests to run from a clean slate (no files are mounted, meaning all binaries are recompiled each time).
 
-To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options. The remaining legacy groups accept a filter through `./tests.sh`.
+To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options. The remaining legacy QEMU-user group accepts a filter through `./tests.sh`.
 
 If you want to, you may also [run the tests with nix](#running-tests-with-nix) or [run them bare](#running-without-docker).
 
@@ -60,9 +60,9 @@ export PWNDBG_NO_AUTOUPDATE=1
 ./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb
 ./result-lldb-env/bin/python3 -m testsnew -j 4 -d lldb
 ```
-For the remaining legacy GDB and cross-architecture groups, use `--nix`:
+For the remaining legacy QEMU-user group, use `--nix`:
 ```{.bash .copy}
-./tests.sh --nix -d gdb -g gdb [filter]
+./tests.sh --nix -d gdb -g cross-arch-user [filter]
 ```
 #### Running without docker
 If you wish to improve Pwndbg support for your distribution (or the testing infrastructure) you may run the testing suite without the docker container.

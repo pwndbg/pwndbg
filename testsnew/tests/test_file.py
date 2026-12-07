@@ -3,10 +3,13 @@ from __future__ import annotations
 import os
 import tempfile
 
-from pwndbg.aglib.file import get
+import pytest
 
 
-def test_get():
+@pytest.mark.requires("debugger:gdb", "direct")
+def test_get() -> None:
+    from pwndbg.aglib.file import get
+
     # Test different relative and absolute file path prefixes
     cwd = os.getcwd()
     test_file_prefixes = ["/", "./", f"../{os.path.basename(cwd)}/", ""]
