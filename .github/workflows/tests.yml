@@ -39,7 +39,8 @@ jobs:
         os: [ubuntu-24.04]
         type: [qemu-user-tests, qemu-system-tests, tests, unit-tests]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # The full GDB/LLDB kernel matrix needs more time with the Nix toolchain.
+    timeout-minutes: ${{ matrix.type == 'qemu-system-tests' && 70 || 40 }}
     env:
       TMPDIR: /tmp
     steps:
