@@ -200,7 +200,11 @@ class Builder:
         if isinstance(spec.source, InlineSource):
             digest.update(json.dumps([spec.source.name, spec.source.text]).encode())
         else:
-            digest.update(_file_digest(spec.source).encode())
+            # The compiler's working directory and source name affect DWARF
+            # paths and relative includes, even when the file is unchanged.
+            digest.update(
+                json.dumps([str(spec.source.absolute()), _file_digest(spec.source)]).encode()
+            )
         for path in spec.inputs:
             digest.update(_stat_digest(path).encode())
         return digest.hexdigest()

@@ -42,7 +42,7 @@ The 244 test functions from the former 59 shared debugger modules now live
 here. Module and function names are preserved, except
 `test_next_command_doesnt_freeze_crashed_binary`, which was already in
 `test_process_features.py`. The tests use no legacy runner or helper imports.
-Program sources remain in `tests/binaries/host`; the migrated DBG, GDB and
+Program sources remain in `testsnew/fixtures/programs`; the migrated DBG, GDB and
 QEMU-system test copies are removed, along with the legacy runner. Former GDB-specific tests use
 `@pytest.mark.requires("debugger:gdb")`. Tests that start separate native GDB
 sessions or manage local core files also require the `direct` capability, so
@@ -66,8 +66,9 @@ set `QEMU_LD_PREFIX=/path/to/sysroot` for both QEMU's loader and LLDB's symbol
 lookup. LLDB's missing remote memory maps remain tracked in #2631.
 
 Download allocator fixtures with `./scripts/download-test-libs.sh glibc` and
-`./scripts/download-test-libs.sh musl`. Glibc cases include debug and stripped
-variants where appropriate; musl cases select dynamic or static linkage.
+`./scripts/download-test-libs.sh musl` into `testsnew/fixtures/libcs/`. Glibc cases
+include debug and stripped variants where appropriate; musl cases select dynamic
+or static linkage.
 Install the system libc's debug package (e.g. `libc6-dbg`) for tests of its
 allocator internals. Missing libraries or optional compilers produce explicit
 skips; compilation errors remain failures. Go, NASM, native musl and static
@@ -85,7 +86,8 @@ The `qemu-user` tier selects 12 guest targets: AArch64 in both byte orders, ARM,
 RISC-V 32/64, MIPS and MIPSel, MIPS64el, LoongArch64, s390x, PowerPC64le and SPARC64.
 Install the corresponding QEMU-user emulators and Zig. The runner builds inline
 `Assembly` fixtures for the cell's architecture with the old freestanding layout;
-C fixture sources remain in `tests/binaries/qemu_user` and use binary recipes.
+C fixture sources share `testsnew/fixtures/programs` with the native fixtures
+and use binary recipes.
 There is no separate Makefile or legacy test launcher.
 The snapshot modules use the `manual_context` fixture: automatic context output
 is disabled, and each test explicitly renders the context it checks. This keeps
@@ -120,7 +122,7 @@ uv run --group tests --extra gdb python -m testsnew --profile kernel/qemu --targ
 ```
 
 Each cell needs GDB and the QEMU emulator for its target. The fixtures live in
-`tests/binaries/kernel-images/`, alongside the matching `vmlinux-linux-<release>-<arch>` symbols.
+`testsnew/fixtures/kernel-images/`, alongside the matching `vmlinux-linux-<release>-<arch>` symbols.
 
 | Target | Emulator | Boot image | Root filesystem |
 | --- | --- | --- | --- |
@@ -130,7 +132,7 @@ Each cell needs GDB and the QEMU emulator for its target. The fixtures live in
 If a file is missing, each affected case reports a skip with the filename, even
 when selected on its own. To fetch the suite's images on Linux, run
 `./scripts/download-kernel-images.sh`. To reuse a previously downloaded bundle,
-move its `kimages` directory to `tests/binaries/kernel-images` before downloading.
+move its `kimages` directory to `testsnew/fixtures/kernel-images` before downloading.
 
 Each run boots a fresh VM with software emulation and a temporary disk overlay.
 A separate GDB process stops the guest at `rest_init`. The selected debugger
@@ -239,5 +241,9 @@ async def test_something(ctrl: Controller) -> None:
 - `debugger/`: the debugger side: the controllers of GDB and LLDB, and the
   debug servers they connect to.
 - `binaries/`: the binary recipes, the builder, and the libc and kernel catalogs.
+- `fixtures/programs/`: C, assembly and other source fixtures, shared across targets.
+- `fixtures/libcs/`: downloaded `glibcs/`, `glibcs-nodebug/` and `musls/`; only
+  the pinned glibc 2.33 fixture is committed.
+- `fixtures/kernel-images/`: downloaded kernel images and root filesystems.
 - `tests/`: the tests and `conftest.py`, which turns the marks into skips and
   xfails for the cell.

@@ -63,12 +63,12 @@ jobs:
               - 'testsnew/*.py'
               - 'testsnew/libcs.toml'
               - 'testsnew/matrix.toml'
-              - 'tests/binaries/host/heap_malloc_chunk.native.c'
-              - 'tests/binaries/host/heap_malloc_chunk_dump.native.c'
-              - 'tests/binaries/host/heap_bins.native.c'
-              - 'tests/binaries/host/heap_find_fake_fast.native.c'
-              - 'tests/binaries/host/heap_glibc2.43.native.c'
-              - 'tests/binaries/host/heap_musl.native.c'
+              - 'testsnew/fixtures/programs/heap_malloc_chunk.native.c'
+              - 'testsnew/fixtures/programs/heap_malloc_chunk_dump.native.c'
+              - 'testsnew/fixtures/programs/heap_bins.native.c'
+              - 'testsnew/fixtures/programs/heap_find_fake_fast.native.c'
+              - 'testsnew/fixtures/programs/heap_glibc2.43.native.c'
+              - 'testsnew/fixtures/programs/heap_musl.native.c'
               - 'Dockerfile.glibc-test-libs'
               - 'Dockerfile.musl-test-libs'
               - 'scripts/build-one-glibc.sh'
@@ -200,19 +200,19 @@ jobs:
           set -euo pipefail
           CID=$(docker create --entrypoint=/ "${IMAGE}:${{ matrix.arch }}")
           trap 'docker rm -f "${CID}" >/dev/null 2>&1 || true' EXIT
-          mkdir -p "tests/binaries/host/${{ matrix.artifact_dir }}"
-          docker cp "${CID}:/${{ matrix.artifact_dir }}/." "tests/binaries/host/${{ matrix.artifact_dir }}/"
-          ls "tests/binaries/host/${{ matrix.artifact_dir }}/"
+          mkdir -p "testsnew/fixtures/libcs/${{ matrix.artifact_dir }}"
+          docker cp "${CID}:/${{ matrix.artifact_dir }}/." "testsnew/fixtures/libcs/${{ matrix.artifact_dir }}/"
+          ls "testsnew/fixtures/libcs/${{ matrix.artifact_dir }}/"
           if [ "${{ matrix.libc }}" = "glibc" ]; then
-            mkdir -p tests/binaries/host/glibcs-nodebug
-            docker cp "${CID}:/glibcs-nodebug/." tests/binaries/host/glibcs-nodebug/
-            ls tests/binaries/host/glibcs-nodebug/
+            mkdir -p testsnew/fixtures/libcs/glibcs-nodebug
+            docker cp "${CID}:/glibcs-nodebug/." testsnew/fixtures/libcs/glibcs-nodebug/
+            ls testsnew/fixtures/libcs/glibcs-nodebug/
           fi
 
       - name: Verify ${{ matrix.libc }} artifacts
         run: |
           set -euo pipefail
-          root="tests/binaries/host/${{ matrix.artifact_dir }}"
+          root="testsnew/fixtures/libcs/${{ matrix.artifact_dir }}"
           versions=$(sed -n 's/^FROM base-builder AS build-\([0-9][0-9.]*\).*/\1/p' "${{ matrix.dockerfile }}")
           [ -n "${versions}" ] || { echo "ERROR: no versions parsed from ${{ matrix.dockerfile }}"; exit 1; }
           for ver in ${versions}; do
@@ -225,7 +225,7 @@ jobs:
           echo "Verified ${{ matrix.libc }} artifacts for: ${versions}"
           if [ "${{ matrix.libc }}" = "glibc" ]; then
             for ver in ${versions}; do
-              if ! compgen -G "tests/binaries/host/glibcs-nodebug/${ver}/${{ matrix.sentinel }}" >/dev/null; then
+              if ! compgen -G "testsnew/fixtures/libcs/glibcs-nodebug/${ver}/${{ matrix.sentinel }}" >/dev/null; then
                 echo "ERROR: missing no-debug artifact glibcs-nodebug/${ver}/${{ matrix.sentinel }}"
                 exit 1
               fi

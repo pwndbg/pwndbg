@@ -41,7 +41,7 @@ class Binary:
 
     name: str
     source: str | Path
-    "An absolute path, or a file relative to tests/binaries/host."
+    "An absolute path, or a file relative to testsnew/fixtures/programs."
     flags: tuple[str, ...] = ()
     libs: tuple[str, ...] = ()
     "Flags after the source (libraries)."
@@ -255,7 +255,7 @@ class Resolved:
                 steps.append(Step((strip_tool, "--strip-debug", OUT)))
         return BuildSpec(
             path=f"binaries/{target.triple}/{libc.build_dir_name}/{b.name}",
-            source=paths.HOST_SOURCES / b.source,
+            source=paths.PROGRAM_SOURCES / b.source,
             steps=tuple(steps),
             inputs=() if suffix in (".asm", ".go") else libc.inputs(),
         )

@@ -106,7 +106,7 @@ def ia32() -> bool:
         return False
     try:
         result = subprocess.run(
-            [paths.HOST_SOURCES / "check_ia32.i386.out.hardcoded"], capture_output=True
+            [paths.PROGRAM_SOURCES / "check_ia32.i386.out.hardcoded"], capture_output=True
         )
     except OSError:
         return False

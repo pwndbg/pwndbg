@@ -179,8 +179,9 @@ then repeat with `--extra lldb` and `-d lldb`.
 
 The runner supplies `ctrl`; no `@pwndbg_test` decorator is needed. Use its shared
 methods (`cont`, `select_frame`, `break_at_source`) for debugger operations.
-Program sources remain in `tests/binaries/host`; recipes in
-`testsnew/binaries/*recipes.py` are exported through `bins` and built on demand.
+Program sources live in `testsnew/fixtures/programs`; downloaded libcs and kernel
+images live in `testsnew/fixtures/libcs` and `testsnew/fixtures/kernel-images`.
+Recipes in `testsnew/binaries/*recipes.py` are exported through `bins` and built on demand.
 Inline assembly fixtures use `Assembly(name, source)` from `testsnew.binaries`;
 launch them with `await ctrl.launch(program)`. Existing `test_qemu_*.py` cases
 require both `debugger:gdb` and `qemu-user`, plus their guest architecture.

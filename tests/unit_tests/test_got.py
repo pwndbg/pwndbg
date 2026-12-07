@@ -1,17 +1,27 @@
 from __future__ import annotations
 
-import os
+from pathlib import Path
 
-import pytest
+from testsnew.binaries import bins
+from testsnew.binaries.builder import Builder
+from testsnew.binaries.builder import BuildStatus
+from testsnew.binaries.libcs import Libc
+from testsnew.harness.model import current_cell
 
-BINARY_PATH = "tests/binaries/host/reference-binary.native.out"
 
-
-@pytest.mark.skipif(not os.path.exists(BINARY_PATH), reason="test binary not built")
-def test_get_got_entry() -> None:
+def test_get_got_entry(tmp_path: Path) -> None:
     import pwndbg.lib.got
 
-    entries = pwndbg.lib.got.get_got_entry(BINARY_PATH)
+    # This test reads ELF relocations without executing the program, so use a
+    # fixed glibc target even when the host uses another architecture or libc.
+    binary = bins.reference_binary.on("x86_64-linux-gnu", libc=Libc("zig-glibc", "glibc")).resolve(
+        current_cell()
+    )
+    builder = Builder(tmp_path, jobs=1)
+    spec = binary.spec()
+    result = builder.build_one(spec)
+    assert result.status == BuildStatus.BUILT, result.log
+    entries = pwndbg.lib.got.get_got_entry(str(builder.output(spec)))
 
     # Check structure
     assert entries

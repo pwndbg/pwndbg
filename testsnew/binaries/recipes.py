@@ -1,5 +1,5 @@
 """
-The test binaries, one per line: the source (in tests/binaries/host) and the flags.
+The test binaries: the source (in testsnew/fixtures/programs) and its flags.
 The target and libc come from the test, or from the cell it runs in.
 """
 

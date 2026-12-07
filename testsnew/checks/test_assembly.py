@@ -145,7 +145,7 @@ def test_musl_abi_variants_select_musl(triple: str) -> None:
 def test_qemu_c_source_paths_and_architecture_flags() -> None:
     cell = qemu_cell("s390x-linux-musl")
     spec = resolve(bins.qemu_basic, cell).spec()
-    assert spec.source == paths.REPO_ROOT / "tests/binaries/qemu_user/basic.c"
+    assert spec.source == paths.PROGRAM_SOURCES / "basic.c"
     argv = spec.steps[0].argv
     assert "-g" in argv
     assert "-mcpu=z13" in argv

@@ -4,7 +4,10 @@ from pathlib import Path
 
 TESTSNEW = Path(__file__).resolve().parents[1]
 REPO_ROOT = TESTSNEW.parent
-HOST_SOURCES = REPO_ROOT / "tests" / "binaries" / "host"
-"The sources of the test binaries (shared with the old tests, for now)."
+FIXTURES = TESTSNEW / "fixtures"
+PROGRAM_SOURCES = FIXTURES / "programs"
+"Source programs and checked-in inputs used by debugger tests."
+LIBCS_DIR = FIXTURES / "libcs"
+KERNEL_IMAGES = FIXTURES / "kernel-images"
 BUILD_DIR = TESTSNEW / "build"
 TESTS_DIR = TESTSNEW / "tests"

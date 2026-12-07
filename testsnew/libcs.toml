@@ -14,13 +14,14 @@ no-hooks = "2.34"
 
 # Built from source by Dockerfile.glibc-test-libs, for the host's architecture:
 #     ./scripts/download-test-libs.sh glibc
-# into tests/binaries/host/glibcs/<version> (and glibcs-nodebug/<version>, stripped).
+# into testsnew/fixtures/libcs/glibcs/<version> (and glibcs-nodebug/<version>, stripped).
+# Catalog directories below are relative to testsnew/fixtures/libcs.
 [glibc.upstream]
 versions = ["2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43"]
-debug_dir = "tests/binaries/host/glibcs"
-nodebug_dir = "tests/binaries/host/glibcs-nodebug"
+debug_dir = "glibcs"
+nodebug_dir = "glibcs-nodebug"
 
 # Downloaded with ./scripts/download-test-libs.sh musl.
 [musl.upstream]
 versions = ["1.1.24", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6"]
-dir = "tests/binaries/host/musls"
+dir = "musls"

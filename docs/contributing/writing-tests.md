@@ -78,11 +78,11 @@ from testsnew.debugger import launch_to
 `bins.<name>` refers to a binary recipe for the cell's target. Use `.on(libc=libc)`
 to choose a libc, or `.on("x86-linux-gnu")` to pin an architecture. The runner
 builds referenced fixtures into `testsnew/build/` before starting the debugger.
-Reuse sources from [`tests/binaries/host`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host)
+Reuse sources from [`testsnew/fixtures/programs`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/fixtures/programs)
 where possible; add recipes to `testsnew/binaries/*recipes.py` and export them
-through `testsnew/binaries/bins.py`. Cross-architecture C sources remain under `tests/binaries/qemu_user`; their recipes
-also use the new builder. Inline assembly can live beside its test as an `Assembly`
-fixture, as shown below.
+through `testsnew/binaries/bins.py`. Native and cross-architecture fixtures share
+this source directory and the same builder. Inline assembly can live beside its
+test as an `Assembly` fixture, as shown below.
 
 Here's a function form the file:
 
@@ -126,7 +126,7 @@ when the test needs them. Use `@pytest.mark.known_bug("reason or issue URL", deb
 only for a confirmed bug: the case still runs and reports `XPASS` if it starts
 working. Add `hangs=True` only when executing it would hang.
 
-Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/tests/binaries/host/heap_musl.native.c) looks like:
+Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/fixtures/programs/heap_musl.native.c) looks like:
 
 ```c
 #include <stdlib.h>
@@ -205,7 +205,7 @@ Rather than write new per-version tests, we parametrize the existing tests over 
 - **glibc** (2.35-2.43): version detection; the heap commands (allocator, bins, `malloc-chunk`, `dt`, `find-fake-fast`); and `main_arena` resolution three ways, once via debug symbols, once with the heuristic forced on while symbols are present, and once via the heuristic alone against a fully stripped libc.
 - **musl** (1.1.24-1.2.6): detection and exact version, static (where the mallocng fingerprint exists) and dynamic, plus the full `test_mallocng.py` suite.
 
-**How it works:** Each version's libc is compiled inside the `Dockerfile.*-test-libs` images. For glibc this happens twice: with full debug info, and as a stripped no-debug copy under `glibcs-nodebug/` for the no-symbol heuristic tests. `download-test-libs.sh` then copies those artifacts out of the image onto the host (`docker cp`) under `tests/binaries/host/`. The tests never run inside the libc-building image; they run on the host locally, or in the `ubuntu24.04` container in CI, with the per-version test binaries linked against the extracted libcs.
+**How it works:** Each version's libc is compiled inside the `Dockerfile.*-test-libs` images. For glibc this happens twice: with full debug info, and as a stripped no-debug copy under `glibcs-nodebug/` for the no-symbol heuristic tests. `download-test-libs.sh` then copies those artifacts out of the image onto the host (`docker cp`) under `testsnew/fixtures/libcs/`. The tests never run inside the libc-building image; they run on the host locally, or in the `ubuntu24.04` container in CI, with the per-version test binaries linked against the extracted libcs.
 
 **Why both musl linkages?** A statically linked binary has the whole libc (including the mallocng allocator and its symbols) compiled into the ELF, while a dynamically linked one loads `libc.so` as a separate mapping. pwndbg locates and parses the allocator differently in each case, so the mallocng suite runs against both to confirm detection and that the `ng` heap commands work regardless of how musl was linked.
 

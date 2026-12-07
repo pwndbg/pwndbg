@@ -207,7 +207,7 @@ def catalog() -> tuple[Libc, ...]:
                     version,
                     glibc_features(version),
                     debug=debug,
-                    root=paths.REPO_ROOT / glibc[directory] / version,
+                    root=paths.LIBCS_DIR / glibc[directory] / version,
                     arch=arch,
                 )
             )
@@ -220,7 +220,7 @@ def catalog() -> tuple[Libc, ...]:
                     "musl",
                     version,
                     musl_features(version),
-                    root=paths.REPO_ROOT / musl["dir"] / version,
+                    root=paths.LIBCS_DIR / musl["dir"] / version,
                     arch=arch,
                     linkage=linkage,
                 )

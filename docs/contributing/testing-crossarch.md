@@ -20,9 +20,9 @@ remote `/proc` files or memory maps can report the known bug
 [#2631](https://github.com/pwndbg/pwndbg/issues/2631).
 
 To inspect the fixture from `testsnew/tests/test_command_telescope.py` manually,
-compile `tests/binaries/host/telescope_binary.native.c` for aarch64 with Zig:
+compile `testsnew/fixtures/programs/telescope_binary.native.c` for aarch64 with Zig:
 ```{.bash .copy}
-zig cc tests/binaries/host/telescope_binary.native.c \
+zig cc testsnew/fixtures/programs/telescope_binary.native.c \
     --target=aarch64-linux-musl -static \
     -o ./tele-aarch64 
 ```

@@ -10,10 +10,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from testsnew.harness.model import Target
-from testsnew.harness.paths import REPO_ROOT
+from testsnew.harness.paths import KERNEL_IMAGES
 from testsnew.harness.paths import TESTSNEW
 
-_KIMAGES = REPO_ROOT / "tests/binaries/kernel-images"
 # Target arch -> boot image prefix and architecture suffix in the downloaded bundle.
 LINUX_KERNEL_ARCHES = {"aarch64": ("Image", "arm64"), "x86_64": ("bzImage", "x86_64")}
 
@@ -37,9 +36,9 @@ class KernelImage:
             arch=arch,
             release=release,
             case_id=bundle or release,
-            image=_KIMAGES / f"{prefix}-{suffix}",
-            symbols=_KIMAGES / f"vmlinux-{suffix}",
-            rootfs=_KIMAGES / f"alpine-{file_arch}.img",
+            image=KERNEL_IMAGES / f"{prefix}-{suffix}",
+            symbols=KERNEL_IMAGES / f"vmlinux-{suffix}",
+            rootfs=KERNEL_IMAGES / f"alpine-{file_arch}.img",
         )
 
     def unavailable_reason(self) -> str | None:

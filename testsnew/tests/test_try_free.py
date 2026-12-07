@@ -18,11 +18,11 @@ GLIBC_2_33 = Libc(
     "glibc",
     "2.33",
     glibc_features("2.33"),
-    root=paths.HOST_SOURCES / "glibcs" / "2.33",
+    root=paths.LIBCS_DIR / "glibcs" / "2.33",
     arch="x86_64",
 )
 HEAP_BINARY = bins.heap_bugs.on("x86_64-linux-gnu", libc=GLIBC_2_33)
-HEAP_CODE = paths.HOST_SOURCES / "heap_bugs.x86-64.c"
+HEAP_CODE = paths.PROGRAM_SOURCES / "heap_bugs.x86-64.c"
 pytestmark = [
     pytest.mark.requires(os="linux", arch="x86_64"),
     pytest.mark.known_bug(
