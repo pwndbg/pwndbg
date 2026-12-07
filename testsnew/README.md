@@ -23,6 +23,10 @@ case, scaled by the profile's `timeout_factor`).
 The kernel profile uses a factor of three: its default limit is 360 seconds,
 including the VM boot and command checks.
 
+On GNU/Linux, collection builds and runs a cached native libc probe with the
+fixture toolchain. This includes `--collect-only`: the probe identifies the libc
+that native fixtures load, which can differ from the runner's libc under Nix.
+
 ## The matrix
 
 A test runs in a *cell*: a debugger x a target x a profile.

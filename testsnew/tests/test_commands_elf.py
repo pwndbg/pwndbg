@@ -224,12 +224,12 @@ async def test_command_got_for_target_binary(
     # TODO/FIXME: We need to verify the addresses are correct or not
 
     # Before resolving symbols' addresses, .got and .got.plt are writable
-    assert len(out) >= 7
+    assert len(out) == 4 + len(expected_symbols)
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
     assert out[2] == f"State of the GOT of {binary}:"
-    assert re.match(
-        r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[3]
+    assert out[3] == (
+        f"GOT protection: Full RELRO | Found {len(expected_symbols)} GOT entries passing the filter"
     )
 
     line_libc_start_main = next((line for line in out if "libc_start_main" in line), "")
@@ -242,10 +242,10 @@ async def test_command_got_for_target_binary(
 
     # After resolving symbols' addresses, .got and .got.plt are read-only
     out = (await ctrl.execute_and_capture("got -r")).splitlines()
-    assert len(out) >= 5
+    assert len(out) == 2 + len(expected_symbols)
     assert out[0] == f"State of the GOT of {binary}:"
-    assert re.match(
-        r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[1]
+    assert out[1] == (
+        f"GOT protection: Full RELRO | Found {len(expected_symbols)} GOT entries passing the filter"
     )
     line_libc_start_main = next((line for line in out if "libc_start_main" in line), "")
     assert re.match(r"\[0x[0-9a-f]+\] __libc_start_main@GLIBC_[0-9.]+ -> .*", line_libc_start_main)

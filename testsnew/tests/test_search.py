@@ -8,6 +8,7 @@ import pytest
 
 from testsnew.binaries import bins
 from testsnew.debugger import Controller
+from testsnew.debugger import get_expr
 from testsnew.debugger import launch_to
 
 SEARCH_PATTERN = 0xD00DBEEF
@@ -19,12 +20,33 @@ lldb_qemu_user_vmmap = pytest.mark.known_bug(
 
 
 @lldb_qemu_user_vmmap
-@pytest.mark.known_bug("the anonymous mappings aren't named [anon_*] on macOS", os="macos")
+@pytest.mark.known_bug(
+    "GDB's Darwin memory map omits the readable malloc allocation",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_search_dword_writable(ctrl: Controller) -> None:
+    import pwndbg.aglib.vmmap
+    import pwndbg.commands.search
+
+    await ctrl.execute("set vmmap-cache off")
     await launch_to(ctrl, bins.search_memory, "break_here")
-    out = await ctrl.execute_and_capture(f"search --dword {SEARCH_PATTERN:#x} -w")
-    hits = [line for line in out.splitlines() if line.startswith("[anon_")]
-    assert len(hits) > 0x100
+    await ctrl.select_frame(1)
+    buffer = int(get_expr("p"))
+    page = pwndbg.aglib.vmmap.find(buffer)
+    assert page is not None and page.write
+
+    # Search the initialized fixture buffer, not the multi-GB dyld shared cache.
+    # Mapping labels differ between debuggers; check the actual result addresses.
+    limit = 0x101
+    await ctrl.execute(
+        f"search --dword {SEARCH_PATTERN:#x} -w --save --limit {limit} "
+        f"{buffer:#x}:{buffer + 0x100000:#x}"
+    )
+    expected = [buffer + i * 0x100 + offset for i in range(limit) for offset in (0, 0x17)]
+    assert sorted(pwndbg.commands.search.saved) == expected[:limit]
 
 
 @lldb_qemu_user_vmmap

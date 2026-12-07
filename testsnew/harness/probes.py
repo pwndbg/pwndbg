@@ -125,19 +125,19 @@ def _distro() -> str:
 @probe
 def system_libc() -> dict[str, Any] | None:
     """
-    The libc of the host: kind, version, distro, and whether its debug info is installed.
+    The libc loaded by native fixtures, rather than by the runner's Python.
     """
     try:
         gnu = os.confstr("CS_GNU_LIBC_VERSION")
     except (ValueError, OSError):
         gnu = None
     if gnu:
-        kind, version = gnu.split()
+        version, libc_path = _native_glibc()
         return {
-            "kind": kind,
+            "kind": "glibc",
             "version": version,
             "distro": _distro(),
-            "debug_info": _libc_debug_info_installed(),
+            "debug_info": _libc_debug_info_installed(libc_path),
         }
 
     if platform.system() == "Linux":
@@ -151,21 +151,65 @@ def system_libc() -> dict[str, Any] | None:
     return None
 
 
+def _native_glibc() -> tuple[str, Path | None]:
+    # Nix Python can use a different libc from fixtures built with Zig's explicit
+    # native target. Use that same target to query the version and loaded library.
+    from ..binaries.builder import OUT
+    from ..binaries.builder import SRC
+    from ..binaries.builder import Builder
+    from ..binaries.builder import BuildSpec
+    from ..binaries.builder import BuildStatus
+    from ..binaries.builder import InlineSource
+    from ..binaries.builder import Step
+    from ..binaries.builder import Tool
+    from .model import host_target
+
+    target = host_target()
+    spec = BuildSpec(
+        path=f"probes/{target.triple}/system-libc",
+        source=InlineSource(
+            "system-libc.c",
+            """#include <gnu/libc-version.h>
+#include <stdio.h>
+
+int main(void) {
+    puts(gnu_get_libc_version());
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps) {
+        char line[4096];
+        while (fgets(line, sizeof(line), maps))
+            fputs(line, stdout);
+        fclose(maps);
+    }
+    return 0;
+}
+""",
+        ),
+        steps=(Step((Tool.ZIG_CC, "-target", target.triple, SRC, "-o", OUT)),),
+    )
+    builder = Builder(paths.BUILD_DIR, jobs=1, log=lambda _: None)
+    result = builder.build_one(spec)
+    if result.status == BuildStatus.FAILED:
+        raise RuntimeError(f"cannot build the native libc probe:\n{result.log}")
+    output = subprocess.run(
+        [builder.output(spec)], capture_output=True, text=True, timeout=5, check=True
+    ).stdout
+    version, _, maps = output.partition("\n")
+    if not re.fullmatch(r"\d+(?:\.\d+)+", version):
+        raise RuntimeError(f"invalid native libc probe output: {output!r}")
+    return version, _libc_path_from_maps(maps)
+
+
 def _libc_path_from_maps(maps: str) -> Path | None:
     match = re.search(r"(/\S*/libc(?:-[^/\s]+)?\.so(?:\.[^/\s]+)?)$", maps, re.MULTILINE)
     return Path(match[1]) if match is not None else None
 
 
-def _libc_debug_info_installed() -> bool:
+def _libc_debug_info_installed(libc_path: Path | None) -> bool:
     """
     Whether the separate debug info of the loaded libc is installed (e.g. Debian's
     libc6-dbg), looked up by build ID like GDB does.
     """
-    try:
-        maps = Path("/proc/self/maps").read_text()
-    except OSError:
-        return False
-    libc_path = _libc_path_from_maps(maps)
     if libc_path is None:
         return False
     try:
