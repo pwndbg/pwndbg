@@ -157,11 +157,21 @@ jobs:
           # Create the shared libpython symlink before parallel debugger starts.
           uv run --no-sync gdb --batch --nx
 
+      - name: Allow headless GDB debugging
+        if: matrix.debugger == 'gdb'
+        run: |
+          /usr/sbin/DevToolsSecurity -status
+          id -Gn
+          security authorizationdb read system.privilege.taskport
+          # This disposable runner has no user to answer taskgated's authorization dialog.
+          # Keep the debugger unprivileged; authorize its task-port access without a prompt.
+          sudo -n security authorizationdb write system.privilege.taskport allow
+
       - name: Check native debugger launch
         id: native_smoke
         run: |
           uv run --no-sync python -m testsnew -j 1 -d "${{ matrix.debugger }}" \
-            --profile process/direct --target aarch64-macos --timeout 30 \
+            --profile process/direct --target aarch64-macos \
             'test_basics.py::test_stops_at_symbol$'
 
       - name: Diagnose GDB launch failure
@@ -188,7 +198,10 @@ jobs:
                   sample = Path(os.environ["RUNNER_TEMP"]) / f"{debugger}-launch.sample.txt"
                   try:
                       # Both launchers exec GDB, so this PID is the debugger itself.
-                      subprocess.run(["sample", str(process.pid), "1", "-file", str(sample)], timeout=10)
+                      subprocess.run(
+                          ["sudo", "-n", "sample", str(process.pid), "1", "-file", str(sample)],
+                          timeout=10,
+                      )
                   except (OSError, subprocess.TimeoutExpired) as error:
                       print(f"Stack sampling failed: {error}", flush=True)
                   finally:

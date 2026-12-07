@@ -41,10 +41,11 @@ async def test_search_dword_writable(ctrl: Controller) -> None:
     # Search the initialized fixture buffer, not the multi-GB dyld shared cache.
     # Mapping labels differ between debuggers; check the actual result addresses.
     limit = 0x101
-    await ctrl.execute(
-        f"search --dword {SEARCH_PATTERN:#x} -w --save --limit {limit} "
-        f"{buffer:#x}:{buffer + 0x100000:#x}"
+    output = await ctrl.execute_and_capture(
+        f"search --dword -w --save --limit {limit} "
+        f"{SEARCH_PATTERN:#x} {buffer:#x}:{buffer + 0x100000:#x}"
     )
+    assert len(pwndbg.commands.search.saved) == limit, output
     expected = [buffer + i * 0x100 + offset for i in range(limit) for offset in (0, 0x17)]
     assert sorted(pwndbg.commands.search.saved) == expected[:limit]
 
