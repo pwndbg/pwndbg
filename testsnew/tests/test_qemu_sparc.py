@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg.color
+from testsnew.binaries import Assembly
+from testsnew.debugger import Controller
+
+# The legacy QEMU fixtures rendered context only when the test requested it.
+pytestmark = pytest.mark.usefixtures("manual_context")
 
 SPARC_PREAMBLE = """
 .text
@@ -27,7 +31,9 @@ nop
 """
 
 
-SPARC_DELAY_SLOT = f"""
+SPARC_DELAY_SLOT = Assembly(
+    "qemu_sparc_delay_slot",
+    f"""
 {SPARC_PREAMBLE}
 
 mov 7, %l0
@@ -48,10 +54,12 @@ mov     1, %g1
 mov     0, %o0
 
 {SPARC_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_sparc64_delay_slot(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="sparc64")
+async def test_sparc64_delay_slot(ctrl: Controller) -> None:
     """
     SPARC has delay slots, meaning that when a branch is encountered, there is a "delay" in the branch taking effect.
     The next instruction sequentially in memory is always executed, and then the result of the branch is applied.
@@ -60,16 +68,18 @@ def test_sparc64_delay_slot(qemu_assembly_run):
 
     This test makes sure that looking forwards, we determine branch slots directly, and after moving passed them, they stay intact.
     """
-    qemu_assembly_run(SPARC_DELAY_SLOT, "sparc64")
+    import pwndbg.color
+
+    await ctrl.launch(SPARC_DELAY_SLOT)
 
     # Prime the cache for the first 2 instructions
-    gdb.execute("context disasm", to_string=True)
+    await ctrl.execute_and_capture("context disasm")
 
     # Step to the branch
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis_0 = gdb.execute("context disasm", to_string=True)
+    dis_0 = await ctrl.execute_and_capture("context disasm")
     dis_0 = pwndbg.color.strip(dis_0)
 
     expected_0 = (
@@ -92,9 +102,9 @@ def test_sparc64_delay_slot(qemu_assembly_run):
 
     assert dis_0 == expected_0
 
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    dis_1 = gdb.execute("context disasm", to_string=True)
+    dis_1 = await ctrl.execute_and_capture("context disasm")
     dis_1 = pwndbg.color.strip(dis_1)
 
     expected_1 = (
@@ -117,9 +127,9 @@ def test_sparc64_delay_slot(qemu_assembly_run):
 
     assert dis_1 == expected_1
 
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    dis_2 = gdb.execute("context disasm", to_string=True)
+    dis_2 = await ctrl.execute_and_capture("context disasm")
     dis_2 = pwndbg.color.strip(dis_2)
 
     expected_2 = (
@@ -142,9 +152,9 @@ def test_sparc64_delay_slot(qemu_assembly_run):
 
     assert dis_2 == expected_2
 
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    dis_3 = gdb.execute("context disasm", to_string=True)
+    dis_3 = await ctrl.execute_and_capture("context disasm")
     dis_3 = pwndbg.color.strip(dis_3)
 
     expected_3 = (

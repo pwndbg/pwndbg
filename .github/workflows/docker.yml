@@ -203,7 +203,7 @@ jobs:
 
             set +e
             echo "Running generic tests on gdb, generic tests on lldb, and cross-arch tests at the same time. This should take ~6-9 minutes, results outputted at the end..."
-            ./tests.sh -d gdb -g cross-arch-user > /tmp/cross.log 2>&1 & cross_pid=$!
+            $UV_RUN_TEST python -m testsnew --tier qemu-user -j 4 "test_qemu_" > /tmp/cross.log 2>&1 & cross_pid=$!
             $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!
             $UV_RUN_TEST python -m testsnew -j 4 -d lldb --profile process/direct > /tmp/dbg-lldb.log 2>&1 & dbg_lldb_pid=$!
             wait $cross_pid; cross_exit=$?
@@ -220,7 +220,7 @@ jobs:
             echo "       COMBINED TEST SUMMARY"
             echo "========================================"
             echo ""
-            sed -n "/^\*\*\*/,\$p" /tmp/cross.log | sed "s/^/[CROSS] /"
+            sed -n "/^---------- /,\$p" /tmp/cross.log | sed "s/^/[CROSS] /"
             echo ""
             sed -n "/^---------- /,\$p" /tmp/dbg-gdb.log | sed "s/^/[DBG-GDB] /"
             echo ""

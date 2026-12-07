@@ -231,7 +231,7 @@ def catalog() -> tuple[Libc, ...]:
 def default_for(target: Target) -> Libc:
     if target.os == "macos":
         return system()
-    if target.abi == "musl":
+    if target.abi.startswith("musl"):
         return Libc("zig-musl", "musl", linkage="static")
     host = host_target()
     if target.os == host.os and target.arch == host.arch:

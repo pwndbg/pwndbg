@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg.color
+from testsnew.binaries import Assembly
+from testsnew.debugger import Controller
+
+# The legacy QEMU fixtures rendered context only when the test requested it.
+pytestmark = pytest.mark.usefixtures("manual_context")
 
 LOONGARCH64_PREAMBLE = """
 .text
@@ -11,7 +15,9 @@ _start:
 
 """
 
-LOONGARCH64_BRANCHES = f"""
+LOONGARCH64_BRANCHES = Assembly(
+    "qemu_loongarch64_branches",
+    f"""
 {LOONGARCH64_PREAMBLE}
 
 one:
@@ -36,13 +42,17 @@ end:
     nop
     nop
 
-"""
+""",
+)
 
 
-def test_loongarch64_simple_branches(qemu_assembly_run):
-    qemu_assembly_run(LOONGARCH64_BRANCHES, "loongarch64")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="loongarch64")
+async def test_loongarch64_simple_branches(ctrl: Controller) -> None:
+    import pwndbg.color
 
-    dis = gdb.execute("context disasm", to_string=True)
+    await ctrl.launch(LOONGARCH64_BRANCHES)
+
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (

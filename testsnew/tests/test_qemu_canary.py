@@ -1,21 +1,22 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-
-import gdb
 import pytest
 
-import pwndbg.aglib.memory
-import pwndbg.aglib.symbol
-import pwndbg.color
+from testsnew.binaries import Assembly
+from testsnew.debugger import Controller
+
+# The legacy QEMU fixtures rendered context only when the test requested it.
+pytestmark = pytest.mark.usefixtures("manual_context")
 
 GUARD_32 = 0x11223300
 GUARD_64 = 0x1122334455667700
 
-CANARY_PROGRAMS = {
-    "arm": (
+CANARY_PROGRAMS = (
+    pytest.param(
         GUARD_32,
-        """
+        Assembly(
+            "qemu_canary_arm",
+            """
 .text
 .globl _start
 _start:
@@ -36,10 +37,15 @@ check:
 __stack_chk_guard:
     .word 0x11223300
 """,
+        ),
+        id="arm",
+        marks=pytest.mark.requires(arch="arm"),
     ),
-    "mipsel32": (
+    pytest.param(
         GUARD_32,
-        """
+        Assembly(
+            "qemu_canary_mipsel32",
+            """
 .set noreorder
 .text
 .globl __start
@@ -62,10 +68,15 @@ check:
 __stack_chk_guard:
     .word 0x11223300
 """,
+        ),
+        id="mipsel32",
+        marks=pytest.mark.requires(arch="mipsel"),
     ),
-    "riscv64": (
+    pytest.param(
         GUARD_64,
-        """
+        Assembly(
+            "qemu_canary_riscv64",
+            """
 .text
 .globl _start
 _start:
@@ -86,10 +97,15 @@ check:
 __stack_chk_guard:
     .quad 0x1122334455667700
 """,
+        ),
+        id="riscv64",
+        marks=pytest.mark.requires(arch="riscv64"),
     ),
-    "loongarch64": (
+    pytest.param(
         GUARD_64,
-        """
+        Assembly(
+            "qemu_canary_loongarch64",
+            """
 .text
 .globl _start
 _start:
@@ -110,25 +126,32 @@ check:
 __stack_chk_guard:
     .quad 0x1122334455667700
 """,
+        ),
+        id="loongarch64",
+        marks=pytest.mark.requires(arch="loongarch64"),
     ),
-}
+)
 
 
-@pytest.mark.parametrize("arch", CANARY_PROGRAMS.keys())
-def test_canary_from_stack_chk_guard(
-    qemu_assembly_run: Callable[[str, str], None], arch: str
+@pytest.mark.requires("debugger:gdb", "qemu-user")
+@pytest.mark.parametrize("guard,assembly", CANARY_PROGRAMS)
+async def test_canary_from_stack_chk_guard(
+    ctrl: Controller, guard: int, assembly: Assembly
 ) -> None:
-    guard, asm = CANARY_PROGRAMS[arch]
-    qemu_assembly_run(asm, arch)
+    import pwndbg.aglib.memory
+    import pwndbg.aglib.symbol
+    import pwndbg.color
 
-    gdb.execute("b check")
-    gdb.execute("c")
+    await ctrl.launch(assembly)
+
+    await ctrl.execute("b check")
+    await ctrl.cont()
 
     guard_addr = pwndbg.aglib.symbol.lookup_symbol_addr("__stack_chk_guard")
     assert guard_addr is not None
     assert pwndbg.aglib.memory.read_pointer_width(guard_addr) == guard
 
-    out = pwndbg.color.strip(gdb.execute("canary", to_string=True))
+    out = pwndbg.color.strip(await ctrl.execute_and_capture("canary"))
     assert f"__stack_chk_guard @ {guard_addr:#x}" in out
     assert f"Canary     = {guard:#x}" in out
     assert "Found valid canary" in out

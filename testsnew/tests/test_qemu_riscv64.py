@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg
-import pwndbg.aglib.disasm.disassembly
-import pwndbg.aglib.symbol
-import pwndbg.color
+from testsnew.binaries import Assembly
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
 
-from . import get_binary
+# The legacy QEMU fixtures rendered context only when the test requested it.
+pytestmark = pytest.mark.usefixtures("manual_context")
 
 RISCV64_PREAMBLE = """
 .text
@@ -25,7 +25,9 @@ RISCV64_GRACEFUL_EXIT = """
     nop
 """
 
-RISCV64_JALR = f"""
+RISCV64_JALR = Assembly(
+    "qemu_riscv64_jalr",
+    f"""
 {RISCV64_PREAMBLE}
 li a0, 10
 li a1, 20
@@ -46,16 +48,20 @@ function:
 
 end:
 {RISCV64_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_riscv64_jalr(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_jalr(ctrl: Controller) -> None:
     """
     Test that we resolve jalr branch correctly (don't crash) and that there are corresponding splits in the disassembly.
     """
-    qemu_assembly_run(RISCV64_JALR, "riscv64")
+    import pwndbg.color
 
-    dis = gdb.execute("context disasm", to_string=True)
+    await ctrl.launch(RISCV64_JALR)
+
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (
@@ -81,7 +87,9 @@ def test_riscv64_jalr(qemu_assembly_run):
 
 
 # .option norvc disables compressed instructions
-RISCV64_JALR_VARIANTS = f"""
+RISCV64_JALR_VARIANTS = Assembly(
+    "qemu_riscv64_jalr_variants",
+    f"""
 .option norvc
 {RISCV64_PREAMBLE}
 nop
@@ -114,33 +122,43 @@ four:
 
 end:
 {RISCV64_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_riscv64_jalr_variants(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_jalr_variants(ctrl: Controller) -> None:
     """
     Ensure targets are resolved correctly for different variants of RISC-V JALR
     """
-    qemu_assembly_run(RISCV64_JALR_VARIANTS, "riscv64")
+    import pwndbg.aglib.disasm.disassembly
 
-    gdb.execute("stepuntilasm ret")
+    await ctrl.launch(RISCV64_JALR_VARIANTS)
+
+    await ctrl.execute("stepuntilasm ret")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
+    assert ins is not None
     assert ins.target_string == "two"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
+    assert ins is not None
     assert ins.target_string == "three"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
+    assert ins is not None
     assert ins.target_string == "four"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
+    assert ins is not None
     assert ins.target_string == "end"
 
 
-RISCV64_COMPRESSED_LOAD_STORE = f"""
+RISCV64_COMPRESSED_LOAD_STORE = Assembly(
+    "qemu_riscv64_compressed_load_store",
+    f"""
 {RISCV64_PREAMBLE}
 li a0, 0x1234567890ABCDEF
 la a2, data
@@ -171,21 +189,25 @@ end:
 data:
     .dword 0
     .dword 0
-"""
+""",
+)
 
 
-def test_riscv64_compressed_loads(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_compressed_loads(ctrl: Controller) -> None:
     """
     RISC-V support in Capstone is fairly new, and the underlying metadata of the instructions can change between versions.
 
     This test ensures that we properly handle compressed load and stores instruction, as the data representation changed between v5 and v6.
     """
-    qemu_assembly_run(RISCV64_COMPRESSED_LOAD_STORE, "riscv64")
+    import pwndbg.color
 
-    gdb.execute("b store")
-    gdb.execute("c")
+    await ctrl.launch(RISCV64_COMPRESSED_LOAD_STORE)
 
-    dis = gdb.execute("context disasm", to_string=True)
+    await ctrl.execute("b store")
+    await ctrl.execute("c")
+
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (
@@ -208,18 +230,21 @@ def test_riscv64_compressed_loads(qemu_assembly_run):
     assert dis == expected
 
 
-def test_riscv64_att_syntax_non_x86(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_att_syntax_non_x86(ctrl: Controller) -> None:
     """
     https://github.com/pwndbg/pwndbg/issues/3073
 
     `set disassembly-flavor att` should not have an effect on the disassembly or enhancement of non-x86 architectures.
     """
 
-    gdb.execute("set disassembly-flavor att")
-    test_riscv64_compressed_loads(qemu_assembly_run)
+    await ctrl.execute("set disassembly-flavor att")
+    await test_riscv64_compressed_loads(ctrl)
 
 
-RISCV64_JUMPS = f"""
+RISCV64_JUMPS = Assembly(
+    "qemu_riscv64_jumps",
+    f"""
 {RISCV64_PREAMBLE}
 li t0, 4
 li t1, 5
@@ -244,16 +269,20 @@ fourth:
 
 end:
 {RISCV64_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_riscv64_jumps(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_jumps(ctrl: Controller) -> None:
     """
     Make sure jumps are resolved and caching works correctly
     """
-    qemu_assembly_run(RISCV64_JUMPS, "riscv64")
+    import pwndbg.color
 
-    dis = gdb.execute("context disasm", to_string=True)
+    await ctrl.launch(RISCV64_JUMPS)
+
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (
@@ -281,10 +310,10 @@ def test_riscv64_jumps(qemu_assembly_run):
     assert dis == expected
 
     # Make sure the instructions are cached correctly across jumps
-    gdb.execute("break *second+4")
-    gdb.execute("c")
+    await ctrl.execute("break *second+4")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (
@@ -312,7 +341,9 @@ def test_riscv64_jumps(qemu_assembly_run):
     assert dis == expected
 
 
-RISCV64_JUMP_CHAIN = f"""
+RISCV64_JUMP_CHAIN = Assembly(
+    "qemu_riscv64_jump_chain",
+    f"""
 {RISCV64_PREAMBLE}
 j a
 
@@ -333,19 +364,23 @@ e:
 
 end:
 {RISCV64_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_riscv64_jump_chain(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_jump_chain(ctrl: Controller) -> None:
     """
     This test checks a sneaky edge case - when a jump target goes to the next address linearly in memory.
 
     Typically, we can determine jumps by seeing if the `next` address is NOT the address of the next instruction in memory, so this requires
     manual handling to make sure that the target is correctly displayed.
     """
-    qemu_assembly_run(RISCV64_JUMP_CHAIN, "riscv64")
+    import pwndbg.color
 
-    dis = gdb.execute("context disasm", to_string=True)
+    await ctrl.launch(RISCV64_JUMP_CHAIN)
+
+    dis = await ctrl.execute_and_capture("context disasm")
     dis = pwndbg.color.strip(dis)
 
     expected = (
@@ -374,26 +409,29 @@ def test_riscv64_jump_chain(qemu_assembly_run):
     assert dis == expected
 
 
-REFERENCE_BINARY = get_binary("reference-binary.riscv64.out")
+REFERENCE_BINARY = bins.qemu_reference_riscv64
 
 
-def test_riscv64_reference(qemu_start_binary):
-    qemu_start_binary(REFERENCE_BINARY, "riscv64")
-    gdb.execute("break 4")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_riscv64_reference(ctrl: Controller) -> None:
+    import pwndbg.aglib.symbol
+
+    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.execute("break 4")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
-    gdb.execute("continue")
+    await ctrl.execute("continue")
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
 
     # verify call argument are enriched
-    assembly = gdb.execute("emulate", to_string=True)
+    assembly = await ctrl.execute_and_capture("emulate")
     assert "'Not enough args'" in assembly
 
-    gdb.execute("stepuntilasm c.jalr")
+    await ctrl.execute("stepuntilasm c.jalr")
 
     # verify jump target is correct
-    assembly = gdb.execute("nearpc 1", to_string=True)
+    assembly = await ctrl.execute_and_capture("nearpc 1")
     target = assembly.splitlines()[0].split()[-1]
-    gdb.execute("stepi")
-    assembly = gdb.execute("nearpc 1", to_string=True)
+    await ctrl.execute("stepi")
+    assembly = await ctrl.execute_and_capture("nearpc 1")
     assert assembly.split()[2] == target, (assembly.split()[2], target)

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-import gdb
+import pytest
 
-import pwndbg.aglib
-import pwndbg.color
+from testsnew.binaries import Assembly
+from testsnew.debugger import Controller
+
+# The legacy QEMU fixtures rendered context only when the test requested it.
+pytestmark = pytest.mark.usefixtures("manual_context")
 
 ARM_PREAMBLE = """
 .text
@@ -26,7 +29,9 @@ nop
 nop
 """
 
-ARM_BRANCHES = f"""
+ARM_BRANCHES = Assembly(
+    "qemu_arm_branches",
+    f"""
 {ARM_PREAMBLE}
 mov r2, #5
 mov r1, #10
@@ -47,14 +52,21 @@ nop
 nop
 end:
 {ARM_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_arm_simple_branch(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_simple_branch(ctrl: Controller) -> None:
     """
     Simple test to ensure branches are being followed correctly and that they are remembered when stepping past them
     """
-    qemu_assembly_run(ARM_BRANCHES, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_BRANCHES)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -109,7 +121,9 @@ def test_arm_simple_branch(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_INTERWORKING_BRANCH = f"""
+ARM_INTERWORKING_BRANCH = Assembly(
+    "qemu_arm_interworking_branch",
+    f"""
 {ARM_PREAMBLE}
 add r0, pc, #1
 bx r0
@@ -120,10 +134,12 @@ add r2, r2, r0
 
 end:
 {ARM_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_arm_interworking_branch(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_interworking_branch(ctrl: Controller) -> None:
     """
     This test checks that we properly recognize a transition from Arm to Thumb mode.
     This requires Capstone to be synced with Unicorn, and for Unicorn to properly execute Thumb instructions.
@@ -135,7 +151,12 @@ def test_arm_interworking_branch(qemu_assembly_run):
     appear to write a 1 to the lowest bit, in the hardware the bit is directed to the Thumb bit in the CPSR flags register.
     See: https://github.com/pwndbg/pwndbg/pull/2292
     """
-    qemu_assembly_run(ARM_INTERWORKING_BRANCH, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_INTERWORKING_BRANCH)
 
     dis_0 = gdb.execute("context disasm", to_string=True)
     dis_0 = pwndbg.color.strip(dis_0)
@@ -188,7 +209,9 @@ def test_arm_interworking_branch(qemu_assembly_run):
     assert dis_1 == expected_1
 
 
-ARM_IMPLICIT_BRANCH = f"""
+ARM_IMPLICIT_BRANCH = Assembly(
+    "qemu_arm_implicit_branch",
+    f"""
 {ARM_PREAMBLE}
 ldr     R1, =_target
 ADD PC, R1, #1
@@ -206,10 +229,12 @@ orr r6, r6, r5
 and r2, r2, r5
 eor r1, r2, r1
 lsr r3, #4
-"""
+""",
+)
 
 
-def test_arm_implicit_branch(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_implicit_branch(ctrl: Controller) -> None:
     """
     In Arm, many general-purpose instructions can target the PC as the destination register, particularly while changing between Arm/Thumb mode
 
@@ -218,7 +243,11 @@ def test_arm_implicit_branch(qemu_assembly_run):
     This test contains a "add" instruction that causes the PC to change. We want there to be a <target> displayed, and a space after it in the disasm
     """
 
-    qemu_assembly_run(ARM_IMPLICIT_BRANCH, "arm")
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_IMPLICIT_BRANCH)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -244,7 +273,9 @@ def test_arm_implicit_branch(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION = f"""
+ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION = Assembly(
+    "qemu_arm_implicit_branch_next_instruction",
+    f"""
 {ARM_PREAMBLE}
 ldr     R1, =_target
 ADD PC, R1, #1
@@ -260,10 +291,12 @@ add r1, r2, r3
 add r1, r2, r3
 add r1, r2, r3
 add r1, r2, r3
-"""
+""",
+)
 
 
-def test_arm_implicit_branch_next_instruction(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_implicit_branch_next_instruction(ctrl: Controller) -> None:
     """
     This is near identical to the test above, with a minor change that makes it tricky.
 
@@ -272,7 +305,12 @@ def test_arm_implicit_branch_next_instruction(qemu_assembly_run):
 
     Seeing something like this is very typical while interworking
     """
-    qemu_assembly_run(ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION)
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
 
@@ -297,7 +335,9 @@ def test_arm_implicit_branch_next_instruction(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_LDR_TO_PC = f"""
+ARM_LDR_TO_PC = Assembly(
+    "qemu_arm_ldr_to_pc",
+    f"""
 {ARM_PREAMBLE}
 
 ldr    pc, =end
@@ -305,17 +345,24 @@ nop
 
 end:
 {ARM_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_arm_implicit_branch_ldr(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_implicit_branch_ldr(ctrl: Controller) -> None:
     """
     Like the previous test, but using the LDR instruction to load a value into the PC.
 
     These are very common as PLT trampolines:
         ldr    pc, [ip, #0xbf4]!           <printf>
     """
-    qemu_assembly_run(ARM_LDR_TO_PC, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_LDR_TO_PC)
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
 
@@ -365,11 +412,15 @@ def test_arm_implicit_branch_ldr(qemu_assembly_run):
     assert dis == expected
 
 
-def test_arm_mode_banner(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_mode_banner(ctrl: Controller) -> None:
     """
     Makes sure that we detect Arm mode correctly in the banner
     """
-    qemu_assembly_run(ARM_INTERWORKING_BRANCH, "arm")
+
+    import gdb
+
+    await ctrl.launch(ARM_INTERWORKING_BRANCH)
 
     out = gdb.execute("context disasm", to_string=True).split("\n")
 
@@ -386,7 +437,9 @@ def test_arm_mode_banner(qemu_assembly_run):
     )
 
 
-ARM_STACK_CRASH = f"""
+ARM_STACK_CRASH = Assembly(
+    "qemu_arm_stack_crash",
+    f"""
 {ARM_PREAMBLE}
 mov r0, #4
 mov r1, #3
@@ -398,10 +451,12 @@ mul r4, r2, r1
 add r4, r4, #1
 end:
 {ARM_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_arm_stack_pointer_check(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_stack_pointer_check(ctrl: Controller) -> None:
     """
     This tests runs a small program that has an access to the stack in the middle.
 
@@ -413,7 +468,13 @@ def test_arm_stack_pointer_check(qemu_assembly_run):
 
     See also: https://github.com/pwndbg/pwndbg/pull/2337
     """
-    qemu_assembly_run(ARM_STACK_CRASH, "arm")
+
+    import gdb
+
+    import pwndbg.aglib
+    import pwndbg.color
+
+    await ctrl.launch(ARM_STACK_CRASH)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -441,7 +502,9 @@ def test_arm_stack_pointer_check(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_CMP = f"""
+ARM_CMP = Assembly(
+    "qemu_arm_cmp",
+    f"""
 {ARM_PREAMBLE}
 mov r0, #5
 mov r1, #5
@@ -452,11 +515,15 @@ nop
 nop
 end:
 {ARM_GRACEFUL_EXIT}
-"""
+""",
+)
 
 
-def test_arm_cmp_instructions(qemu_assembly_run):
-    qemu_assembly_run(ARM_CMP, "arm")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_cmp_instructions(ctrl: Controller) -> None:
+    import gdb
+
+    await ctrl.launch(ARM_CMP)
     dis = gdb.execute("context disasm", to_string=True)
 
     expected = (
@@ -480,7 +547,9 @@ def test_arm_cmp_instructions(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_BRANCH_AND_LINK = f"""
+ARM_BRANCH_AND_LINK = Assembly(
+    "qemu_arm_branch_and_link",
+    f"""
 {ARM_PREAMBLE}
 nop
 bl func
@@ -498,16 +567,21 @@ nop
 func:
 mov r0, #0
 bx lr
-"""
+""",
+)
 
 
-def test_arm_call_instructions(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_call_instructions(ctrl: Controller) -> None:
     """
     This test ensures that "call" instructions in Arm do not get unrolled.
 
     This means the `branch-and-link` instruction, `bl`
     """
-    qemu_assembly_run(ARM_BRANCH_AND_LINK, "arm")
+
+    import gdb
+
+    await ctrl.launch(ARM_BRANCH_AND_LINK)
 
     dis = gdb.execute("context disasm", to_string=True)
 
@@ -532,7 +606,9 @@ def test_arm_call_instructions(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_STORE = f"""
+ARM_STORE = Assembly(
+    "qemu_arm_store",
+    f"""
 {ARM_PREAMBLE}
 ldr r0, =value1
 ldr r1, =0x87654321
@@ -552,14 +628,21 @@ nop
     .data
 value1:
     .word 0x0
-"""
+""",
+)
 
 
-def test_arm_exclusive_store(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_exclusive_store(ctrl: Controller) -> None:
     """
     This tests that we properly handle both stores, exclusive stores, and store with post-indexing
     """
-    qemu_assembly_run(ARM_STORE, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_STORE)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -584,7 +667,9 @@ def test_arm_exclusive_store(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_SHIFTS = f"""
+ARM_SHIFTS = Assembly(
+    "qemu_arm_shifts",
+    f"""
 {ARM_PREAMBLE}
 MOV r0, #3
 MOV r1, #0xF000
@@ -597,15 +682,22 @@ ASR r6, r4, #4
 ASR r6, r4, r0
 ROR r6, r4, #4
 ROR r6, r4, r0
-"""
+""",
+)
 
 
-def test_arm_logical_shifts(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_logical_shifts(ctrl: Controller) -> None:
     """
     Shifts have a different underlying Capstone representation if it's an constant or a register offset.
     This test ensures we handle both cases.
     """
-    qemu_assembly_run(ARM_SHIFTS, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_SHIFTS)
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
 
@@ -629,7 +721,9 @@ def test_arm_logical_shifts(qemu_assembly_run):
     assert dis == expected
 
 
-NEGATIVE_DISPONENTS = rf"""
+NEGATIVE_DISPONENTS = Assembly(
+    "qemu_arm_negative_disponents",
+    rf"""
 {ARM_PREAMBLE}
 LDR r1, =msg
 ADD r1, 4
@@ -647,15 +741,22 @@ nop
 .data
 msg:
     .asciz "ABCDEFGHIJKLMNOPQRSTUVWXYZ!"
-"""
+""",
+)
 
 
-def test_arm_negative_disponent(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_negative_disponent(ctrl: Controller) -> None:
     """
     Negative disponents are now represented by a positive offset and a flag that indicates it should be subtracted.
     This representation changed in CapstoneV6
     """
-    qemu_assembly_run(NEGATIVE_DISPONENTS, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(NEGATIVE_DISPONENTS)
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
 
@@ -679,7 +780,9 @@ def test_arm_negative_disponent(qemu_assembly_run):
     assert dis == expected
 
 
-NEGATIVE_INDEX_REGISTER = rf"""
+NEGATIVE_INDEX_REGISTER = Assembly(
+    "qemu_arm_negative_index_register",
+    rf"""
 {ARM_PREAMBLE}
 LDR R1, =msg
 ADD r1, 4
@@ -702,17 +805,23 @@ nop
 .data
 msg:
     .asciz "ABCDEFGHIJKLMNOPQRSTUVWXYZ!"
-"""
+""",
+)
 
 
-def test_arm_negative_index_register(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_negative_index_register(ctrl: Controller) -> None:
     """
     In the LDR instructions above, the index register is negated.
 
     This has a specific encoding that has changed in Capstone in the past, so we test to make sure we are handling it correctly.
     """
 
-    qemu_assembly_run(NEGATIVE_INDEX_REGISTER, "arm")
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(NEGATIVE_INDEX_REGISTER)
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
 
@@ -736,7 +845,9 @@ def test_arm_negative_index_register(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_IT_BLOCK = f"""
+ARM_IT_BLOCK = Assembly(
+    "qemu_arm_it_block",
+    f"""
 {ARM_PREAMBLE}
 add r0, pc, #1
 bx r0
@@ -754,10 +865,12 @@ nop
 nop
 nop
 nop
-"""
+""",
+)
 
 
-def test_arm_it_block(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_it_block(ctrl: Controller) -> None:
     """
     The Unicorn engine cannot be paused in the IT block, so we need to handle these instructions specially.
 
@@ -765,7 +878,11 @@ def test_arm_it_block(qemu_assembly_run):
     IT block upon single stepping, and sometimes step an additional step.
     """
 
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_IT_BLOCK)
 
     gdb.execute("si")
     gdb.execute("si")
@@ -793,7 +910,8 @@ def test_arm_it_block(qemu_assembly_run):
     assert dis_1 == expected_1
 
 
-def test_arm_it_block_step_into(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_it_block_step_into(ctrl: Controller) -> None:
     """
     Tests 2 things:
     - Stepping into the IT block doesn't break our usage Unicorn (some of the instructions would appear to be jumps if so)
@@ -803,7 +921,12 @@ def test_arm_it_block_step_into(qemu_assembly_run):
     - Fix suffixes not appearing here due to https://github.com/capstone-engine/capstone/issues/2702
     - See comments in https://github.com/pwndbg/pwndbg/pull/2979
     """
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_IT_BLOCK)
 
     gdb.execute("si")
     gdb.execute("si")
@@ -839,14 +962,19 @@ def test_arm_it_block_step_into(qemu_assembly_run):
     assert dis_2 == expected_2
 
 
-def test_arm_it_block_cached_thumb_mode(qemu_assembly_run):
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_it_block_cached_thumb_mode(ctrl: Controller) -> None:
     """
     This test ensures that we handle transitions to Thumb mode correctly once the emulator has been disabled.
 
     Emulation is disabled internally at the "ittte" instruction.
     """
 
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_IT_BLOCK)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -872,7 +1000,9 @@ def test_arm_it_block_cached_thumb_mode(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_CONDITIONAL_INSTRUCTIONS = f"""
+ARM_CONDITIONAL_INSTRUCTIONS = Assembly(
+    "qemu_arm_conditional_instructions",
+    f"""
 {ARM_PREAMBLE}
 
 cmp r0, #0
@@ -887,11 +1017,17 @@ nop
 nop
 nop
 nop
-"""
+""",
+)
 
 
-def test_arm_conditional_instructions(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS, "arm")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_conditional_instructions(ctrl: Controller) -> None:
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_CONDITIONAL_INSTRUCTIONS)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -917,7 +1053,9 @@ def test_arm_conditional_instructions(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH = f"""
+ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH = Assembly(
+    "qemu_arm_conditional_instructions_successful_branch",
+    f"""
 {ARM_PREAMBLE}
 
 LDR lr, =jump_here
@@ -944,11 +1082,17 @@ jump_here:
     nop
     nop
     nop
-"""
+""",
+)
 
 
-def test_arm_conditional_instructions_successful_branch(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH, "arm")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_conditional_instructions_successful_branch(ctrl: Controller) -> None:
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -974,7 +1118,9 @@ def test_arm_conditional_instructions_successful_branch(qemu_assembly_run):
     assert dis == expected
 
 
-ARM_CONDITIONAL_INSTRUCTIONS_CALL = f"""
+ARM_CONDITIONAL_INSTRUCTIONS_CALL = Assembly(
+    "qemu_arm_conditional_instructions_call",
+    f"""
 {ARM_PREAMBLE}
 
 cmp r0, #0
@@ -992,11 +1138,17 @@ nop
 
 func:
     mov pc, lr
-"""
+""",
+)
 
 
-def test_arm_conditional_call(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS_CALL, "arm")
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="arm")
+async def test_arm_conditional_call(ctrl: Controller) -> None:
+    import gdb
+
+    import pwndbg.color
+
+    await ctrl.launch(ARM_CONDITIONAL_INSTRUCTIONS_CALL)
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)

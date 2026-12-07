@@ -47,7 +47,7 @@ timeout_factor = 3
 # GDB can read /proc through QEMU's gdbstub. Some entries describe the emulator process.
 # LLDB's remote file reads are tracked in https://github.com/pwndbg/pwndbg/issues/2631.
 # Thread and signal support is partial. Attach and core files are unsupported.
-capabilities = ["process", "procfs", "libc", "remote"]
+capabilities = ["process", "qemu-user", "procfs", "libc", "remote"]
 
 [profiles."kernel/qemu"]
 subject = "kernel"
@@ -113,4 +113,22 @@ cells = [
     { debugger = "lldb", profile = "kernel/qemu", target = "aarch64-linux" },
     { debugger = "gdb", profile = "kernel/qemu", target = "x86_64-linux" },
     { debugger = "lldb", profile = "kernel/qemu", target = "x86_64-linux" },
+]
+
+# The migrated architecture snapshots and 1500-instruction stress tests.
+# Select them with `--tier qemu-user test_qemu_`.
+[tiers.qemu-user]
+cells = [
+    { debugger = "gdb", profile = "process/qemu-user", target = "aarch64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "aarch64_be-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "arm-linux-musleabihf" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "riscv32-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mips-linux-musleabi" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mipsel-linux-musleabi" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mips64el-linux-muslabi64" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "loongarch64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "s390x-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "powerpc64le-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "sparc64-linux" },
 ]

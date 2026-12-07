@@ -6,8 +6,8 @@
     This is written under the assumption you already know how to [run the tests](../contributing/index.md#running-tests).
 
 Pwndbg has userspace, cross-architecture, Linux kernel and unit tests.
-Shared userspace and kernel tests live in [`testsnew/tests`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/tests).
-The remaining legacy QEMU-user group and debugger-independent unit tests live under [`tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests).
+All debugger tests live in [`testsnew/tests`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/tests).
+Debugger-independent unit tests remain in [`tests/unit_tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests/unit_tests).
 
 The **userspace tests** encompass most of the Pwndbg testing suite. If your tests do not belong in any of the other
 categories, they should go here. We run the same tests under both GDB and LLDB, and thus they use an abstraction layer to
@@ -27,8 +27,9 @@ async def test_gdb_feature(ctrl: Controller) -> None:
 
 The **cross-architecture tests** use QEMU-user emulation. Shared tests can run with
 `python -m testsnew --profile process/qemu-user --target aarch64-linux-musl`.
-The remaining architecture-specific cases in [`tests/library/qemu_user`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user)
-still run with `./tests.sh -d gdb -g cross-arch-user`.
+The migrated architecture-specific cases live in `testsnew/tests/test_qemu_*.py`
+and currently require GDB. Run all 12 guest targets with
+`python -m testsnew --tier qemu-user -j 4 'test_qemu_'`.
 
 The **Linux kernel tests** use QEMU-system emulation and live in
 `testsnew/tests/test_kernel*.py`. Run them with
@@ -79,7 +80,9 @@ to choose a libc, or `.on("x86-linux-gnu")` to pin an architecture. The runner
 builds referenced fixtures into `testsnew/build/` before starting the debugger.
 Reuse sources from [`tests/binaries/host`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host)
 where possible; add recipes to `testsnew/binaries/*recipes.py` and export them
-through `testsnew/binaries/bins.py`. The legacy QEMU-user fixtures remain under `tests/binaries/qemu_user`.
+through `testsnew/binaries/bins.py`. Cross-architecture C sources remain under `tests/binaries/qemu_user`; their recipes
+also use the new builder. Inline assembly can live beside its test as an `Assembly`
+fixture, as shown below.
 
 Here's a function form the file:
 
@@ -158,10 +161,40 @@ For kernel tests, use `@pytest.mark.kernels(variants=True)`, request
 catalog image and case. A separate `subject("kernel")` marker is unnecessary when
 the test already uses `kernels`.
 
-The remaining [`tests/library/qemu_user/tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/tests)
-are GDB-only legacy tests. Their `qemu_assembly_run` fixture accepts assembly,
-compiles it for the selected architecture and starts debugging it. These cases
-still use `./tests.sh -d gdb -g cross-arch-user`.
+Declare inline assembly at module scope so the runner can discover and build it
+before starting the debugger:
+
+```python
+from __future__ import annotations
+
+import pytest
+
+from testsnew.binaries import Assembly
+from testsnew.debugger import Controller
+
+EXIT_PROGRAM = Assembly("example_riscv64_exit", """
+.text
+.globl _start
+_start:
+    li a0, 0
+    li a7, 93
+    ecall
+""")
+
+
+@pytest.mark.requires("debugger:gdb", "qemu-user", arch="riscv64")
+async def test_exit_annotation(ctrl: Controller) -> None:
+    await ctrl.launch(EXIT_PROGRAM)
+    assert "SYS_exit" in await ctrl.execute_and_capture("context disasm")
+```
+
+`Assembly` uses the cell's architecture and compiles without a libc, preserving
+the freestanding layout used by instruction snapshots. The `qemu-user` tier
+selects 12 GDB targets: AArch64 (both byte orders), ARM, RISC-V 32/64, MIPS
+(big-endian, little-endian and 64-bit little-endian), LoongArch64, s390x,
+PowerPC64 little-endian and SPARC64. The former GDB-specific assertions retain
+an explicit debugger requirement; shared process tests can still use either
+GDB or LLDB with the `process/qemu-user` profile.
 
 ## Libc Version Testing
 

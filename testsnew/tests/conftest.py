@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Iterable
+from collections.abc import Iterator
 
 import pytest
 
@@ -54,6 +55,20 @@ def ctrl() -> None:
     The `Controller` of the debugger the test runs in; a placeholder for
     pytest, `pytest_pyfunc_call` passes the real one.
     """
+
+
+@pytest.fixture
+def manual_context() -> Iterator[None]:
+    """Let snapshot tests render context explicitly, without warming disassembly history."""
+    import pwndbg.commands.context
+
+    sections = pwndbg.commands.context.config_context_sections
+    previous = sections.value
+    sections.value = ""
+    try:
+        yield
+    finally:
+        sections.value = previous
 
 
 @pytest.hookimpl(tryfirst=True)

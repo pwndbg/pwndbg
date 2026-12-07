@@ -66,10 +66,18 @@ class Step:
 
 
 @dataclasses.dataclass(frozen=True)
+class InlineSource:
+    """Source text written into the temporary build directory, only when needed."""
+
+    name: str
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
 class BuildSpec:
     path: str
     "The output, relative to the build directory: `binaries/<triple>/<libc>/<name>`."
-    source: Path
+    source: Path | InlineSource
     steps: tuple[Step, ...]
     inputs: tuple[Path, ...] = ()
     "Other files the build reads (e.g. a libc), so that changing them rebuilds the output."
@@ -189,7 +197,10 @@ class Builder:
                 for a in s.argv
             ]
             digest.update(json.dumps([argv, s.env]).encode())
-        digest.update(_file_digest(spec.source).encode())
+        if isinstance(spec.source, InlineSource):
+            digest.update(json.dumps([spec.source.name, spec.source.text]).encode())
+        else:
+            digest.update(_file_digest(spec.source).encode())
         for path in spec.inputs:
             digest.update(_stat_digest(path).encode())
         return digest.hexdigest()
@@ -211,6 +222,11 @@ class Builder:
         return argv
 
     def _run_steps(self, spec: BuildSpec, out: Path) -> str | None:
+        if isinstance(spec.source, InlineSource):
+            source = out.parent / spec.source.name
+            source.write_text(spec.source.text)
+        else:
+            source = spec.source
         log: list[str] = []
         for s in spec.steps:
             try:
@@ -218,13 +234,11 @@ class Builder:
             except ToolNotFound as e:
                 return str(e)
             env_prefix = "".join(f"{k}={shlex.quote(v)} " for k, v in s.env)
-            log.append(
-                f"$ cd {shlex.quote(str(spec.source.parent))} && {env_prefix}{shlex.join(argv)}"
-            )
+            log.append(f"$ cd {shlex.quote(str(source.parent))} && {env_prefix}{shlex.join(argv)}")
             try:
                 result = subprocess.run(
                     argv,
-                    cwd=spec.source.parent,
+                    cwd=source.parent,
                     env={**os.environ, **dict(s.env)},
                     stdin=subprocess.DEVNULL,
                     capture_output=True,

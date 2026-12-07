@@ -35,8 +35,8 @@ To run the tests in the same environment as the testing CI, you can use the foll
 # Shared process tests on the container's architecture
 docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb python -m testsnew -j 4
 docker compose run --rm ubuntu24.04-mount uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
-# Remaining legacy cross-architecture tests
-docker compose run --rm ubuntu24.04-mount ./tests.sh -d gdb -g cross-arch-user
+# Architecture-specific QEMU-user tests on 12 guest targets
+docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
 docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
@@ -46,7 +46,7 @@ The active `pwndbg` directory is mounted, preventing the need for a full rebuild
 
 Remove the `-mount` if you want the tests to run from a clean slate (no files are mounted, meaning all binaries are recompiled each time).
 
-To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options. The remaining legacy QEMU-user group accepts a filter through `./tests.sh`.
+To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options.
 
 If you want to, you may also [run the tests with nix](#running-tests-with-nix) or [run them bare](#running-without-docker).
 
@@ -60,9 +60,9 @@ export PWNDBG_NO_AUTOUPDATE=1
 ./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb
 ./result-lldb-env/bin/python3 -m testsnew -j 4 -d lldb
 ```
-For the remaining legacy QEMU-user group, use `--nix`:
+Use the same environment for the cross-architecture matrix:
 ```{.bash .copy}
-./tests.sh --nix -d gdb -g cross-arch-user [filter]
+./result-lldb-env/bin/python3 -m testsnew --tier qemu-user -j 4 'test_qemu_'
 ```
 #### Running without docker
 If you wish to improve Pwndbg support for your distribution (or the testing infrastructure) you may run the testing suite without the docker container.
@@ -72,8 +72,8 @@ The commands are analogous to the docker commands.
 # Shared process tests on the host's architecture
 uv run --group tests --extra gdb python -m testsnew -j 4
 uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
-# Remaining legacy cross-architecture tests
-./tests.sh -d gdb -g cross-arch-user
+# Architecture-specific QEMU-user tests on 12 guest targets
+uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
 uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests

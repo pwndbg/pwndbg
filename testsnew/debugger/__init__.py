@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from ..binaries import Assembly
 from ..binaries import Binary
 from ..binaries import Executable
 from ..binaries import Resolved
@@ -27,7 +28,7 @@ from .kernel import KernelGuest
 if TYPE_CHECKING:
     from pwndbg.dbg_mod import Value
 
-Debuggee = Binary | Executable | Resolved | Path
+Debuggee = Assembly | Binary | Executable | Resolved | Path
 
 
 def start(test: Callable[[Controller], Coroutine[Any, Any, None]]) -> None:
@@ -128,7 +129,7 @@ class Controller:
             )
         pytest.fail(
             f"{resolved.spec().path} wasn't built before the test started: the test runner builds "
-            "the binaries a test module refers to as `bins.<name>`",
+            "the Binary and Assembly declarations referenced by each test",
             pytrace=False,
         )
 

@@ -1,7 +1,8 @@
 # testsnew
 
-The runner for shared process and kernel tests under GDB and LLDB.
-The remaining legacy QEMU-user group still uses `tests.sh`.
+The runner for all debugger tests: native and remote processes, architecture-specific
+QEMU-user cases, and Linux kernels under GDB and LLDB. Debugger-independent unit
+tests remain in `tests/unit_tests/` and run with `./unit-tests.sh`.
 
 ```bash
 uv run python -m testsnew                       # GDB, debuggee started by GDB, host target
@@ -11,6 +12,7 @@ uv run python -m testsnew --profile process/qemu-user --target riscv64-linux-mus
 uv run --group tests --extra gdb python -m testsnew --profile kernel/qemu --target aarch64-linux
 uv run --group tests --extra gdb --extra lldb python -m testsnew -d lldb --profile kernel/qemu --target x86_64-linux
 uv run python -m testsnew --tier pr             # every cell of a CI tier this host can run
+uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
 uv run python -m testsnew --list                # profiles and tiers, and why a cell can't run here
 uv run python -m testsnew --collect-only -d lldb
 ```
@@ -41,7 +43,7 @@ here. Module and function names are preserved, except
 `test_next_command_doesnt_freeze_crashed_binary`, which was already in
 `test_process_features.py`. The tests use no legacy runner or helper imports.
 Program sources remain in `tests/binaries/host`; the migrated DBG, GDB and
-QEMU-system test copies are removed. Former GDB-specific tests use
+QEMU-system test copies are removed, along with the legacy runner. Former GDB-specific tests use
 `@pytest.mark.requires("debugger:gdb")`. Tests that start separate native GDB
 sessions or manage local core files also require the `direct` capability, so
 other matrix profiles do not claim to exercise those local sessions.
@@ -70,6 +72,29 @@ Install the system libc's debug package (e.g. `libc6-dbg`) for tests of its
 allocator internals. Missing libraries or optional compilers produce explicit
 skips; compilation errors remain failures. Go, NASM, native musl and static
 jemalloc fixtures use their respective toolchains in addition to Zig.
+
+### Architecture-specific QEMU-user tests
+
+`test_qemu_*.py` contains all 65 functions from the former QEMU-user suite,
+including instruction snapshots, branch and syscall annotations, ARM/Thumb
+transitions, memory reads and stack canaries. These existing tests explicitly
+require GDB and the `qemu-user` capability. Shared process tests remain usable
+with either debugger on the same profile.
+
+The `qemu-user` tier selects 12 guest targets: AArch64 in both byte orders, ARM,
+RISC-V 32/64, MIPS and MIPSel, MIPS64el, LoongArch64, s390x, PowerPC64le and SPARC64.
+Install the corresponding QEMU-user emulators and Zig. The runner builds inline
+`Assembly` fixtures for the cell's architecture with the old freestanding layout;
+C fixture sources remain in `tests/binaries/qemu_user` and use binary recipes.
+There is no separate Makefile or legacy test launcher.
+The snapshot modules use the `manual_context` fixture: automatic context output
+is disabled, and each test explicitly renders the context it checks. This keeps
+the initial disassembly history the same as in the original suite.
+
+```bash
+uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
+uv run --group tests --extra gdb python -m testsnew --profile process/qemu-user --target arm-linux-musleabihf test_qemu_arm
+```
 
 ### Kernel tests
 
@@ -166,6 +191,10 @@ async def test_something(ctrl: Controller) -> None:
 
 - Process tests are `async def` and run in the debugger. `ctrl` drives it the same way
   in every cell; the Pwndbg API (`pwndbg.aglib`, ...) is importable in the test.
+- `Assembly(name, source)` from `testsnew.binaries` declares an inline assembly
+  fixture at module scope. The runner builds it before the debugger starts;
+  `await ctrl.launch(program)` runs it for the current target. See the
+  [inline assembly example](../docs/contributing/writing-tests.md#qemu-tests).
 - `bins.<name>` (exported by `binaries/bins.py`) is a binary for the cell's target;
   `bins.<name>.on("x86-linux-gnu")` pins a target, `.on(libc=libc)` a libc.
   Recipes are grouped in `binaries/*recipes.py`. The runner builds the fixtures

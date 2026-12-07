@@ -77,6 +77,9 @@ from .memory_recipes import reference_binary_pipe as reference_binary_pipe
 from .memory_recipes import reference_binary_pipe_fork as reference_binary_pipe_fork
 from .memory_recipes import reference_binary_socketpair as reference_binary_socketpair
 from .memory_recipes import xinfo_mmap as xinfo_mmap
+from .qemu_recipes import qemu_basic as qemu_basic
+from .qemu_recipes import qemu_reference_aarch64 as qemu_reference_aarch64
+from .qemu_recipes import qemu_reference_riscv64 as qemu_reference_riscv64
 from .recipes import crash_simple as crash_simple
 from .recipes import div_zero as div_zero
 from .recipes import heap_malloc_chunk as heap_malloc_chunk

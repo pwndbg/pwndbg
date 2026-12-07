@@ -22,6 +22,7 @@ from types import ModuleType
 import pytest
 from _pytest.skipping import Skip
 
+from ..binaries import Assembly
 from ..binaries import Binary
 from ..binaries import Executable
 from ..binaries.builder import BuildSpec
@@ -98,7 +99,7 @@ class _Collector:
 
 
 def _executables(value: object) -> Iterable[Executable]:
-    if isinstance(value, Binary):
+    if isinstance(value, (Binary, Assembly)):
         yield value.on()
     elif isinstance(value, Executable):
         yield value
@@ -135,10 +136,12 @@ def _value(node: ast.AST, namespace: dict[str, object]) -> object:
             return vars(owner).get(node.attr, _UNKNOWN)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
         binary = _value(node.func.value, namespace)
-        if node.func.attr == "on" and isinstance(binary, Binary):
+        if node.func.attr == "on" and isinstance(binary, (Binary, Assembly)):
             options = {kw.arg: _value(kw.value, namespace) for kw in node.keywords}
             target = _value(node.args[0], namespace) if node.args else options.get("target")
             libc = options.get("libc")
+            if isinstance(binary, Assembly) and libc is not None:
+                raise ValueError(f"{binary.name} is freestanding and cannot use a libc")
             if isinstance(target, str):
                 target = Target.parse(target)
             if (target is None or isinstance(target, Target)) and (
@@ -174,7 +177,7 @@ def _references(
 
     def visit(node: ast.AST) -> Iterable[Executable]:
         value = _value(node, namespace)
-        if isinstance(value, (Binary, Executable, tuple, list, dict)):
+        if isinstance(value, (Assembly, Binary, Executable, tuple, list, dict)):
             yield from _executables(value)
             return
         if isinstance(node, ast.Call) and (helper := _test_helper(_value(node.func, namespace))):

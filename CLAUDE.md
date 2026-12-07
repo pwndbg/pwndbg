@@ -20,8 +20,8 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 # Shared process tests (GDB and LLDB)
 uv run --group tests --extra gdb python -m testsnew -j 4
 uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
-# Remaining legacy QEMU-user group
-./tests.sh -d gdb -g cross-arch-user   # Cross-architecture tests
+# Architecture-specific QEMU-user tests (12 guest targets)
+uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests: download images with ./scripts/download-kernel-images.sh first
 uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 ./unit-tests.sh                       # Unit tests (no debugger)
@@ -51,7 +51,7 @@ uv run --group tests --extra gdb python -m testsnew test_symbol
 
 # Other useful options: -v (verbose), -s (serial), -p (pdb on failure)
 # Use --collect-only to inspect cases and skip reasons
-# See python -m testsnew --help (or ./tests.sh --help for legacy QEMU-user tests)
+# See python -m testsnew --help
 
 # For debugging cross-arch: see docs/contributing/testing-crossarch.md
 ```
@@ -153,7 +153,7 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ## Writing Tests
 
-**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. The migrated DBG, GDB and QEMU-system test copies have been removed; only the legacy QEMU-user group still uses `tests.sh`.
+**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. All debugger suites, including the architecture-specific QEMU-user tests, use this runner. The old `tests/host` and `tests/library` trees and `tests.sh` have been removed; debugger-independent unit tests remain in `tests/unit_tests/`.
 
 **Read `docs/contributing/writing-tests.md` for full details.**
 
@@ -181,6 +181,9 @@ The runner supplies `ctrl`; no `@pwndbg_test` decorator is needed. Use its share
 methods (`cont`, `select_frame`, `break_at_source`) for debugger operations.
 Program sources remain in `tests/binaries/host`; recipes in
 `testsnew/binaries/*recipes.py` are exported through `bins` and built on demand.
+Inline assembly fixtures use `Assembly(name, source)` from `testsnew.binaries`;
+launch them with `await ctrl.launch(program)`. Existing `test_qemu_*.py` cases
+require both `debugger:gdb` and `qemu-user`, plus their guest architecture.
 Declare requirements with `@pytest.mark.requires`, libc variants with
 `@pytest.mark.libcs`, and confirmed failures with narrowly scoped `@pytest.mark.known_bug`.
 

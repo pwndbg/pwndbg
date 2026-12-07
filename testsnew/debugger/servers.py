@@ -20,7 +20,12 @@ from pathlib import Path
 from ..harness import probes
 from ..harness.model import Target
 
-_QEMU_ARCH = {"x86_64": "x86_64", "x86": "i386", "aarch64": "aarch64", "riscv64": "riscv64"}
+_QEMU_ARCH = {
+    "x86": "i386",
+    "powerpc": "ppc",
+    "powerpc64": "ppc64",
+    "powerpc64le": "ppc64le",
+}
 
 
 @dataclasses.dataclass

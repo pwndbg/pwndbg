@@ -27,6 +27,7 @@ from .builder import OUT_OBJ
 from .builder import SRC
 from .builder import Arg
 from .builder import BuildSpec
+from .builder import InlineSource
 from .builder import Step
 from .builder import Tool
 from .libcs import Libc
@@ -39,8 +40,8 @@ class Binary:
     """
 
     name: str
-    source: str
-    "A file in tests/binaries/host."
+    source: str | Path
+    "An absolute path, or a file relative to tests/binaries/host."
     flags: tuple[str, ...] = ()
     libs: tuple[str, ...] = ()
     "Flags after the source (libraries)."
@@ -57,6 +58,8 @@ class Binary:
     "Force static/dynamic linkage, or use the libc's default."
     ldflags: tuple[str, ...] = ()
     requirements: tuple[Callable[[Target], str | None], ...] = ()
+    arch_flags: Mapping[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
+    "Extra flags for a target architecture."
 
     def on(self, target: Target | str | None = None, *, libc: Libc | None = None) -> Executable:
         if isinstance(target, str):
@@ -65,32 +68,53 @@ class Binary:
 
 
 @dataclasses.dataclass(frozen=True)
+class Assembly:
+    """Inline assembly linked as a freestanding ELF, without a libc."""
+
+    name: str
+    source: str
+    flags: tuple[str, ...] = ()
+
+    def on(self, target: Target | str | None = None) -> Executable:
+        if isinstance(target, str):
+            target = Target.parse(target)
+        return Executable(self, target)
+
+
+@dataclasses.dataclass(frozen=True)
 class Executable:
     """
     A binary for a target and a libc; None means the ones of the cell.
     """
 
-    binary: Binary
+    binary: Binary | Assembly
     target: Target | None = None
     libc: Libc | None = None
 
     def resolve(self, cell: Cell) -> Resolved:
         target = self.target or cell.target
+        if isinstance(self.binary, Assembly):
+            if self.libc is not None:
+                raise ValueError(f"{self.binary.name} is freestanding and cannot use a libc")
+            return Resolved(self.binary, target, None)
         libc = self.libc or libcs.default_for(target)
         return Resolved(self.binary, target, libc)
 
 
 @dataclasses.dataclass(frozen=True)
 class Resolved:
-    binary: Binary
+    binary: Binary | Assembly
     target: Target
-    libc: Libc
+    libc: Libc | None
 
     @property
     def path(self) -> Path:
         return paths.BUILD_DIR / self.spec().path
 
     def unavailable_reason(self) -> str | None:
+        if isinstance(self.binary, Assembly):
+            return None
+        assert self.libc is not None
         if self.binary.oses and self.target.os not in self.binary.oses:
             return f"{self.binary.name} only builds for {'/'.join(sorted(self.binary.oses))}, not {self.target}"
         if self.binary.arches and self.target.arch not in self.binary.arches:
@@ -126,6 +150,7 @@ class Resolved:
         return self.libc.unavailable_reason(self.target)
 
     def _compiler(self) -> Tool:
+        assert isinstance(self.binary, Binary) and self.libc is not None
         if self.binary.compiler is not None:
             return self.binary.compiler
         if self.libc.kind == "musl" and self.libc.root is not None:
@@ -136,6 +161,28 @@ class Resolved:
 
     def spec(self) -> BuildSpec:
         b, target, libc = self.binary, self.target, self.libc
+        if isinstance(b, Assembly):
+            # SPARC needs LLD: Zig's own linker gives nondeterministic layouts.
+            linker_flags = ("-flto",) if target.arch == "sparc64" else ()
+            freestanding = f"{target.arch}-freestanding"
+            return BuildSpec(
+                path=f"binaries/{freestanding}/{b.name}",
+                source=InlineSource("input.S", b.source),
+                steps=(
+                    Step(
+                        (
+                            Tool.ZIG_CC,
+                            *linker_flags,
+                            *b.flags,
+                            f"--target={freestanding}",
+                            SRC,
+                            "-o",
+                            OUT,
+                        )
+                    ),
+                ),
+            )
+        assert libc is not None
         suffix = Path(b.source).suffix
         if suffix == ".asm":
             link: tuple[Arg, ...]
@@ -189,6 +236,7 @@ class Resolved:
                 compiler,
                 *target_flags,
                 *b.flags,
+                *b.arch_flags.get(target.arch, ()),
                 *b.os_flags.get(target.os, ()),
                 *libc.link_flags(static=b.static),
                 *b.ldflags,
@@ -213,14 +261,14 @@ class Resolved:
         )
 
 
-def resolve(debuggee: Binary | Executable | Resolved, cell: Cell) -> Resolved:
+def resolve(debuggee: Binary | Assembly | Executable | Resolved, cell: Cell) -> Resolved:
     if isinstance(debuggee, Resolved):
         return debuggee
-    if isinstance(debuggee, Binary):
+    if isinstance(debuggee, (Binary, Assembly)):
         debuggee = debuggee.on()
     return debuggee.resolve(cell)
 
 
 from . import bins  # noqa: E402
 
-__all__ = ["Binary", "Executable", "Libc", "Resolved", "bins", "resolve"]
+__all__ = ["Assembly", "Binary", "Executable", "Libc", "Resolved", "bins", "resolve"]

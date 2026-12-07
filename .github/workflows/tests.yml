@@ -67,7 +67,7 @@ jobs:
           nix build '.#pwndbg-dev' --accept-flake-config -o result
 
       - name: Build LLDB test environment
-        if: matrix.type == 'qemu-system-tests' || matrix.type == 'tests'
+        if: matrix.type == 'qemu-system-tests' || matrix.type == 'qemu-user-tests' || matrix.type == 'tests'
         run: |
           nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
 
@@ -93,8 +93,11 @@ jobs:
 
       - name: Run cross-arch tests
         if: matrix.type == 'qemu-user-tests'
+        env:
+          PWNDBG_NO_AUTOUPDATE: '1'
         run: |
-          ./tests.sh --nix -d gdb -g cross-arch-user
+          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
+          ./result-lldb-env/bin/python3 -m testsnew --tier qemu-user -j 4 'test_qemu_'
 
       - name: Download QEMU images
         if: matrix.type == 'qemu-system-tests'
