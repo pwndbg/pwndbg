@@ -215,6 +215,13 @@ async def test_command_search_qword_width(ctrl: Controller) -> None:
 
 
 @_requires_memory_map
+@pytest.mark.known_bug(
+    "GDB's Darwin memory map omits the readable malloc allocation",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_command_search_negative_value(ctrl: Controller) -> None:
     """
     Negative values should be searched as signed integers of the given width

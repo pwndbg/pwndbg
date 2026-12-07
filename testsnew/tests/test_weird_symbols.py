@@ -238,7 +238,9 @@ async def test_lldb_lambda_symbol_argument(
     assert f"{addr:#x}->{addr:#x} is 0x0 bytes" in out
 
 
+# The assertions include ELF PLT/GOT symbols such as getpid@plt and getpid@got.plt.
 @pytest.mark.parametrize("binary", BINARIES)
+@pytest.mark.requires(os="linux")
 async def test_command_argument_parsing(
     ctrl: Controller, binary: Debuggee, request: pytest.FixtureRequest
 ) -> None:
@@ -412,6 +414,13 @@ async def test_command_argument_parsing(
     assert "is 0x0 bytes (0x0 words)" in out
 
 
+@pytest.mark.known_bug(
+    "GDB cannot write registers for inferior function calls on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_command_argument_parsing_w_dinfo(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:
@@ -488,6 +497,13 @@ async def test_command_argument_parsing_w_dinfo(
     assert 'No symbol "operator+" in current context.' in out
 
 
+@pytest.mark.known_bug(
+    "GDB cannot write registers for inferior function calls on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_command_argument_parsing_stripped(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:

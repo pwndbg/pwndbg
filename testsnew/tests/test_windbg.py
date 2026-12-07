@@ -10,6 +10,13 @@ X86_BINARY = bins.gosample_i386.on("x86-linux-gnu")
 
 
 @pytest.mark.requires(arch=("x86_64", "aarch64"))
+@pytest.mark.known_bug(
+    "GDB cannot write registers on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_windbg_dX_commands(ctrl: Controller) -> None:
     """
     Tests windbg compatibility commands that dump memory
@@ -293,7 +300,10 @@ async def test_windbg_eX_commands(ctrl: Controller) -> None:
 
         # With invalid/unmapped address 0
         cmd = cmd_prefix + " 0 1122"
-        assert (await ctrl.execute_and_capture(cmd)) == ("Cannot access memory at address 0x0\n")
+        # Darwin GDB can prepend its own warning about the unmapped address.
+        assert (await ctrl.execute_and_capture(cmd)).endswith(
+            "Cannot access memory at address 0x0\n"
+        )
 
         # With invalid data which can't be parsed as hex
         cmd = cmd_prefix + " 0 x"
@@ -335,9 +345,10 @@ async def test_windbg_eX_commands(ctrl: Controller) -> None:
 
     gdb_result = (
         await ctrl.execute_and_capture(f"eq {stack_last_qword_ea:#x} 0xCAFEBABEdeadbeef 0xABCD")
-    ).split("\n")
-    assert "Cannot access memory at address" in gdb_result[0]
-    assert gdb_result[1] == "(Made 1 writes to memory; skipping further writes)"
+    ).splitlines()
+    # A debugger warning may precede the command's error and partial-write count.
+    assert "Cannot access memory at address" in gdb_result[-2]
+    assert gdb_result[-1] == "(Made 1 writes to memory; skipping further writes)"
 
     # Check if the write actually occurred
     assert pwndbg.aglib.memory.read(stack_last_qword_ea, 8) == b"\xef\xbe\xad\xde\xbe\xba\xfe\xca"

@@ -34,6 +34,13 @@ def check_type_doesnt_exist(name: str) -> None:
 
 
 @pytest.mark.requires("debugger:gdb", arch=("x86_64", "aarch64", "riscv64"))
+@pytest.mark.known_bug(
+    "GDB on Darwin cannot unload the temporary cymbol object: No symbol file found",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_cymbol(ctrl: Controller, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import gdb
 
@@ -91,6 +98,13 @@ async def test_cymbol(ctrl: Controller, tmp_path: Path, monkeypatch: pytest.Monk
 
 
 @pytest.mark.requires("debugger:gdb", arch=("x86_64", "aarch64", "riscv64"))
+@pytest.mark.known_bug(
+    "GDB on Darwin cannot unload the temporary cymbol object: No symbol file found",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_cymbol_header_file(
     ctrl: Controller, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

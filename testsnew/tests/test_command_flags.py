@@ -9,6 +9,13 @@ REFERENCE_BINARY = bins.reference_binary
 
 
 @pytest.mark.requires(arch=("x86", "x86_64", "aarch64"))
+@pytest.mark.known_bug(
+    "GDB cannot write registers on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_flags_command(ctrl: Controller) -> None:
     import pwndbg.aglib
 

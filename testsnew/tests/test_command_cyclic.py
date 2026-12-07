@@ -29,6 +29,13 @@ async def test_command_cyclic_value(ctrl: Controller) -> None:
     )
 
 
+@pytest.mark.known_bug(
+    "GDB cannot write registers on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_command_cyclic_register(ctrl: Controller) -> None:
     """
     Tests lookup on a register

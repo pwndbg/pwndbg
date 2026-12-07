@@ -98,7 +98,7 @@ async def test_command_plist_invalid_address_deference_is_displayed_properly(
     deferenced
     """
     await startup(ctrl)
-    get_expr("node_a.next = (node*) 0x1234")
+    get_expr("node_a.next = (struct node*) 0x1234")
     expected_out = re.compile(
         """\
 0[xX][0-9a-fA-F]+ <node_a>:.* (0x)?0\\s*

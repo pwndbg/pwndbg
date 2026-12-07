@@ -152,6 +152,13 @@ async def test_command_telescope_frame(ctrl: Controller) -> None:
     assert rbp in result_lines[-2]
 
 
+@pytest.mark.known_bug(
+    "GDB cannot write registers on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     """
     Tests telescope --frame when base pointer is below stack pointer
@@ -177,6 +184,13 @@ async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     "LLDB cannot read the QEMU-user memory map (https://github.com/pwndbg/pwndbg/issues/2631)",
     debugger="lldb",
     profile="process/qemu-user",
+)
+@pytest.mark.known_bug(
+    "GDB cannot write registers on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
 )
 async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) -> None:
     """

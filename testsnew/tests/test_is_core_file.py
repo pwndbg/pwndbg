@@ -12,6 +12,13 @@ CRASH_SIMPLE_BINARY = bins.crash_simple
 
 
 @pytest.mark.requires("core")
+@pytest.mark.known_bug(
+    "GDB cannot generate a core file on aarch64-darwin",
+    debugger="gdb",
+    profile="process/direct",
+    os="macos",
+    arch="aarch64",
+)
 async def test_is_core_file(ctrl: Controller) -> None:
     """
     Ensure Process.is_core_file() correctly distinguishes between
