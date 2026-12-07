@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -62,7 +63,7 @@ async def test_segment_base_local_i386_retains_ptrace_fallback(ctrl: Controller)
     thread = MagicMock()
     thread.ptid.return_value = 123
 
-    def ptrace(request, tid, value, which):
+    def ptrace(request: int, tid: int, value: ctypes._Pointer[ctypes.c_void_p], which: int) -> int:
         value.contents.value = 0xF1234000
         return 0
 
