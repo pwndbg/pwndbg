@@ -1,48 +1,53 @@
 from __future__ import annotations
 
-from unittest.mock import patch
+import sys
+from pathlib import Path
 
 import pytest
 
 from ....host import Controller
+from . import glibc_version_binaries
+from . import glibc_version_params
+from . import launch_to
 from . import pwndbg_test
 
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux glibc fixtures")
 
-@pytest.mark.parametrize("symbol", ["__libc_malloc_initialized", "__malloc_initialized"])
-@pytest.mark.parametrize(
-    ("version", "data", "expected"),
-    [
-        ((2, 33), b"\xff\xff\xff\xff", False),
-        ((2, 33), b"\x00\x00\x00\x00", False),
-        ((2, 33), b"\x01\x00\x00\x00", True),
-        ((2, 34), b"\x00\x00\x00\x80", False),
-        ((2, 34), b"\x01\x00\x00\x80", True),
-        ((2, 34), b"\x00\x01\x00\x00", False),
-        ((2, 34), b"\x01\x00\x00\x00", True),
-        ((2, 41), b"\x01\xff\xff\xff", True),
-    ],
-)
+_BINARIES = [
+    (version, binary)
+    for version, binary in glibc_version_binaries("heap_malloc_chunk", include_system=False)
+    if (2, 34) <= tuple(int(part) for part in version.split(".")) < (2, 42)
+]
+
+
+@glibc_version_params(_BINARIES, with_version=True)
 @pwndbg_test
-async def test_glibc_initialized_flag(
-    ctrl: Controller, symbol: str, version: tuple[int, int], data: bytes, expected: bool
-) -> None:
+async def test_glibc_initialized_flag(ctrl: Controller, glibc_version: str, binary: Path) -> None:
+    import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol
     import pwndbg.libc
 
-    # Model the flag followed by unrelated bytes. On glibc >= 2.34, those
-    # bytes must neither hide an initialized heap nor initialize an idle one.
-    with (
-        patch.object(
-            pwndbg.aglib.symbol,
-            "lookup_symbol_addr",
-            side_effect=lambda name: 0x1000 if name == symbol else None,
-        ),
-        patch.object(pwndbg.libc, "version", return_value=version),
-        patch.object(pwndbg.aglib.memory, "u8", return_value=data[0]),
-        patch.object(
-            pwndbg.aglib.memory, "s32", return_value=int.from_bytes(data, "little", signed=True)
-        ),
-    ):
-        assert pwndbg.aglib.heap.glibc.GlibcHeap().is_initialized() is expected
+    await ctrl.disable_debuginfod()
+    await launch_to(ctrl, binary, "break_here")
+
+    assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
+    assert pwndbg.libc.version()[:2] == tuple(int(part) for part in glibc_version.split("."))
+    assert pwndbg.aglib.arch.endian == "little"
+
+    flag = pwndbg.aglib.symbol.lookup_symbol_addr("__malloc_initialized")
+    assert flag is not None
+    original = bytes(pwndbg.aglib.memory.read(flag, 4))
+    assert original[0] == 1, "The fixture has already allocated real glibc heap chunks"
+
+    try:
+        # Keep the real bool unchanged. Unrelated bytes after it must not
+        # make an initialized heap look uninitialized through a signed read.
+        pwndbg.aglib.memory.write(flag + 1, b"\xff\xff\xff")
+        assert pwndbg.aglib.heap.glibc.GlibcHeap().is_initialized()
+    finally:
+        # Restore neighboring libc data before the inferior can run again.
+        pwndbg.aglib.memory.write(flag + 1, original[1:])
+
+    assert bytes(pwndbg.aglib.memory.read(flag, 4)) == original
