@@ -1151,7 +1151,18 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
                 end = None
 
         if start is not None:
-            final_pages.append(start)
+            target = end if end is not None else start
+            final_pages.append(
+                pwndbg.lib.memory.Page(
+                    start.start,
+                    target.end - start.start,
+                    start.flags,
+                    start.offset,
+                    ptrsize,
+                    start.objfile,
+                    start.in_darwin_shared_cache,
+                )
+            )
 
         return final_pages
 
