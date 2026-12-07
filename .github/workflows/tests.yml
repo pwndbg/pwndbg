@@ -125,6 +125,42 @@ jobs:
           done
           exit "$status"
 
+  native-macos-tests:
+    name: Native macOS ARM64 (${{ matrix.debugger }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        debugger: [gdb, lldb]
+    runs-on: macos-15  # aarch64-darwin, 3 CPU cores
+    timeout-minutes: 20
+    env:
+      PWNDBG_NO_AUTOUPDATE: '1'
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv python install 3.14
+          uv sync --locked --python 3.14 --group tests --extra gdb --extra lldb
+
+      - name: Initialize debugger environment
+        run: |
+          test "$(uname -m)" = arm64
+          # Create the shared libpython symlink before parallel debugger starts.
+          uv run --no-sync gdb --batch --nx
+
+      - name: Run native tests
+        run: |
+          uv run --no-sync python -m testsnew -j 3 -d "${{ matrix.debugger }}" \
+            --profile process/direct --target aarch64-macos
+
   qemu-system-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
