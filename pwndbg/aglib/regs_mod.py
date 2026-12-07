@@ -277,16 +277,19 @@ class RegisterManager:
 
     def _fs_gs_helper(self, regname: str, which: int) -> int:
         """Supports fetching based on segmented addressing, a la fs:[0x30].
-        Requires ptrace'ing the child directory if i386."""
+        Falls back to ptrace for local i386 targets without a segment-base register."""
 
-        if pwndbg.aglib.arch.name == "x86-64":
+        if pwndbg.aglib.arch.name in ("i386", "x86-64"):
             frame = pwndbg.dbg.selected_frame()
             if frame is None:
                 return 0
             reg_value = self.get_register(regname, frame)
-            return int(reg_value) if reg_value is not None else 0
+            if reg_value is not None:
+                return int(reg_value)
+            if pwndbg.aglib.arch.name == "x86-64":
+                return 0
 
-        # We can't really do anything if the process is remote.
+        # A remote target without a segment-base register cannot use local ptrace.
         if pwndbg.aglib.remote.is_remote():
             return 0
 
