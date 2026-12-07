@@ -65,8 +65,14 @@ jobs:
         run: |
           nix build '.#pwndbg-dev' --accept-flake-config -o result
 
+      - name: Build LLDB test environment
+        if: matrix.type == 'qemu-system-tests'
+        run: |
+          nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
+
       # We set `kernel.yama.ptrace_scope=0` for `attachp` command tests
       - name: Setup
+        if: matrix.type != 'qemu-system-tests'
         run: |
           sudo sysctl -w kernel.yama.ptrace_scope=0
 
@@ -93,14 +99,28 @@ jobs:
       - name: Download QEMU images
         if: matrix.type == 'qemu-system-tests'
         run: |
-          # Would happen in the next step as well, but this way
-          # it looks nicer in the CI.
           ./scripts/download-kernel-images.sh
+
+      - name: Check kernel images
+        if: matrix.type == 'qemu-system-tests'
+        run: |
+          ./result-lldb-env/bin/python3 -m testsnew.binaries.kernel
 
       - name: Run kernel tests
         if: matrix.type == 'qemu-system-tests'
+        env:
+          PWNDBG_NO_AUTOUPDATE: '1'
         run: |
-          ./kernel-tests.sh --nix
+          # LLDB uses this Python environment; GDB and early boot use the GDB package.
+          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
+          status=0
+          for debugger in gdb lldb; do
+            for target in aarch64-linux x86_64-linux; do
+              ./result-lldb-env/bin/python3 -m testsnew -j 4 -d "$debugger" \
+                --profile kernel/qemu --target "$target" || status=1
+            done
+          done
+          exit "$status"
 
   qemu-system-tests:
     needs: changes
@@ -131,8 +151,20 @@ jobs:
         run: |
           ./scripts/download-kernel-images.sh
 
-      # We set `kernel.yama.ptrace_scope=0` for `gdb-pt-dump`
-      - name: Run kernel tests
+      - name: Check kernel images
         run: |
-          sudo sysctl -w kernel.yama.ptrace_scope=0
-          ./kernel-tests.sh
+          .venv/bin/python -m testsnew.binaries.kernel
+
+      - name: Run kernel tests
+        env:
+          PWNDBG_NO_AUTOUPDATE: '1'
+        run: |
+          source .venv/bin/activate
+          status=0
+          for debugger in gdb lldb; do
+            for target in aarch64-linux x86_64-linux; do
+              python -m testsnew -j 4 -d "$debugger" \
+                --profile kernel/qemu --target "$target" || status=1
+            done
+          done
+          exit "$status"

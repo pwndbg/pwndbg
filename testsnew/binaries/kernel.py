@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import sys
 import tomllib
 from dataclasses import dataclass
 from dataclasses import replace
@@ -76,3 +77,23 @@ def select(target: Target, *, variants: bool = False) -> tuple[KernelImage, ...]
     if catalog.get("la57", False):
         images += [replace(image, case_id=f"{image.case_id}-la57", la57=True) for image in images]
     return tuple(images)
+
+
+def main() -> int:
+    """Fail CI if any image required by the kernel matrix is unavailable."""
+    missing = {
+        reason
+        for arch in LINUX_KERNEL_ARCHES
+        for image in select(Target(arch, "linux"), variants=True)
+        if (reason := image.unavailable_reason()) is not None
+    }
+    if missing:
+        for reason in sorted(missing):
+            print(reason, file=sys.stderr)
+        return 1
+    print("All kernel images required by kernels.toml are available.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -99,6 +99,13 @@ other exceptions fail normally, and a successful run reports `XPASS`.
 
 The legacy GDB suite uses the same image bundle and keeps its original tests and runner.
 
+CI runs the kernel matrix with both GDB and LLDB for `aarch64-linux` and
+`x86_64-linux`, with four parallel cases per cell. Both the regular environment
+and the Nix packages run this suite. Before testing, CI runs
+`python -m testsnew.binaries.kernel` to fail on missing catalog images rather
+than silently skipping them. The legacy QEMU-system runner remains available
+for local comparisons.
+
 ## Writing a test
 
 ```python
