@@ -44,7 +44,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "a bug in the matching cells, xfail there (skip if it hangs)"
         ),
         "libcs(kind='glibc', features=(), variants=('debug',)): one test case per libc",
-        "kernels(variants=False): run on upstream images and optionally Android or LA57 variants",
+        "kernels: run on all catalog images and CPU variants matching the target",
     ):
         config.addinivalue_line("markers", line)
 
@@ -89,8 +89,7 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     kernel_mark = metafunc.definition.get_closest_marker("kernels")
     if kernel_mark is not None:
-        variants = kernel_mark.kwargs.get("variants", False)
-        images = kernels.select(current_cell().target, variants=variants)
+        images = kernels.select(current_cell().target)
         metafunc.parametrize("kernel", [pytest.param(image, id=image.case_id) for image in images])
 
     mark = metafunc.definition.get_closest_marker("libcs")

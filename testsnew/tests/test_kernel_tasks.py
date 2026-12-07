@@ -11,7 +11,7 @@ from testsnew.debugger.kernel import KernelGuest
 from testsnew.tests import kernel_diagnostics as diagnostics
 from testsnew.tests.kernel_helpers import expect_lldb_symbol_file_bug
 
-pytestmark = pytest.mark.kernels(variants=True)
+pytestmark = pytest.mark.kernels
 
 
 async def test_ksyscalls(

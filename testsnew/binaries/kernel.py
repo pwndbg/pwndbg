@@ -28,14 +28,13 @@ class KernelImage:
     la57: bool = False
 
     @classmethod
-    def linux(cls, arch: str, release: str, *, bundle: str | None = None) -> KernelImage:
+    def linux(cls, arch: str, *, bundle: str, release: str) -> KernelImage:
         prefix, file_arch = LINUX_KERNEL_ARCHES[arch]
-        image_name = bundle or f"linux-{release}"
-        suffix = f"{image_name}-{file_arch}"
+        suffix = f"{bundle}-{file_arch}"
         return cls(
             arch=arch,
             release=release,
-            case_id=bundle or release,
+            case_id=bundle.removeprefix("linux-"),
             image=KERNEL_IMAGES / f"{prefix}-{suffix}",
             symbols=KERNEL_IMAGES / f"vmlinux-{suffix}",
             rootfs=KERNEL_IMAGES / f"alpine-{file_arch}.img",
@@ -49,32 +48,45 @@ class KernelImage:
 
 
 @functools.cache
-def select(target: Target, *, variants: bool = False) -> tuple[KernelImage, ...]:
+def select(target: Target) -> tuple[KernelImage, ...]:
     """Image and CPU configurations for a test, including images still to be downloaded."""
     if target.os != "linux" or target.arch not in LINUX_KERNEL_ARCHES:
         return ()
     with (TESTSNEW / "kernels.toml").open("rb") as f:
-        linux = tomllib.load(f)["linux"]
-    catalog = linux[target.arch]
-    versions = catalog["versions"]
-    if (
-        not isinstance(versions, list)
-        or not versions
-        or not all(isinstance(version, str) and version.strip() for version in versions)
-    ):
-        raise ValueError(
-            f"kernels.toml must list at least one Linux {target.arch} version as a string"
-        )
-    if len(set(versions)) != len(versions):
-        raise ValueError(f"duplicate Linux {target.arch} version in kernels.toml")
-    upstream = tuple(KernelImage.linux(target.arch, version) for version in versions)
-    if not variants:
-        return upstream
-    images = list(upstream)
-    for bundle, release in linux.get("ack", {}).items():
-        images.append(KernelImage.linux(target.arch, release, bundle=bundle))
-    if catalog.get("la57", False):
+        catalog = tomllib.load(f)
+    entries = catalog.get("images")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("kernels.toml must contain at least one [[images]] entry")
+    images: list[KernelImage] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("kernels.toml images must be [[images]] tables")
+        bundle, release, arches = entry.get("bundle"), entry.get("release"), entry.get("arches")
+        if (
+            not isinstance(bundle, str)
+            or not bundle.strip()
+            or not isinstance(release, str)
+            or not release.strip()
+        ):
+            raise ValueError("each kernels.toml image needs non-empty bundle and release strings")
+        if (
+            not isinstance(arches, list)
+            or not arches
+            or any(not isinstance(arch, str) or arch not in LINUX_KERNEL_ARCHES for arch in arches)
+        ):
+            raise ValueError(f"kernels.toml image {bundle!r} must list supported arches")
+        if target.arch in arches:
+            images.append(KernelImage.linux(target.arch, bundle=bundle, release=release))
+    if not images:
+        raise ValueError(f"kernels.toml has no images for Linux {target.arch}")
+    la57 = catalog.get("variants", {}).get(target.arch, {}).get("la57", False)
+    if not isinstance(la57, bool) or (la57 and target.arch != "x86_64"):
+        raise ValueError("kernels.toml la57 must be a boolean and can only be enabled for x86_64")
+    if la57:
         images += [replace(image, case_id=f"{image.case_id}-la57", la57=True) for image in images]
+    case_ids = [image.case_id for image in images]
+    if len(set(case_ids)) != len(case_ids):
+        raise ValueError(f"duplicate Linux {target.arch} image IDs in kernels.toml")
     return tuple(images)
 
 
@@ -83,7 +95,7 @@ def main() -> int:
     missing = {
         reason
         for arch in LINUX_KERNEL_ARCHES
-        for image in select(Target(arch, "linux"), variants=True)
+        for image in select(Target(arch, "linux"))
         if (reason := image.unavailable_reason()) is not None
     }
     if missing:

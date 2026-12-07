@@ -155,11 +155,22 @@ The `process/qemu-user` profile runs shared tests through QEMU's debug stub with
 GDB or LLDB. Choose the guest architecture with `--target`; the controller starts
 and connects to the emulator. See [cross-architecture testing](testing-crossarch.md).
 
-For kernel tests, use `@pytest.mark.kernels(variants=True)`, request
+For kernel tests, use `@pytest.mark.kernels`, request
 `kernel_guest: KernelGuest` from `testsnew.debugger.kernel`, and connect with
 `await ctrl.connect_kernel(kernel_guest)`. The fixture boots a fresh VM for each
-catalog image and case. A separate `subject("kernel")` marker is unnecessary when
-the test already uses `kernels`.
+applicable catalog image, CPU variant and test case, including Android Common
+Kernels. A separate `subject("kernel")` marker is unnecessary when the test
+already uses `kernels`.
+
+Add images to `testsnew/kernels.toml` as `[[images]]` entries with `bundle`
+(the image bundle name, such as `linux-6.6.18`), `release`
+(the expected kernel `UTS_RELEASE`) and `arches` (such as `["aarch64", "x86_64"]`).
+Provide the corresponding boot image and `vmlinux` symbols for each architecture.
+CPU variants are configured separately: `[variants.x86_64]` with `la57 = true`
+adds a five-level-paging run of every x86_64 image. Tests automatically collect
+all applicable entries; no marker option is needed. See the
+[kernel runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md#kernel-tests)
+for the complete schema and file naming conventions.
 
 Declare inline assembly at module scope so the runner can discover and build it
 before starting the debugger:

@@ -11,7 +11,7 @@ from testsnew.tests import kernel_diagnostics as diagnostics
 from testsnew.tests.kernel_helpers import expect_lldb_symbol_file_bug
 from testsnew.tests.kernel_helpers import parse_buddy_entries
 
-pytestmark = pytest.mark.kernels(variants=True)
+pytestmark = pytest.mark.kernels
 
 
 async def test_slab_info(

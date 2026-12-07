@@ -104,20 +104,39 @@ uv run --group tests --extra gdb python -m testsnew --profile process/qemu-user 
 
 ### Kernel tests
 
-List the upstream Linux versions for each architecture under `[linux.aarch64]`
-or `[linux.x86_64]` in `kernels.toml`.
-For a test marked `@pytest.mark.kernels`, pytest collects one case per version
-for the target. For example, `test_kversion[6.1.79]` boots that release and
-checks the version printed by Pwndbg. Local runs and the `pr` tier use the same
-catalog.
+Declare each upstream Linux or Android Common Kernel image in `kernels.toml`
+with the same fields:
 
-All migrated kernel tests use `@pytest.mark.kernels(variants=True)` to also run
-on the arm64 and x86_64 Android Common Kernel images. On x86_64 each upstream
-and Android image also runs with five-level paging enabled in the emulated CPU.
-The Android entries in `kernels.toml` map the bundle name to the release
-reported by the running kernel.
-For example, the test IDs include `test_kversion[ack-android13-5.10-lts]`
-on arm64 and `test_kversion[6.1.79-la57]` on x86_64.
+```toml
+[[images]]
+bundle = "linux-6.6.18"
+release = "6.6.18"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "ack-android13-5.10-lts"
+release = "5.10.209-g20a2cc181f16"
+arches = ["aarch64", "x86_64"]
+
+[variants.x86_64]
+la57 = true
+```
+
+`bundle` identifies the downloaded files; `release` is the expected `UTS_RELEASE`
+reported by the kernel, including any suffix. `arches` lists the target architectures
+that have that image. To add an image, add an `[[images]]` entry and provide its boot
+image and `vmlinux` symbols for each listed architecture.
+
+A plain `@pytest.mark.kernels` collects the full catalog for the target,
+including Android images and configured CPU variants. Local runs and the `pr`
+tier use the same catalog. The optional `[variants.x86_64]` section enables an
+additional run of every x86_64 image with LA57 (five-level paging); CPU settings
+are separate from image metadata.
+
+Test IDs use the bundle name with a leading `linux-` removed. Examples include
+`test_kversion[6.6.18]`, `test_kversion[ack-android13-5.10-lts]` and, on x86_64,
+`test_kversion[6.6.18-la57]`. The version test checks the release declared in
+the catalog against Pwndbg's output.
 
 For a local run, the test ID filter can select two releases from the list.
 
@@ -126,12 +145,12 @@ uv run --group tests --extra gdb python -m testsnew --profile kernel/qemu --targ
 ```
 
 Each cell needs GDB and the QEMU emulator for its target. The fixtures live in
-`testsnew/fixtures/kernel-images/`, alongside the matching `vmlinux-linux-<release>-<arch>` symbols.
+`testsnew/fixtures/kernel-images/`, alongside the matching `vmlinux-<bundle>-<arch>` symbols.
 
 | Target | Emulator | Boot image | Root filesystem |
 | --- | --- | --- | --- |
-| `aarch64-linux` | `qemu-system-aarch64` | `Image-linux-<release>-arm64` | `alpine-arm64.img` |
-| `x86_64-linux` | `qemu-system-x86_64` | `bzImage-linux-<release>-x86_64` | `alpine-x86_64.img` |
+| `aarch64-linux` | `qemu-system-aarch64` | `Image-<bundle>-arm64` | `alpine-arm64.img` |
+| `x86_64-linux` | `qemu-system-x86_64` | `bzImage-<bundle>-x86_64` | `alpine-x86_64.img` |
 
 If a file is missing, each affected case reports a skip with the filename, even
 when selected on its own. To fetch the suite's images on Linux, run
@@ -218,9 +237,10 @@ async def test_something(ctrl: Controller) -> None:
   Use `kind="musl", linkages=("dynamic", "static")` for both musl link modes;
   `features={"mallocng"}` requires musl 1.2.1 or later. `versions=("2.43",)`,
   `include_system=False` and `system_only=True` select narrower catalogs.
-- `@pytest.mark.kernels` selects kernel cells and passes each matching image
-  from `kernels.toml` as the `kernel` argument. Request the `kernel_guest`
-  fixture to boot that image, then call `await ctrl.connect_kernel(kernel_guest)`.
+- `@pytest.mark.kernels` selects kernel cells and collects all matching images
+  and CPU variants from `kernels.toml`, passed as the `kernel` argument. Request
+  the `kernel_guest` fixture to boot that image, then call
+  `await ctrl.connect_kernel(kernel_guest)`.
 - Use `@pytest.mark.subject("kernel")` for a kernel test that does not take a
   catalog image. Unmarked tests run in process cells.
 

@@ -11,7 +11,7 @@ from testsnew.debugger.kernel import KernelGuest
 from testsnew.tests.kernel_helpers import expect_lldb_symbol_file_bug
 from testsnew.tests.kernel_helpers import parse_buddy_entries
 
-pytestmark = pytest.mark.kernels(variants=True)
+pytestmark = pytest.mark.kernels
 
 
 def check_memory_alias(address: int, direct_map_address: int) -> None:
