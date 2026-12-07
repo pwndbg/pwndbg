@@ -280,5 +280,8 @@ jobs:
           PWNDBG_NO_AUTOUPDATE: '1'
         run: |
           source .venv/bin/activate
+          # LLDB cells also use GDB to boot the guest. Initialize its libpython
+          # symlink once before parallel workers start either debugger.
+          gdb --batch --nx
           python -m testsnew -j 4 -d "${{ matrix.debugger }}" \
             --profile kernel/qemu --target "${{ matrix.target }}"
