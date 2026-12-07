@@ -382,6 +382,13 @@ tls.i386.out: tls.i386.c
 	-target x86-linux-gnu \
 	-o $@ $?
 
+segment_bases.i386.out: segment_bases.i386.c
+	@echo "[+] Building '$@'"
+	${ZIGCC} \
+	${CFLAGS} \
+	-target x86-linux-gnu \
+	-o $@ $?
+
 issue_1565.native.out: issue_1565.native.c
 	@echo "[+] Building '$@'"
 	${ZIGCC} -g -O0 -o $@ $? -pthread -lpthread
