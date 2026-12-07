@@ -19,8 +19,20 @@ def for_each_entry(
     head_addr = int(head.address)
     addr = head["next"]
     addr_int = int(addr)
+
+    if addr_int == head_addr:
+        return
+
+    entry_type = pwndbg.aglib.typeinfo.load(typename)
+    if entry_type is None:
+        raise pwndbg.dbg_mod.DebuggerError(f"Type '{typename}' not found")
+
+    offset = entry_type.offsetof(field)
+    if offset is None:
+        raise pwndbg.dbg_mod.DebuggerError(f"Cannot determine offset of '{field}' in '{typename}'")
+
     while addr_int != head_addr:
-        yield container_of(addr_int, typename, field)
+        yield pwndbg.aglib.memory.get_typed_pointer(entry_type, addr_int - offset)
         addr = addr.dereference()["next"]
         addr_int = int(addr)
 
