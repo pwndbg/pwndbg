@@ -21,6 +21,10 @@ versions = ["2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.4
 debug_dir = "glibcs"
 nodebug_dir = "glibcs-nodebug"
 
+# The first musl version with each feature (shared by the catalog and the system musl).
+[musl.features]
+mallocng = "1.2.1"
+
 # Downloaded with ./scripts/download-test-libs.sh musl.
 [musl.upstream]
 versions = ["1.1.24", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6"]

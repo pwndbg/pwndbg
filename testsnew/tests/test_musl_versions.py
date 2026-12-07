@@ -15,11 +15,11 @@ async def test_musl_version_detection(
 ) -> None:
     binary = bins.heap_musl.on(libc=libc)
     musl_version = libc.version
-    if libc.linkage == "static" and tuple(map(int, libc.version.split("."))) < (1, 2, 1):
+    if libc.linkage == "static" and "mallocng" not in libc.features:
         request.applymarker(
             pytest.mark.xfail(
                 reason="Static musl detection requires mallocng size_classes when tmpnam is not linked; "
-                "musl before 1.2.1 uses oldmalloc",
+                "this musl version has no mallocng",
                 strict=False,
             )
         )

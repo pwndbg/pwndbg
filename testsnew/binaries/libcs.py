@@ -135,16 +135,21 @@ def _catalog() -> dict[str, Any]:
         return tomllib.load(f)
 
 
-def glibc_features(version: str) -> frozenset[str]:
+def _features(kind: str, version: str) -> frozenset[str]:
+    parsed_version = _version_tuple(version)
     return frozenset(
         feature
-        for feature, since in _catalog()["glibc"]["features"].items()
-        if _version_tuple(version) >= _version_tuple(since)
+        for feature, since in _catalog()[kind]["features"].items()
+        if parsed_version >= _version_tuple(since)
     )
 
 
+def glibc_features(version: str) -> frozenset[str]:
+    return _features("glibc", version)
+
+
 def musl_features(version: str) -> frozenset[str]:
-    return frozenset({"mallocng"}) if _version_tuple(version) >= (1, 2, 1) else frozenset()
+    return _features("musl", version)
 
 
 @functools.cache
