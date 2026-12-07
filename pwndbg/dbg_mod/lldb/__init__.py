@@ -80,14 +80,15 @@ class LLDBRegisters(pwndbg.dbg_mod.Registers):
         self.proc = proc
 
     @override
-    def by_name(self, name: str) -> pwndbg.dbg_mod.Value | None:
-        name = rename_register(name, self.proc)
-
-        for i in range(self.groups.GetSize()):
-            group = self.groups.GetValueAtIndex(i)
-            member = group.GetChildMemberWithName(name)
-            if member is not None and member.IsValid():
-                return LLDBValue(member, self.proc)
+    def by_name(self, name: str) -> LLDBValue | None:
+        # Remote stubs can retain the GDB spelling (e.g. QEMU's eflags), while
+        # native LLDB uses rflags. Prefer the actual name before trying aliases.
+        for candidate in dict.fromkeys((name, rename_register(name, self.proc))):
+            for i in range(self.groups.GetSize()):
+                group = self.groups.GetValueAtIndex(i)
+                member = group.GetChildMemberWithName(candidate)
+                if member is not None and member.IsValid():
+                    return LLDBValue(member, self.proc)
 
         return None
 
@@ -195,7 +196,10 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
             self.proc.dbg._trigger_event(pwndbg.dbg_mod.EventType.REGISTER_CHANGED)
             return ret
 
-        name = rename_register(name, self.proc)
+        register = LLDBRegisters(self.inner.GetRegisters(), self.proc).by_name(name)
+        if register is None:
+            return False
+        name = register.inner.GetName()
 
         # This one is quite bad. LLDB register writes happen through the private
         # API[1]. This means we have to do our register writes using commands,

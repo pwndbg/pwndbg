@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from testsnew.binaries import bins
 from testsnew.debugger import Controller
 from testsnew.debugger import launch_to
@@ -18,6 +20,25 @@ async def test_frame_function_symbol(ctrl: Controller) -> None:
     assert symbol is not None
     assert expected is not None
     assert int(symbol) == int(expected)
+
+
+@pytest.mark.requires("debugger:lldb")
+async def test_frame_symbol_byte_offsets(ctrl: Controller) -> None:
+    import pwndbg
+
+    await launch_to(ctrl, bins.search_memory, "break_here")
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    # Offsets reported in disassembly are bytes, even for zero-size function
+    # pointees and multi-byte data. This syntax is specific to the LLDB backend.
+    for name in ("break_here", "marker"):
+        symbol = frame.lookup_symbol(name)
+        assert symbol is not None
+        for offset in (1, 3):
+            offset_symbol = frame.lookup_symbol(f"{name}+{offset}")
+            assert offset_symbol is not None
+            assert int(offset_symbol) == int(symbol) + offset
+            assert offset_symbol.type == symbol.type
 
 
 async def test_pointer_arithmetic(ctrl: Controller) -> None:
@@ -44,3 +65,24 @@ async def test_pointer_arithmetic(ctrl: Controller) -> None:
             assert int(subtracted) == base - offset * stride
             assert added.type == pointer.type
             assert subtracted.type == pointer.type
+
+
+@pytest.mark.requires("debugger:lldb")
+async def test_memory_map_coalesces_trailing_regions(ctrl: Controller) -> None:
+    import os
+
+    import pwndbg
+    import pwndbg.aglib
+    from pwndbg.dbg_mod.lldb import LLDBProcess
+    from pwndbg.lib.memory import Page
+
+    await ctrl.launch(bins.reference_binary)
+    inferior = pwndbg.dbg.selected_inferior()
+    assert isinstance(inferior, LLDBProcess)
+    pages = [
+        Page(start, 0x1000, os.R_OK | os.W_OK, 0, pwndbg.aglib.arch.ptrsize, "[heap]")
+        for start in (0x1000, 0x4000, 0x5000)
+    ]
+    merged = inferior._process_vmmap_pages(pages)
+    assert [(page.start, page.end) for page in merged] == [(0x1000, 0x2000), (0x4000, 0x6000)]
+    assert sum(page.memsz for page in merged) == sum(page.memsz for page in pages)
