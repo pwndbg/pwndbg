@@ -37,6 +37,7 @@ from .execution_recipes import ret_to_unmapped_page as ret_to_unmapped_page
 from .execution_recipes import ret_with_rsp_at_unmapped_address as ret_with_rsp_at_unmapped_address
 from .execution_recipes import rop_duplicate_ret as rop_duplicate_ret
 from .execution_recipes import rop_duplicate_ret_variant_2 as rop_duplicate_ret_variant_2
+from .execution_recipes import segment_bases_i386 as segment_bases_i386
 from .execution_recipes import stack_vars as stack_vars
 from .execution_recipes import static_ifunc as static_ifunc
 from .execution_recipes import stepsyscall as stepsyscall

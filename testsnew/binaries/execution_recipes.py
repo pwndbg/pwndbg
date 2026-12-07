@@ -89,6 +89,9 @@ onegadget_i386 = Binary("onegadget_i386", "onegadget.native.c", CFLAGS, oses=LIN
 pku = Binary("pku", "pku.x86-64.c", CFLAGS, oses=LINUX, arches=X86_64)
 tls_x86_64 = Binary("tls_x86_64", "tls.x86-64.c", CFLAGS, oses=LINUX, arches=X86_64)
 tls_i386 = Binary("tls_i386", "tls.i386.c", CFLAGS, oses=LINUX, arches=X86)
+segment_bases_i386 = Binary(
+    "segment_bases_i386", "segment_bases.i386.c", CFLAGS, oses=LINUX, arches=X86
+)
 
 gosample_x86_64 = Binary("gosample_x86_64", "gosample.native.go", oses=LINUX, arches=X86_64)
 gosample_i386 = Binary("gosample_i386", "gosample.native.go", oses=LINUX, arches=X86)
