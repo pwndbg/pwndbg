@@ -12,7 +12,7 @@ SEGMENT_BASES_I386_BINARY = bins.segment_bases_i386.on("x86-linux-gnu")
 TLS_X86_64_BINARY = bins.tls_x86_64.on("x86_64-linux-gnu")
 
 
-@pytest.mark.requires("debugger:gdb", "direct", arch=("x86", "x86_64"))
+@pytest.mark.requires(arch=("x86", "x86_64"))
 async def test_segment_bases_i386(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -21,6 +21,10 @@ async def test_segment_bases_i386(ctrl: Controller) -> None:
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     assert int(frame.evaluate_expression("setup_result")) == 0
+    register_names = ("fs_base", "gs_base", "i386_tls_gdt_0", "i386_tls_gdt_1", "i386_tls_gdt_2")
+    if not any(frame.regs().by_name(name) is not None for name in register_names):
+        pytest.skip("Debugger exposes neither segment bases nor i386 TLS GDT registers")
+
     expected_fs_base = int(frame.evaluate_expression("(void *)&fs_data"))
     expected_gs_base = int(frame.evaluate_expression("(void *)gs_base"))
     assert expected_fs_base != 0
