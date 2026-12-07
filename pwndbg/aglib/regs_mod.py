@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import re
+import sys
 from collections.abc import Generator
 from collections.abc import Iterator
 from typing import Any
@@ -22,10 +23,8 @@ from pwndbg.lib.regs import BitFlags
 from pwndbg.lib.regs import KernelRegisterSet
 from pwndbg.lib.regs import RegisterSet
 
-# We need to manually make some ptrace calls to get fs/gs bases on Intel
-PTRACE_ARCH_PRCTL = 30
-ARCH_GET_FS = 0x1003
-ARCH_GET_GS = 0x1004
+# Read i386 TLS descriptors when the debugger does not expose segment bases.
+PTRACE_GET_THREAD_AREA = 25
 
 
 class RegisterManager:
@@ -268,45 +267,63 @@ class RegisterManager:
     @property
     @pwndbg.lib.cache.cache_until("stop")
     def fsbase(self) -> int:
-        return self._fs_gs_helper("fs_base", ARCH_GET_FS)
+        if pwndbg.aglib.arch.name == "i386":
+            return self._fs_gs_helper("fs")
+        frame = pwndbg.dbg.selected_frame()
+        if frame is None:
+            return 0
+        value = self.get_register("fs_base", frame)
+        return int(value) if value is not None else 0
 
     @property
     @pwndbg.lib.cache.cache_until("stop")
     def gsbase(self) -> int:
-        return self._fs_gs_helper("gs_base", ARCH_GET_GS)
+        if pwndbg.aglib.arch.name == "i386":
+            return self._fs_gs_helper("gs")
+        frame = pwndbg.dbg.selected_frame()
+        if frame is None:
+            return 0
+        value = self.get_register("gs_base", frame)
+        return int(value) if value is not None else 0
 
-    def _fs_gs_helper(self, regname: str, which: int) -> int:
-        """Supports fetching based on segmented addressing, a la fs:[0x30].
-        Falls back to ptrace for local i386 targets without a segment-base register."""
+    def _fs_gs_helper(self, segment: str) -> int:
+        """Read an i386 segment base from the debugger or a local Linux TLS descriptor."""
 
-        if pwndbg.aglib.arch.name in ("i386", "x86-64"):
-            frame = pwndbg.dbg.selected_frame()
-            if frame is None:
-                return 0
-            reg_value = self.get_register(regname, frame)
-            if reg_value is not None:
-                return int(reg_value)
-            if pwndbg.aglib.arch.name == "x86-64":
-                return 0
+        frame = pwndbg.dbg.selected_frame()
+        if frame is None:
+            return 0
+        # Remote stubs such as QEMU can expose the base even for i386 targets.
+        value = self.get_register(f"{segment}_base", frame)
+        if value is not None:
+            return int(value)
 
-        # A remote target without a segment-base register cannot use local ptrace.
-        if pwndbg.aglib.remote.is_remote():
+        if sys.platform != "linux" or pwndbg.aglib.remote.is_remote():
             return 0
 
-        # Use the lightweight process ID
-        lwpid = pwndbg.dbg.selected_thread().ptid()
+        thread = pwndbg.dbg.selected_thread()
+        selector = self.get_register(segment, frame)
+        if thread is None or selector is None:
+            return 0
+        lwpid = thread.ptid()
+        if not lwpid:
+            return 0
+        selector_value = int(selector)
+        index = selector_value >> 3
+        # A null selector has no base. GET_THREAD_AREA only reads GDT TLS
+        # entries, so an LDT selector (TI bit set) cannot use this fallback.
+        if index == 0 or selector_value & 4:
+            return 0
 
-        # Get the register
-        ppvoid = ctypes.POINTER(ctypes.c_void_p)
-        value = ppvoid(ctypes.c_void_p())
-        value.contents.value = 0
-
-        libc = ctypes.CDLL("libc.so.6")
-        result = libc.ptrace(PTRACE_ARCH_PRCTL, lwpid, value, which)
+        # struct user_desc: entry_number, base_addr, limit, packed flags.
+        desc = (ctypes.c_uint32 * 4)()
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.ptrace.restype = ctypes.c_long
+        result = libc.ptrace(
+            PTRACE_GET_THREAD_AREA, lwpid, ctypes.c_void_p(index), ctypes.byref(desc)
+        )
 
         if result == 0:
-            return (value.contents.value or 0) & pwndbg.aglib.arch.ptrmask
-
+            return int(desc[1])
         return 0
 
 
