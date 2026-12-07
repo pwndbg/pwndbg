@@ -67,7 +67,7 @@ jobs:
           nix build '.#pwndbg-dev' --accept-flake-config -o result
 
       - name: Build LLDB test environment
-        if: matrix.type == 'qemu-system-tests'
+        if: matrix.type == 'qemu-system-tests' || matrix.type == 'tests'
         run: |
           nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
 
@@ -89,8 +89,12 @@ jobs:
 
       - name: Run DBG Tests on GDB
         if: matrix.type == 'tests'
+        env:
+          PWNDBG_NO_AUTOUPDATE: '1'
         run: |
-          ./tests.sh --nix -d gdb -g dbg
+          # Use Nix Python dependencies and resolve pwndbg to the Nix GDB package.
+          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
+          ./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb --profile process/direct
 
       - name: Run cross-arch tests
         if: matrix.type == 'qemu-user-tests'

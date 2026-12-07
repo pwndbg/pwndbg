@@ -1,7 +1,7 @@
 # testsnew
 
-A prototype runner for process and kernel tests under GDB and LLDB. It lives
-alongside the legacy test groups while their cases are migrated.
+The runner for shared process and kernel tests under GDB and LLDB.
+The remaining legacy GDB and QEMU-user groups still use `tests.sh`.
 
 ```bash
 uv run python -m testsnew                       # GDB, debuggee started by GDB, host target
@@ -36,12 +36,12 @@ A test runs in a *cell*: a debugger x a target x a profile.
 
 ### Shared debugger tests
 
-The 244 test functions from the 59 modules in `tests/library/dbg/tests` have
-counterparts here. Module and function names are preserved, except
+The 244 test functions from the former 59 shared debugger modules now live
+here. Module and function names are preserved, except
 `test_next_command_doesnt_freeze_crashed_binary`, which was already in
-`test_process_features.py`. The new tests use no legacy runner or helper imports;
-only the program sources in `tests/binaries/host` are shared. The old `tests/`
-tree is retained unchanged for comparisons.
+`test_process_features.py`. The tests use no legacy runner or helper imports.
+The program sources in `tests/binaries/host` remain shared with the legacy
+GDB and QEMU-user groups; the migrated DBG and QEMU-system test copies are removed.
 
 ```bash
 uv run --group tests --extra gdb python -m testsnew -j 4 --profile process/direct
@@ -131,14 +131,11 @@ On images without DWARF, commands requiring additional type information report
 `XFAIL` for LLDB's unimplemented `add_symbol_file`. The tests still execute,
 other exceptions fail normally, and a successful run reports `XPASS`.
 
-The legacy GDB suite uses the same image bundle and keeps its original tests and runner.
-
 CI runs the kernel matrix with both GDB and LLDB for `aarch64-linux` and
 `x86_64-linux`, with four parallel cases per cell. Both the regular environment
 and the Nix packages run this suite. Before testing, CI runs
 `python -m testsnew.binaries.kernel` to fail on missing catalog images rather
-than silently skipping them. The legacy QEMU-system runner remains available
-for local comparisons.
+than silently skipping them.
 
 ## Writing a test
 
@@ -147,6 +144,8 @@ Run the debugger-independent collector and probe checks with
 this directory with Ruff and strict mypy.
 
 ```python
+from __future__ import annotations
+
 import pytest
 
 from testsnew.binaries import bins

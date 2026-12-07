@@ -50,13 +50,19 @@ jobs:
               - 'pwndbg/commands/mallocng.py'
               - 'pwndbg/commands/dt.py'
               - 'pwndbg/commands/__init__.py'
-              - 'tests/library/dbg/tests/test_glibc*'
-              - 'tests/library/dbg/tests/test_heap_glibc_versions*'
-              - 'tests/library/dbg/tests/test_musl*'
-              - 'tests/library/dbg/tests/test_mallocng*'
-              - 'tests/library/dbg/tests/test_command_dt*'
-              - 'tests/library/dbg/tests/__init__.py'
-              - 'tests/binaries/host/Makefile'
+              - 'testsnew/tests/test_glibc*'
+              - 'testsnew/tests/test_heap_glibc_versions*'
+              - 'testsnew/tests/test_musl*'
+              - 'testsnew/tests/test_mallocng*'
+              - 'testsnew/tests/test_command_dt*'
+              - 'testsnew/tests/heap_helpers.py'
+              - 'testsnew/tests/conftest.py'
+              - 'testsnew/binaries/**'
+              - 'testsnew/harness/**'
+              - 'testsnew/debugger/**'
+              - 'testsnew/*.py'
+              - 'testsnew/libcs.toml'
+              - 'testsnew/matrix.toml'
               - 'tests/binaries/host/heap_malloc_chunk.native.c'
               - 'tests/binaries/host/heap_malloc_chunk_dump.native.c'
               - 'tests/binaries/host/heap_bins.native.c'
@@ -230,11 +236,12 @@ jobs:
       - name: Run ${{ matrix.libc }} version tests
         run: |
           docker compose run -T --rm --quiet-pull -v "$(pwd):/pwndbg" ubuntu24.04 bash -c '
-            set -euo pipefail
-            # glibc/musl compile their per-version test binaries in the container.
-            make -C /pwndbg/tests/binaries/host -j4 all
+            set -eo pipefail
+            source scripts/common.sh
+            set -u
+            # testsnew builds the binaries needed by the selected libc variants.
             echo "Running ${{ matrix.libc }} multi-version tests..."
-            ./tests.sh -d gdb -g dbg "${{ matrix.test_filter }}"
+            $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
           '
 
   create-manifest:

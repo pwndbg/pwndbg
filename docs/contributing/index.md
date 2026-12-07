@@ -32,43 +32,50 @@ Your PR will not be merged without passing the testing CI. Moreover, it is highl
 
 To run the tests in the same environment as the testing CI, you can use the following docker commands.
 ```{.bash .copy}
-# General (x86_64) test suite
-docker compose run --rm ubuntu24.04-mount ./tests.sh -d gdb -g dbg
-# Cross-architecture tests
+# Shared process tests on the container's architecture
+docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb python -m testsnew -j 4
+docker compose run --rm ubuntu24.04-mount uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+# Remaining legacy cross-architecture tests
 docker compose run --rm ubuntu24.04-mount ./tests.sh -d gdb -g cross-arch-user
-# Kernel tests (x86_64 and aarch64)
-docker compose run --rm ubuntu24.04-mount ./kernel-tests.sh
+# Kernel tests (repeat with -d lldb and --target x86_64-linux)
+docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 docker compose run --rm ubuntu24.04-mount ./unit-tests.sh
 ```
-This comes in handy particularly for cross-architecture tests because the docker environment has all the cross-compilers installed. The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase.
+The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase. `testsnew` builds the program fixtures selected by the tests. Before running kernel tests, download their images with `./scripts/download-kernel-images.sh`; `uv run --group tests python -m testsnew.binaries.kernel` checks that the catalog's images are present.
 
 Remove the `-mount` if you want the tests to run from a clean slate (no files are mounted, meaning all binaries are recompiled each time).
 
-If you wish to focus on some failing tests, you can filter the tests to run by providing an argument to the script, such as `<docker..> ./tests.sh heap`, which will only run tests that contain "heap" in the name. See `./tests.sh --help` for more information and other options. You can also do this with the cross-arch and kernel tests.
+To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options. The remaining legacy groups accept a filter through `./tests.sh`.
 
 If you want to, you may also [run the tests with nix](#running-tests-with-nix) or [run them bare](#running-without-docker).
 
 #### Running tests with nix
-You will need to build a nix-compatible `gdbinit.py` file, which you can do with
+Build the development debugger and the Python environment used by the runner:
 ```{.bash .copy}
-nix build .#pwndbg-dev
+nix build .#pwndbg-dev -o result
+nix build .#pwndbg-lldb-dev.meta.pwndbgVenv -o result-lldb-env
+export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
+export PWNDBG_NO_AUTOUPDATE=1
+./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb
+./result-lldb-env/bin/python3 -m testsnew -j 4 -d lldb
 ```
-Then simply run the test by adding the `--nix` flag:
+For the remaining legacy GDB and cross-architecture groups, use `--nix`:
 ```{.bash .copy}
-./tests.sh --nix [filter]
+./tests.sh --nix -d gdb -g gdb [filter]
 ```
 #### Running without docker
 If you wish to improve Pwndbg support for your distribution (or the testing infrastructure) you may run the testing suite without the docker container.
 
 The commands are analogous to the docker commands.
 ```{.bash .copy}
-# General (x86_64) test suite
-./tests.sh -d gdb -g dbg
-# Cross-architecture tests
+# Shared process tests on the host's architecture
+uv run --group tests --extra gdb python -m testsnew -j 4
+uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+# Remaining legacy cross-architecture tests
 ./tests.sh -d gdb -g cross-arch-user
-# Kernel tests (x86_64 and aarch64)
-./kernel-tests.sh
+# Kernel tests (repeat with -d lldb and --target x86_64-linux)
+uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 ./unit-tests.sh
 ```

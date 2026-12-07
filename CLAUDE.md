@@ -17,12 +17,14 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 ./setup.sh              # Install pwndbg
 ./setup-dev.sh          # Setup dev environment with pre-push hooks
 
-# Testing (CRITICAL: use dbg tests for dual-debugger support!)
-./tests.sh -d gdb -g dbg              # Run dual-debugger tests with GDB
-./tests.sh -d lldb -g dbg             # Run dual-debugger tests with LLDB
-./tests.sh -d gdb -g gdb              # GDB-specific tests 
-./tests.sh -d gdb -g cross-arch-user  # Cross-architecture tests
-./kernel-tests.sh                     # Kernel tests
+# Shared process tests (GDB and LLDB)
+uv run --group tests --extra gdb python -m testsnew -j 4
+uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+# Remaining legacy groups
+./tests.sh -d gdb -g gdb              # GDB-specific tests
+./tests.sh -d gdb -g cross-arch-user   # Cross-architecture tests
+# Kernel tests: download images with ./scripts/download-kernel-images.sh first
+uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
 ./unit-tests.sh                       # Unit tests (no debugger)
 
 # Linting
@@ -43,13 +45,14 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 ### Running Single Tests
 
 ```bash
-# Use ./tests.sh with a filter (matches test names by regex)
-./tests.sh -d gdb -g dbg test_config           # Run tests matching "test_config"
-./tests.sh -d gdb -g dbg heap                  # Run all heap-related tests
-./tests.sh -d gdb -g gdb test_symbol           # Run GDB-specific tests matching "test_symbol"
+# Append a filter (matches test IDs by regex)
+uv run --group tests --extra gdb python -m testsnew test_config
+uv run --group tests --extra gdb python -m testsnew heap
+./tests.sh -d gdb -g gdb test_symbol           # Remaining legacy GDB tests
 
 # Other useful options: -v (verbose), -s (serial), -p (pdb on failure)
-# See ./tests.sh --help for all options
+# Use --collect-only to inspect cases and skip reasons
+# See python -m testsnew --help (or ./tests.sh --help for legacy groups)
 
 # For debugging cross-arch: see docs/contributing/testing-crossarch.md
 ```
@@ -81,7 +84,8 @@ From `docs/contributing/common-pitfalls.md`:
 2. **`pwndbg/dbg_mod/` never imports `aglib`** - Dependency goes the other way
 3. **`pwndbg/dbg_mod/__init__.py` never imports debugger-specific code** - Breaks abstraction
 4. **Never import commands** - Refactor shared logic into `aglib/`
-5. **Import at top of file** - Function-level imports suggest refactoring needed
+5. **Import at top of file** - Function-level imports suggest refactoring needed.
+   Debugger tests are an exception: import Pwndbg inside the test so collection works outside a debugger.
 6. **Don't do `from pwndbg.aglib import arch/regs`** - These are runtime-swapped objects
    - Always use: `pwndbg.aglib.arch.whatever()` and `pwndbg.aglib.regs.whatever()`
 
@@ -150,7 +154,7 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ## Writing Tests
 
-**CRITICAL**: Write tests in `tests/library/dbg/tests/` for dual-debugger support (both GDB and LLDB). Only write debugger-specific tests in `tests/library/gdb/tests/` as a last resort when functionality is truly debugger-specific.
+**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. The migrated DBG and QEMU-system test copies have been removed; the remaining legacy GDB and QEMU-user groups still use `tests.sh`.
 
 **Read `docs/contributing/writing-tests.md` for full details.**
 
@@ -159,37 +163,51 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 Use this for new GDB/LLDB tests and for any architecture-agnostic things.
 
 ```python
-# tests/library/dbg/tests/test_my_feature.py
+# testsnew/tests/test_my_feature.py
 from __future__ import annotations
-from ....host import Controller
-from . import get_binary, pwndbg_test
 
-BINARY = get_binary("reference-binary.native.out")
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
 
-@pwndbg_test
 async def test_my_feature(ctrl: Controller) -> None:
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     result = await ctrl.execute_and_capture("my-command")
     assert "expected" in result
 ```
 
-Run with: `./tests.sh -d gdb -g dbg` (GDB) or `./tests.sh -d lldb -g dbg` (LLDB)
+Run with `uv run --group tests --extra gdb python -m testsnew test_my_feature`,
+then repeat with `--extra lldb` and `-d lldb`.
+
+The runner supplies `ctrl`; no `@pwndbg_test` decorator is needed. Use its shared
+methods (`cont`, `select_frame`, `break_at_source`) for debugger operations.
+Program sources remain in `tests/binaries/host`; recipes in
+`testsnew/binaries/*recipes.py` are exported through `bins` and built on demand.
+Declare requirements with `@pytest.mark.requires`, libc variants with
+`@pytest.mark.libcs`, and confirmed failures with narrowly scoped `@pytest.mark.known_bug`.
+
+Kernel tests use `@pytest.mark.kernels(variants=True)`, the `kernel_guest` fixture,
+and `await ctrl.connect_kernel(kernel_guest)`. Select images through
+`testsnew/kernels.toml` and run the `kernel/qemu` profile with either debugger.
 
 ### GDB-Only Tests
 
 Only for truly GDB-specific functionality:
 
 ```python
-# tests/library/gdb/tests/test_gdb_specific.py
-import gdb
-import pwndbg
-import tests
+# testsnew/tests/test_gdb_specific.py
+from __future__ import annotations
 
-BINARY = tests.get_binary("test.out")
+import pytest
 
-def test_gdb_only_feature(start_binary):
-    start_binary(BINARY)
-    assert pwndbg.aglib.regs.read_regs("rsp") > 0
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
+
+@pytest.mark.requires("debugger:gdb")
+async def test_gdb_only_feature(ctrl: Controller) -> None:
+    import gdb
+
+    await ctrl.launch(bins.reference_binary)
+    assert gdb.selected_inferior().pid > 0
 ```
 
 ## Linting and Type Checking
