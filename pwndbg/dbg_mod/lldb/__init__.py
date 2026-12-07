@@ -822,6 +822,7 @@ class LLDBValue(pwndbg.dbg_mod.Value):
         element_type = self.inner.type.GetPointeeType()
         if element_type.GetCanonicalType().GetBasicType() == lldb.eBasicTypeVoid:
             # Match GDB's byte-wise arithmetic on void pointers.
+            # https://gcc.gnu.org/onlinedocs/gcc/Pointer-Arith.html
             elmlen = 1
         else:
             elmlen = element_type.GetByteSize()
