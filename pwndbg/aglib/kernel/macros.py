@@ -63,9 +63,9 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
     """returns the head page of compound pages"""
     assert page.type.code == pwndbg.dbg_mod.TypeCode.STRUCT and page.type.name_identifier == "page"
     # https://elixir.bootlin.com/linux/v6.2/source/include/linux/page-flags.h#L249
-    head = page["compound_head"]
-    if int(head) & 1:
-        return (head - 1).cast(page.type.pointer()).dereference()
+    head = int(page["compound_head"])
+    if head & 1:
+        return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
 
     pg_headty = pwndbg.aglib.typeinfo.load("enum pageflags")
     assert pg_headty is not None, "Type 'enum pageflags' not found"
@@ -76,8 +76,8 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
     if memdesc_flag_or_int(page["flags"]) & (1 << pg_head):
         next_page = _arr(page, 1)
 
-        head = next_page["compound_head"]
-        if int(head) & 1:
-            return (head - 1).cast(page.type.pointer()).dereference()
+        head = int(next_page["compound_head"])
+        if head & 1:
+            return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
 
     return page
