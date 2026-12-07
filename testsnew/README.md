@@ -34,6 +34,40 @@ A test runs in a *cell*: a debugger x a target x a profile.
   `debugserver`, the gdbstub of qemu-user, ...), and what that combination can
   do (`capabilities`: `procfs`, `threads`, `attach`, `core`, `remote`, ...).
 
+### Shared debugger tests
+
+The 244 test functions from the 59 modules in `tests/library/dbg/tests` have
+counterparts here. Module and function names are preserved, except
+`test_next_command_doesnt_freeze_crashed_binary`, which was already in
+`test_process_features.py`. The new tests use no legacy runner or helper imports;
+only the program sources in `tests/binaries/host` are shared. The old `tests/`
+tree is retained unchanged for comparisons.
+
+```bash
+uv run --group tests --extra gdb python -m testsnew -j 4 --profile process/direct
+uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb --profile process/direct
+uv run python -m testsnew -d gdb 'test_command_search|test_command_plist'
+```
+
+Capabilities and architecture requirements replace implicit skips caused by
+missing old build outputs. For example, NASM instruction snapshots require
+x86-64 Linux, Unix socket peer discovery needs a local process, and tests
+which create real `search --asmbp` breakpoints currently require GDB.
+
+For x86-64 NASM fixtures on an ARM Linux host, install `nasm` and
+`binutils-x86-64-linux-gnu`; stripping foreign ELF fixtures also needs
+`llvm-strip`. Dynamic QEMU-user fixtures need a matching target sysroot:
+set `QEMU_LD_PREFIX=/path/to/sysroot` for both QEMU's loader and LLDB's symbol
+lookup. LLDB's missing remote memory maps remain tracked in #2631.
+
+Download allocator fixtures with `./scripts/download-test-libs.sh glibc` and
+`./scripts/download-test-libs.sh musl`. Glibc cases include debug and stripped
+variants where appropriate; musl cases select dynamic or static linkage.
+Install the system libc's debug package (e.g. `libc6-dbg`) for tests of its
+allocator internals. Missing libraries or optional compilers produce explicit
+skips; compilation errors remain failures. Go, NASM, native musl and static
+jemalloc fixtures use their respective toolchains in addition to Zig.
+
 ### Kernel tests
 
 List the upstream Linux versions for each architecture under `[linux.aarch64]`
@@ -108,6 +142,10 @@ for local comparisons.
 
 ## Writing a test
 
+Run the debugger-independent collector and probe checks with
+`uv run --group tests python -m pytest -q testsnew/checks`. CI also checks
+this directory with Ruff and strict mypy.
+
 ```python
 import pytest
 
@@ -126,10 +164,11 @@ async def test_something(ctrl: Controller) -> None:
 
 - Process tests are `async def` and run in the debugger. `ctrl` drives it the same way
   in every cell; the Pwndbg API (`pwndbg.aglib`, ...) is importable in the test.
-- `bins.<name>` (`binaries/recipes.py`) is a binary for the cell's target;
+- `bins.<name>` (exported by `binaries/bins.py`) is a binary for the cell's target;
   `bins.<name>.on("x86-linux-gnu")` pins a target, `.on(libc=libc)` a libc.
-  The runner builds what the test modules refer to (with `zig cc`, into
-  `testsnew/build/`) before the debuggers start.
+  Recipes are grouped in `binaries/*recipes.py`. The runner builds the fixtures
+  referenced by a case and its helpers into `testsnew/build/` before starting
+  the debugger. Explicit executable parameters retain their target and libc.
 - `@pytest.mark.requires(*capabilities, arch=..., os=...)`: skipped, with the
   reason, in the cells that don't have them.
 - `@pytest.mark.known_bug(reason, debugger=..., profile=..., os=..., arch=..., hangs=False)`:
@@ -139,6 +178,9 @@ async def test_something(ctrl: Controller) -> None:
   one test case per libc, passed as the `libc` argument: the host's own libc
   ("system") and the downloaded glibcs of `libcs.toml`
   (`./scripts/download-test-libs.sh glibc`) that fit the target.
+  Use `kind="musl", linkages=("dynamic", "static")` for both musl link modes;
+  `features={"mallocng"}` requires musl 1.2.1 or later. `versions=("2.43",)`,
+  `include_system=False` and `system_only=True` select narrower catalogs.
 - `@pytest.mark.kernels` selects kernel cells and passes each matching image
   from `kernels.toml` as the `kernel` argument. Request the `kernel_guest`
   fixture to boot that image, then call `await ctrl.connect_kernel(kernel_guest)`.

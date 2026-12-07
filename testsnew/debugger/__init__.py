@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Coroutine
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 
 from ..binaries import Binary
@@ -19,8 +20,12 @@ from ..binaries import Resolved
 from ..binaries import resolve
 from ..harness import paths
 from ..harness.model import Cell
+from ..harness.model import Target
 from ..harness.model import current_cell
 from .kernel import KernelGuest
+
+if TYPE_CHECKING:
+    from pwndbg.dbg_mod import Value
 
 Debuggee = Binary | Executable | Resolved | Path
 
@@ -45,6 +50,29 @@ class Controller:
         """
         raise NotImplementedError()
 
+    async def load_binary(self, debuggee: Debuggee) -> None:
+        """Load symbols without starting a process."""
+        raise NotImplementedError()
+
+    async def break_at_source(self, path: str | Path, line: int) -> None:
+        raise NotImplementedError()
+
+    async def select_frame(self, level: int) -> None:
+        raise NotImplementedError()
+
+    async def set_launch_args(self, args: list[str]) -> None:
+        raise NotImplementedError()
+
+    async def get_launch_args(self) -> list[str]:
+        raise NotImplementedError()
+
+    async def set_disassembly_flavor(self, flavor: str) -> None:
+        raise NotImplementedError()
+
+    async def generate_core_file(self, path: Path) -> None:
+        """Save the stopped process and open its core in the debugger."""
+        raise NotImplementedError()
+
     async def execute_and_capture(self, command: str) -> str:
         raise NotImplementedError()
 
@@ -59,6 +87,9 @@ class Controller:
         raise NotImplementedError()
 
     async def step_instruction(self) -> None:
+        raise NotImplementedError()
+
+    async def step_over_instruction(self) -> None:
         raise NotImplementedError()
 
     async def finish(self) -> None:
@@ -79,6 +110,11 @@ class Controller:
         if isinstance(debuggee, Path):
             return debuggee
         resolved = resolve(debuggee, self.cell)
+        if self.cell.profile.launcher == "host":
+            from ..harness.profiles import host_runs
+
+            if not host_runs(resolved.target):
+                pytest.skip(f"the host cannot run {resolved.target} natively")
         reason = resolved.unavailable_reason()
         if reason is not None:
             pytest.skip(reason)
@@ -95,6 +131,29 @@ class Controller:
             "the binaries a test module refers to as `bins.<name>`",
             pytrace=False,
         )
+
+    def binary_target(self, debuggee: Debuggee) -> Target:
+        """A fixture may explicitly request a target such as 32-bit x86."""
+        return (
+            self.cell.target if isinstance(debuggee, Path) else resolve(debuggee, self.cell).target
+        )
+
+
+def break_at_sym(symbol: str) -> None:
+    import pwndbg
+    from pwndbg.dbg_mod import BreakpointLocation
+
+    inferior = pwndbg.dbg.selected_inferior()
+    address = inferior.lookup_symbol(symbol)
+    assert address is not None, f"no symbol {symbol}"
+    inferior.break_at(BreakpointLocation(int(address)))
+
+
+def get_expr(expression: str) -> Value:
+    import pwndbg
+
+    context = pwndbg.dbg.selected_frame() or pwndbg.dbg.selected_inferior()
+    return context.evaluate_expression(expression)
 
 
 async def launch_to(ctrl: Controller, debuggee: Debuggee, symbol: str) -> None:
@@ -114,4 +173,4 @@ async def launch_to(ctrl: Controller, debuggee: Debuggee, symbol: str) -> None:
         await ctrl.cont()
 
 
-__all__ = ["Controller", "current_cell", "launch_to", "start"]
+__all__ = ["Controller", "break_at_sym", "current_cell", "get_expr", "launch_to", "start"]

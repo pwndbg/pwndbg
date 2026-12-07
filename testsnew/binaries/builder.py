@@ -33,17 +33,26 @@ class Tool(enum.Enum):
     ZIG_CC = "zig cc"
     ZIG_CXX = "zig c++"
     CC = "gcc"
+    CXX = "g++"
     MUSL_CC = "musl-gcc"
+    NASM = "nasm"
+    LD = "ld"
+    X86_LD = "x86_64-linux-gnu-ld"
+    GO = "go"
     STRIP = "strip"
+    LLVM_STRIP = "llvm-strip"
 
 
 class _Placeholder(enum.Enum):
     OUT = "OUT"
+    OUT_OBJ = "OUT_OBJ"
     SRC = "SRC"
 
 
 OUT = _Placeholder.OUT
 "The output file."
+OUT_OBJ = _Placeholder.OUT_OBJ
+"A temporary object file beside the output."
 SRC = _Placeholder.SRC
 "The source file, relative to its directory (the working directory of the steps)."
 
@@ -192,6 +201,8 @@ class Builder:
                 argv.extend(_tool_argv(arg))
             elif arg is OUT:
                 argv.append(str(out))
+            elif arg is OUT_OBJ:
+                argv.append(f"{out}.o")
             elif arg is SRC:
                 argv.append(spec.source.name)
             else:

@@ -110,6 +110,11 @@ def system_libc() -> dict[str, Any] | None:
     return None
 
 
+def _libc_path_from_maps(maps: str) -> Path | None:
+    match = re.search(r"(/\S*/libc(?:-[^/\s]+)?\.so(?:\.[^/\s]+)?)$", maps, re.MULTILINE)
+    return Path(match[1]) if match is not None else None
+
+
 def _libc_debug_info_installed() -> bool:
     """
     Whether the separate debug info of the loaded libc is installed (e.g. Debian's
@@ -119,11 +124,11 @@ def _libc_debug_info_installed() -> bool:
         maps = Path("/proc/self/maps").read_text()
     except OSError:
         return False
-    match = re.search(r"(/\S*/libc[.-]\S*\.so\S*)$", maps, re.MULTILINE)
-    if match is None:
+    libc_path = _libc_path_from_maps(maps)
+    if libc_path is None:
         return False
     try:
-        with open(match[1], "rb") as f:
+        with libc_path.open("rb") as f:
             note = ELFFile(f).get_section_by_name(".note.gnu.build-id")
             if not isinstance(note, NoteSection):
                 return False

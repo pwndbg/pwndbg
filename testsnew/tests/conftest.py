@@ -85,7 +85,16 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     features = frozenset(mark.kwargs.get("features", ()))
     variants = tuple(mark.kwargs.get("variants", ("debug",)))
     params = []
-    for libc, why in libcs.select(kind, features, variants, current_cell().target):
+    for libc, why in libcs.select(
+        kind,
+        features,
+        variants,
+        current_cell().target,
+        include_system=mark.kwargs.get("include_system", True),
+        system_only=mark.kwargs.get("system_only", False),
+        versions=mark.kwargs.get("versions"),
+        linkages=tuple(mark.kwargs.get("linkages", ("dynamic",))),
+    ):
         params.append(
             pytest.param(libc, id=libc.id, marks=[pytest.mark.skip(reason=why)] if why else [])
         )

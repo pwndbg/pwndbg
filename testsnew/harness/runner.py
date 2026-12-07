@@ -167,6 +167,8 @@ def run_case(cell: Cell, case: Case, timeout: float, pdb: bool) -> Result:
             RESULT_ENV: str(result_file),
             "TESTSNEW_NODEID": case.nodeid,
             "NO_COLOR": "1",
+            "PWNDBG_IN_TEST": "1",
+            "COLUMNS": "80",
         }
         if cell.profile.name == "kernel/qemu":
             # Concurrent kernel versions may generate different structures with the same name.

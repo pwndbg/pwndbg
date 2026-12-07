@@ -61,7 +61,7 @@ print_info() {
 
 set -o xtrace
 
-LINT_FILES="pwndbg pwndbginit tests *.py scripts"
+LINT_FILES="pwndbg pwndbginit tests testsnew *.py scripts"
 
 call_shfmt() {
     local FLAGS=$1

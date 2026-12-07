@@ -11,6 +11,7 @@ import sys
 import time
 from collections.abc import Callable
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 
 import gdb
@@ -37,13 +38,14 @@ class GDBController(Controller):
     async def launch(
         self, debuggee: Debuggee, args: list[str] | None = None, env: dict[str, str] | None = None
     ) -> None:
-        args = args or []
+        args = await self.get_launch_args() if args is None else args
         env = env or {}
         binary = self.binary_path(debuggee)
 
         os.environ["PWNDBG_IN_TEST"] = "1"
         os.environ["COLUMNS"] = "80"
-        self._execute(f"file {binary}")
+        await self.load_binary(debuggee)
+        await self.set_launch_args(args)
         for setting in (
             "set exception-verbose on",
             "set width 80",
@@ -59,11 +61,36 @@ class GDBController(Controller):
         if connection == "direct":
             for key, value in env.items():
                 self._execute(f"set environment {key}={value}")
-            self._execute("starti " + " ".join(args))
+            self._execute("starti")
         else:
-            server = servers.start_server(connection, self.cell.target, binary, args, env)
+            server = servers.start_server(
+                connection, self.binary_target(debuggee), binary, args, env
+            )
             self._connect(server)
         self._show_context()
+
+    async def load_binary(self, debuggee: Debuggee) -> None:
+        self._execute(f"file {shlex.quote(str(self.binary_path(debuggee)))}")
+
+    async def break_at_source(self, path: str | Path, line: int) -> None:
+        self._execute(f"break {shlex.quote(str(path))}:{line}")
+
+    async def select_frame(self, level: int) -> None:
+        self._execute(f"frame {level}")
+
+    async def set_launch_args(self, args: list[str]) -> None:
+        self._execute("set args " + shlex.join(args))
+
+    async def get_launch_args(self) -> list[str]:
+        return shlex.split(str(gdb.parameter("args") or ""))
+
+    async def set_disassembly_flavor(self, flavor: str) -> None:
+        self._execute(f"set disassembly-flavor {flavor}")
+
+    async def generate_core_file(self, path: Path) -> None:
+        quoted = shlex.quote(str(path))
+        self._execute(f"generate-core-file {quoted}")
+        self._execute(f"core-file {quoted}")
 
     async def connect_kernel(self, guest: KernelGuest) -> None:
         await self.disable_debuginfod()
@@ -101,6 +128,10 @@ class GDBController(Controller):
 
     async def step_instruction(self) -> None:
         self._execute("stepi")
+        self._show_context()
+
+    async def step_over_instruction(self) -> None:
+        self._execute("nexti")
         self._show_context()
 
     async def finish(self) -> None:
