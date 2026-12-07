@@ -286,12 +286,11 @@ class RegisterManager:
         if value is not None:
             return value
 
-        if sys.platform != "linux" or pwndbg.aglib.remote.is_remote():
-            return 0
-
         thread = pwndbg.dbg.selected_thread()
         selector = self.read_reg(segment)
         if thread is None or selector is None:
+            return 0
+        if sys.platform != "linux" or pwndbg.aglib.remote.is_remote():
             return 0
         lwpid = thread.ptid()
         if not lwpid:
