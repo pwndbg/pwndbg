@@ -241,6 +241,8 @@ jobs:
             set -u
             # testsnew builds the binaries needed by the selected libc variants.
             echo "Running ${{ matrix.libc }} multi-version tests..."
+            # Initialize the shared libpython symlink before parallel GDB starts.
+            $UV_RUN_TEST gdb --batch --nx
             $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
           '
 
