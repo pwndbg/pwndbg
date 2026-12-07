@@ -446,3 +446,21 @@ def percpu(addr: gdb.Value, cpu: gdb.Value = gdb.Value(-1)) -> gdb.Value:
     if result is None:
         raise gdb.GdbError("__per_cpu_offset not found")
     return dbg_value_to_gdb(result)
+
+
+# Convenience variables, refreshed on every stop: name -> vmmap object name.
+_REGION_VARIABLES = {"heap": "[heap]", "stack": "[stack]"}
+
+
+@pwndbg.dbg.event_handler(pwndbg.dbg_mod.EventType.STOP)
+def update_convenience_variables() -> None:
+    """
+    Keep `$heap` and `$stack` up to date with the start of the matching mapping.
+    """
+    for var, name in _REGION_VARIABLES.items():
+        start = None
+        for page in pwndbg.aglib.vmmap.get():
+            if page.objfile == name:
+                start = page.start
+                break
+        gdb.set_convenience_variable(var, start)
