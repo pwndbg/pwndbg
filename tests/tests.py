@@ -53,18 +53,7 @@ def main() -> None:
     # Ideally, however, we would build the test targets as part of `nix verify`.
     make_all(local_pwndbg_root / args.group.binary_dir())
 
-    if not args.driver.can_run(args.group):
-        print(
-            f"ERROR: Driver '{args.driver}' can't run test group '{args.group}'. Use another driver."
-        )
-        sys.exit(1)
-
-    assert args.driver in (Driver.GDB, Driver.LLDB)
-    match args.driver:
-        case Driver.GDB:
-            host = get_gdb_host(args, local_pwndbg_root)
-        case Driver.LLDB:
-            host = get_lldb_host(args, local_pwndbg_root)
+    host = get_gdb_host(args, local_pwndbg_root)
 
     # Handle the case in which the user only wants the collection to run.
     if args.collect_only:
@@ -204,30 +193,12 @@ def get_gdb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
     )
 
 
-def get_lldb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
-    """
-    Build an LLDB-based test host.
-    """
-    if args.nix:
-        print("ERROR: Nix is currently not supported with driver LLDB")
-        sys.exit(1)
-
-    from .host.lldb import LLDBTestHost
-
-    return LLDBTestHost(
-        local_pwndbg_root,
-        local_pwndbg_root / args.group.library(),
-        local_pwndbg_root / args.group.binary_dir(),
-    )
-
-
 class Group(Enum):
     """
     Tests are divided into multiple groups.
     """
 
     GDB = "gdb"
-    LLDB = "lldb"
     CROSS_ARCH_USER = "cross-arch-user"
 
     def __str__(self) -> str:
@@ -240,8 +211,6 @@ class Group(Enum):
         match self:
             case Group.GDB:
                 return Path("tests/library/gdb/")
-            case Group.LLDB:
-                return Path("tests/library/lldb/")
             case Group.CROSS_ARCH_USER:
                 return Path("tests/library/qemu_user/")
             case other:
@@ -253,43 +222,12 @@ class Group(Enum):
         binaries for a given test group.
         """
         match self:
-            case Group.GDB | Group.LLDB:
+            case Group.GDB:
                 return Path("tests/binaries/host/")
             case Group.CROSS_ARCH_USER:
                 return Path("tests/binaries/qemu_user/")
             case other:
                 raise AssertionError(f"group {other} is unaccounted for")
-
-
-class Driver(Enum):
-    GDB = "gdb"
-    LLDB = "lldb"
-
-    def __str__(self) -> str:
-        return self._value_
-
-    def can_run(self, grp: Group) -> bool:
-        """
-        Whether a given driver can run a given test group.
-        """
-        match self:
-            case Driver.GDB:
-                match grp:
-                    case Group.GDB:
-                        return True
-                    case Group.LLDB:
-                        return False
-                    case Group.CROSS_ARCH_USER:
-                        return True
-            case Driver.LLDB:
-                match grp:
-                    case Group.GDB:
-                        return False
-                    case Group.LLDB:
-                        return True
-                    case Group.CROSS_ARCH_USER:
-                        return False
-        raise AssertionError(f"unaccounted for combination of driver '{self}' and group '{grp}'")
 
 
 def parse_args() -> argparse.Namespace:
@@ -309,9 +247,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-d",
         "--driver",
-        choices=list(Driver),
-        type=Driver,
+        choices=("gdb",),
         required=not has_clean,
+        help="legacy runner supports GDB only; use python -m testsnew -d lldb for LLDB",
     )
     parser.add_argument(
         "-p",
