@@ -43,7 +43,9 @@ async def test_lldb_register_prefers_advertised_name(ctrl: Controller) -> None:
         assert int(register) == original_value
         try:
             assert frame.reg_write(name, 0x1234)
-            assert int(frame.regs().by_name(name)) == 0x1234
+            written = frame.regs().by_name(name)
+            assert written is not None
+            assert int(written) == 0x1234
         finally:
             assert frame.reg_write(name, original_value)
 
