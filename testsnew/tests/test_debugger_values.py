@@ -2,6 +2,22 @@ from __future__ import annotations
 
 from testsnew.binaries import bins
 from testsnew.debugger import Controller
+from testsnew.debugger import launch_to
+
+
+async def test_frame_function_symbol(ctrl: Controller) -> None:
+    import pwndbg
+
+    await launch_to(ctrl, bins.reference_binary, "break_here")
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    # Function pointees can have size zero in LLDB. A plain symbol lookup
+    # must preserve the function address without attempting pointer arithmetic.
+    symbol = frame.lookup_symbol("break_here")
+    expected = pwndbg.dbg.selected_inferior().lookup_symbol("break_here")
+    assert symbol is not None
+    assert expected is not None
+    assert int(symbol) == int(expected)
 
 
 async def test_pointer_arithmetic(ctrl: Controller) -> None:
