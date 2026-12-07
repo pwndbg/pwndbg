@@ -269,22 +269,14 @@ class RegisterManager:
     def fsbase(self) -> int:
         if pwndbg.aglib.arch.name == "i386":
             return self._fs_gs_helper("fs")
-        frame = pwndbg.dbg.selected_frame()
-        if frame is None:
-            return 0
-        value = self.get_register("fs_base", frame)
-        return int(value) if value is not None else 0
+        return self.read_reg("fs_base") or 0
 
     @property
     @pwndbg.lib.cache.cache_until("stop")
     def gsbase(self) -> int:
         if pwndbg.aglib.arch.name == "i386":
             return self._fs_gs_helper("gs")
-        frame = pwndbg.dbg.selected_frame()
-        if frame is None:
-            return 0
-        value = self.get_register("gs_base", frame)
-        return int(value) if value is not None else 0
+        return self.read_reg("gs_base") or 0
 
     def _fs_gs_helper(self, segment: str) -> int:
         """Read an i386 segment base from the debugger or a local Linux TLS descriptor."""
