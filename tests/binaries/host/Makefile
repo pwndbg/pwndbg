@@ -214,10 +214,6 @@ ALL_TARGETS := $(LINKED_C) $(LINKED_ASM) $(LINKED_GO) $(NATIVE_CUSTOM_TARGETS) \
     $(ALL_GLIBC_VERSION_TARGETS) \
     $(ALL_MUSL_VERSION_TARGETS)
 
-ifeq ($(shell uname -s),Linux)
-ALL_TARGETS += reference-binary.qemu-x86-64.out
-endif
-
 all: $(ALL_TARGETS)
 
 %.out : %.c
@@ -439,10 +435,6 @@ reference_bin_plt_no_pie_no_relro.i386.out: reference-binary-plt.native.c
 reference_bin_pie.native.out: reference-binary.native.c
 	@echo "[+] Building '$@'"
 	${ZIGCC} -fpie -o $@ $?
-
-# A static x86-64 target for QEMU, including on non-x86 Linux hosts.
-reference-binary.qemu-x86-64.out: reference-binary.native.c
-	${ZIGCC} ${CFLAGS} -target x86_64-linux-musl -static -o $@ $<
 
 reference_bin_nopie.native.out: reference-binary.native.c
 	@echo "[+] Building '$@'"
