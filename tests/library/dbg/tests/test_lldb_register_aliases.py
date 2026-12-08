@@ -1,5 +1,13 @@
 from __future__ import annotations
 
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
 import pytest
 
 from ....host import Controller
@@ -7,8 +15,43 @@ from . import get_binary
 from . import pwndbg_test
 
 
+def check_eflags_read_write(raw_name: str) -> None:
+    import pwndbg
+    from pwndbg.dbg_mod.lldb import LLDBFrame
+    from pwndbg.dbg_mod.lldb import LLDBValue
+
+    frame = pwndbg.dbg.selected_frame()
+    assert isinstance(frame, LLDBFrame)
+
+    # Read LLDB's actual register independently of Pwndbg's name translation.
+    raw = frame.inner.FindRegister(raw_name)
+    assert raw.IsValid()
+    assert raw.GetName() == raw_name
+    assert raw.GetError().Success()
+    original = raw.GetValueAsUnsigned()
+    register = frame.regs().by_name("eflags")
+    assert isinstance(register, LLDBValue)
+    assert register.inner.GetName() == raw_name
+    assert int(register) == original
+
+    try:
+        # Flip only CF while stopped; preserve reserved and control bits.
+        changed = original ^ 1
+        assert frame.reg_write("eflags", changed)
+        assert frame.inner.FindRegister(raw_name).GetValueAsUnsigned() == changed
+        written = frame.regs().by_name("eflags")
+        assert written is not None
+        assert int(written) == changed
+    finally:
+        assert frame.reg_write("eflags", original)
+        assert frame.inner.FindRegister(raw_name).GetValueAsUnsigned() == original
+        restored = frame.regs().by_name("eflags")
+        assert restored is not None
+        assert int(restored) == original
+
+
 @pwndbg_test
-async def test_lldb_register_prefers_advertised_name(ctrl: Controller) -> None:
+async def test_lldb_eflags_native(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib
     from pwndbg.dbg_mod import DebuggerType
@@ -16,69 +59,55 @@ async def test_lldb_register_prefers_advertised_name(ctrl: Controller) -> None:
     if pwndbg.dbg.name() != DebuggerType.LLDB:
         pytest.skip("LLDB register aliases")
 
-    import pwndbg.dbg_mod.lldb
-
     await ctrl.launch(get_binary("reference-binary.native.out"))
-    frame = pwndbg.dbg.selected_frame()
-    assert frame is not None
-    name = pwndbg.aglib.arch.reg_set.retval
-    assert name is not None
-    original = frame.regs().by_name(name)
-    assert original is not None
-    original_value = int(original)
-    rename = pwndbg.dbg_mod.lldb.rename_register
+    if pwndbg.aglib.arch.name != "x86-64":
+        pytest.skip("The eflags/rflags alias is specific to x86-64")
 
-    # Model a remote stub that advertises the original register spelling, while
-    # the native LLDB alias does not exist in that target's register set.
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(
-            pwndbg.dbg_mod.lldb,
-            "rename_register",
-            lambda candidate, proc: (
-                "__missing_alias__" if candidate == name else rename(candidate, proc)
-            ),
-        )
-        register = frame.regs().by_name(name)
-        assert register is not None
-        assert int(register) == original_value
-        try:
-            assert frame.reg_write(name, 0x1234)
-            written = frame.regs().by_name(name)
-            assert written is not None
-            assert int(written) == 0x1234
-        finally:
-            assert frame.reg_write(name, original_value)
+    check_eflags_read_write("rflags")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="QEMU user mode requires Linux")
 @pwndbg_test
-async def test_lldb_register_falls_back_to_native_alias(ctrl: Controller) -> None:
+async def test_lldb_eflags_qemu(ctrl: Controller) -> None:
     import pwndbg
-    import pwndbg.aglib
     from pwndbg.dbg_mod import DebuggerType
+    from pwndbg.dbg_mod import NoInferior
 
     if pwndbg.dbg.name() != DebuggerType.LLDB:
         pytest.skip("LLDB register aliases")
+    qemu = shutil.which("qemu-x86_64")
+    if qemu is None:
+        pytest.skip("qemu-x86_64 is not installed")
+    binary = get_binary("reference-binary.qemu-x86-64.out")
+    assert binary.is_file(), f"Build {binary.name} with tests/binaries/host/Makefile"
 
-    import pwndbg.dbg_mod.lldb
+    await ctrl.disable_debuginfod()
+    await ctrl.execute(f"target create {shlex.quote(str(binary))}")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
 
-    await ctrl.launch(get_binary("reference-binary.native.out"))
-    frame = pwndbg.dbg.selected_frame()
-    assert frame is not None
-    name = pwndbg.aglib.arch.reg_set.retval
-    assert name is not None
-    register = frame.regs().by_name(name)
-    assert register is not None
-    rename = pwndbg.dbg_mod.lldb.rename_register
+    with tempfile.TemporaryFile(mode="w+") as log:
+        with subprocess.Popen(
+            [qemu, "-g", str(port), str(binary)],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        ) as process:
+            try:
+                deadline = time.monotonic() + 15
+                while True:
+                    await ctrl.execute(f"gdb-remote 127.0.0.1:{port}")
+                    try:
+                        if pwndbg.dbg.selected_inferior().alive():
+                            break
+                    except NoInferior:
+                        pass
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        log.seek(0)
+                        pytest.fail(f"Could not connect to QEMU: {log.read()}")
+                    time.sleep(0.05)
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(
-            pwndbg.dbg_mod.lldb,
-            "rename_register",
-            lambda candidate, proc: (
-                name if candidate == "__test_alias__" else rename(candidate, proc)
-            ),
-        )
-        alias = frame.regs().by_name("__test_alias__")
-        assert alias is not None
-        assert int(alias) == int(register)
-        assert frame.regs().by_name("__unknown_register__") is None
+                check_eflags_read_write("eflags")
+            finally:
+                process.kill()
