@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from collections.abc import Callable
 
+import pytest
+
 from ....host import Controller
 from . import break_at_sym
 from . import get_binary
@@ -751,3 +753,35 @@ async def test_emulate_nextret_to_double_ret(ctrl: Controller) -> None:
     )
 
     assert dis_1 == expected_1
+
+
+ROP_32X_RET_BINARY = get_binary("rop_32x_ret.x86-64.out")
+
+
+@pwndbg_test
+async def test_emulate_looping_ret_highlights_pc(ctrl: Controller) -> None:
+    """
+    Ensure repeated instructions after PC are trimmed without deleting past
+    instructions or the current PC highlight (#4288).
+    """
+    import pwndbg
+    import pwndbg.color
+    from pwndbg.dbg_mod import DebuggerType
+
+    if pwndbg.dbg.name() == DebuggerType.LLDB:
+        pytest.skip(
+            "LLDB does not support single stepping when subsequent instructions are at the same PC (https://reviews.llvm.org/D81810)"
+        )
+
+    await ctrl.execute_and_capture("set context-sections ''")
+    await ctrl.launch(ROP_32X_RET_BINARY)
+
+    break_at_sym("self_ret")
+    await ctrl.cont()
+
+    for _ in range(5):
+        dis = pwndbg.color.strip(await ctrl.execute_and_capture("context disasm"))
+        highlighted = [line for line in dis.splitlines() if "►" in line]
+        assert len(highlighted) == 1
+        assert "<self_ret>" in highlighted[0]
+        await ctrl.step_instruction()
