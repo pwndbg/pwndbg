@@ -83,12 +83,21 @@ class LLDBRegisters(pwndbg.dbg_mod.Registers):
     def by_name(self, name: str) -> LLDBValue | None:
         # Remote stubs can retain the GDB spelling (e.g. QEMU's eflags), while
         # native LLDB uses rflags. Prefer the actual name before trying aliases.
-        for candidate in dict.fromkeys((name, rename_register(name, self.proc))):
-            for i in range(self.groups.GetSize()):
-                group = self.groups.GetValueAtIndex(i)
-                member = group.GetChildMemberWithName(candidate)
-                if member is not None and member.IsValid():
-                    return LLDBValue(member, self.proc)
+        value = self._find_register(name)
+        if value is not None:
+            return value
+
+        alias = rename_register(name, self.proc)
+        if alias != name:
+            return self._find_register(alias)
+        return None
+
+    def _find_register(self, name: str) -> LLDBValue | None:
+        for i in range(self.groups.GetSize()):
+            group = self.groups.GetValueAtIndex(i)
+            member = group.GetChildMemberWithName(name)
+            if member is not None and member.IsValid():
+                return LLDBValue(member, self.proc)
 
         return None
 
