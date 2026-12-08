@@ -756,6 +756,12 @@ async def test_cli_fixup_resolves_sp_pc_aliases(ctrl: Controller) -> None:
 
 
 @pytest.mark.requires(arch="x86_64", os="linux")
+@pytest.mark.known_bug(
+    "LLDB backend rewrites the stub's eflags to rflags: https://github.com/pwndbg/pwndbg/pull/4350",
+    debugger="lldb",
+    profile=("process/qemu-user", "process/gdbserver"),
+    arch="x86_64",
+)
 async def test_regs_flags_register_pretty_printed(ctrl: Controller) -> None:
     """
     Make sure that you can do `regs flags_register`, and it pretty-prints it

@@ -10,6 +10,12 @@ REFERENCE_BINARY = bins.reference_binary
 
 @pytest.mark.requires(arch=("x86", "x86_64", "aarch64"))
 @pytest.mark.known_bug(
+    "LLDB backend rewrites the stub's eflags to rflags: https://github.com/pwndbg/pwndbg/pull/4350",
+    debugger="lldb",
+    profile=("process/qemu-user", "process/gdbserver"),
+    arch="x86_64",
+)
+@pytest.mark.known_bug(
     "GDB cannot write registers on aarch64-darwin",
     debugger="gdb",
     profile="process/direct",
@@ -28,8 +34,7 @@ async def test_flags_command(ctrl: Controller) -> None:
     }[pwndbg.aglib.arch.name]
 
     old_flags = pwndbg.aglib.regs.read_reg(register_name)
-    if old_flags is None:
-        pytest.skip(f"{register_name} register is missing")
+    assert old_flags is not None, f"{register_name} register is missing"
 
     await ctrl.execute(f"setflag {flag_name} 0")
 
@@ -55,6 +60,12 @@ async def test_flags_command(ctrl: Controller) -> None:
 
 
 @pytest.mark.requires(arch=("x86", "x86_64"))
+@pytest.mark.known_bug(
+    "LLDB backend rewrites the stub's eflags to rflags: https://github.com/pwndbg/pwndbg/pull/4350",
+    debugger="lldb",
+    profile=("process/qemu-user", "process/gdbserver"),
+    arch="x86_64",
+)
 async def test_flags_command_multibit(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -64,8 +75,7 @@ async def test_flags_command_multibit(ctrl: Controller) -> None:
     await ctrl.execute("setflag ac 1")
 
     old_flags = pwndbg.aglib.regs.read_reg("eflags")
-    if old_flags is None:
-        pytest.skip("eflags register is missing")
+    assert old_flags is not None, "eflags register is missing"
 
     # Verify AC is set
     assert old_flags & (1 << 18)

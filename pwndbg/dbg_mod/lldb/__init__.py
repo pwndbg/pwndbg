@@ -80,26 +80,9 @@ class LLDBRegisters(pwndbg.dbg_mod.Registers):
         self.proc = proc
 
     @override
-    def by_name(self, name: str) -> LLDBValue | None:
-        # Process wrappers and register groups are recreated for new frames.
-        # Share only the resolved name; always read the current frame's value.
-        names = self.proc.dbg._register_names
-        key = (self.proc.process.GetUniqueID(), name)
-        if key in names:
-            return self._find_register(names[key])
+    def by_name(self, name: str) -> pwndbg.dbg_mod.Value | None:
+        name = rename_register(name, self.proc)
 
-        # Remote stubs can retain the GDB spelling (e.g. QEMU's eflags), while
-        # native LLDB uses rflags. Prefer the actual name before trying aliases.
-        value = self._find_register(name)
-        if value is None:
-            alias = rename_register(name, self.proc)
-            if alias != name:
-                value = self._find_register(alias)
-        if value is not None:
-            names[key] = value.inner.GetName()
-        return value
-
-    def _find_register(self, name: str) -> LLDBValue | None:
         for i in range(self.groups.GetSize()):
             group = self.groups.GetValueAtIndex(i)
             member = group.GetChildMemberWithName(name)
@@ -212,10 +195,7 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
             self.proc.dbg._trigger_event(pwndbg.dbg_mod.EventType.REGISTER_CHANGED)
             return ret
 
-        register = LLDBRegisters(self.inner.GetRegisters(), self.proc).by_name(name)
-        if register is None:
-            return False
-        name = register.inner.GetName()
+        name = rename_register(name, self.proc)
 
         # This one is quite bad. LLDB register writes happen through the private
         # API[1]. This means we have to do our register writes using commands,
@@ -2250,9 +2230,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
     # protocol. The REPL controls this field.
     _current_process_is_gdb_remote: bool
 
-    # (LLDB process unique ID, requested register name) -> actual register name.
-    _register_names: dict[tuple[int, str], str]
-
     # Queued up process control coroutines from the last Pwndbg command. We
     # should run these in order as soon as the command is over, but before we
     # return control to the user.
@@ -2277,7 +2254,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
         self.event_handlers = {}
         self.controllers = []
         self._current_process_is_gdb_remote = False
-        self._register_names = {}
         self._exception_relay = None
         self.lldb_python_state_callback = _default_lldb_python_state_callback
         self.should_suspend_ctx = False
@@ -2599,13 +2575,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
         The REPL calls this function in order to signal that a given event type
         has occurred.
         """
-        if ty in (
-            pwndbg.dbg_mod.EventType.START,
-            pwndbg.dbg_mod.EventType.EXIT,
-            pwndbg.dbg_mod.EventType.NEW_MODULE,
-        ):
-            self._register_names.clear()
-
         if ty not in self.event_handlers:
             # No one cares about this event type.
             return
