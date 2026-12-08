@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import cProfile
 import shlex
 import shutil
 import socket
@@ -19,6 +20,7 @@ def check_eflags_read_write(raw_name: str) -> None:
     import pwndbg
     from pwndbg.dbg_mod.lldb import LLDBFrame
     from pwndbg.dbg_mod.lldb import LLDBValue
+    from pwndbg.dbg_mod.lldb import rename_register
 
     frame = pwndbg.dbg.selected_frame()
     assert isinstance(frame, LLDBFrame)
@@ -33,6 +35,16 @@ def check_eflags_read_write(raw_name: str) -> None:
     assert isinstance(register, LLDBValue)
     assert register.inner.GetName() == raw_name
     assert int(register) == original
+
+    # New frame wrappers must reuse the name resolved for this process.
+    with cProfile.Profile() as profile:
+        for _ in range(3):
+            current = pwndbg.dbg.selected_frame()
+            assert current is not None
+            register = current.regs().by_name("eflags")
+            assert register is not None
+            assert int(register) == original
+    assert not any(entry.code is rename_register.__code__ for entry in profile.getstats())
 
     try:
         # Flip only CF while stopped; preserve reserved and control bits.
