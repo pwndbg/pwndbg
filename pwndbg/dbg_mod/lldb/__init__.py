@@ -58,14 +58,10 @@ LLDB_VERSION: tuple[int, int] = None
 
 
 def rename_register(name: str, proc: LLDBProcess) -> str:
-    """
-    Some register names differ between Pwndbg/GDB and LLDB. This function takes
-    in a register name in the Pwndbg/GDB convention and returns the equivalent
-    LLDB name for the register.
-    """
+    """Resolve register aliases to the name exposed by this process."""
 
-    if name == "eflags" and proc.arch().name == "x86-64":
-        return "rflags"
+    if name in ("eflags", "rflags") and proc.flags_register_name is not None:
+        return proc.flags_register_name
 
     # Nothing to change.
     return name
@@ -81,25 +77,7 @@ class LLDBRegisters(pwndbg.dbg_mod.Registers):
 
     @override
     def by_name(self, name: str) -> LLDBValue | None:
-        # Process wrappers and register groups are recreated for new frames.
-        # Share only the resolved name; always read the current frame's value.
-        names = self.proc.dbg._register_names
-        key = (self.proc.process.GetUniqueID(), name)
-        if key in names:
-            return self._find_register(names[key])
-
-        # Remote stubs can retain the GDB spelling (e.g. QEMU's eflags), while
-        # native LLDB uses rflags. Prefer the actual name before trying aliases.
-        value = self._find_register(name)
-        if value is None:
-            alias = rename_register(name, self.proc)
-            if alias != name:
-                value = self._find_register(alias)
-        if value is not None:
-            names[key] = value.inner.GetName()
-        return value
-
-    def _find_register(self, name: str) -> LLDBValue | None:
+        name = rename_register(name, self.proc)
         for i in range(self.groups.GetSize()):
             group = self.groups.GetValueAtIndex(i)
             member = group.GetChildMemberWithName(name)
@@ -187,7 +165,12 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
 
     @override
     def regs(self) -> pwndbg.dbg_mod.Registers:
-        return LLDBRegisters(self.inner.GetRegisters(), self.proc)
+        return self._regs()
+
+    def _regs(self) -> LLDBRegisters:
+        groups = self.inner.GetRegisters()
+        self.proc.detect_flags_register_name(groups)
+        return LLDBRegisters(groups, self.proc)
 
     @override
     def reg_write(self, name: str, val: int) -> bool:
@@ -211,7 +194,7 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
             self.proc.dbg._trigger_event(pwndbg.dbg_mod.EventType.REGISTER_CHANGED)
             return ret
 
-        register = LLDBRegisters(self.inner.GetRegisters(), self.proc).by_name(name)
+        register = self._regs().by_name(name)
         if register is None:
             return False
         name = register.inner.GetName()
@@ -1005,6 +988,24 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
         self.target = target
         self._is_gdb_remote = is_gdb_remote
         self._created_value_serial = 0
+        self.flags_register_name: str | None = None
+        self._flags_register_name_checked = False
+
+    def detect_flags_register_name(self, groups: lldb.SBValueList) -> None:
+        if self._flags_register_name_checked:
+            return
+
+        if self.arch().name != "x86-64":
+            self._flags_register_name_checked = True
+            return
+
+        # Inspect names once; values always come from the current frame.
+        names = {register.GetName() for group in groups for register in group}
+        if "eflags" in names:
+            self.flags_register_name = "eflags"
+        elif "rflags" in names:
+            self.flags_register_name = "rflags"
+        self._flags_register_name_checked = self.flags_register_name is not None
 
     @override
     def threads(self) -> list[pwndbg.dbg_mod.Thread]:
@@ -1945,7 +1946,9 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
             # register.
             def _has_xpsr(thread) -> bool:
                 with thread.bottom_frame() as frame:
-                    return frame.regs().by_name("xpsr") is not None
+                    assert isinstance(frame, LLDBFrame)
+                    # Architecture detection must not recurse through register aliases.
+                    return bool(frame.inner.FindRegister("xpsr").IsValid())
 
             has_xpsr = [_has_xpsr(thread) for thread in self.threads()]
             assert all(has_xpsr) or not any(has_xpsr), (
@@ -2228,9 +2231,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
     # protocol. The REPL controls this field.
     _current_process_is_gdb_remote: bool
 
-    # (LLDB process unique ID, requested register name) -> actual register name.
-    _register_names: dict[tuple[int, str], str]
-
     # Queued up process control coroutines from the last Pwndbg command. We
     # should run these in order as soon as the command is over, but before we
     # return control to the user.
@@ -2255,7 +2255,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
         self.event_handlers = {}
         self.controllers = []
         self._current_process_is_gdb_remote = False
-        self._register_names = {}
         self._exception_relay = None
         self.lldb_python_state_callback = _default_lldb_python_state_callback
         self.should_suspend_ctx = False
@@ -2577,13 +2576,6 @@ class LLDB(pwndbg.dbg_mod.Debugger):
         The REPL calls this function in order to signal that a given event type
         has occurred.
         """
-        if ty in (
-            pwndbg.dbg_mod.EventType.START,
-            pwndbg.dbg_mod.EventType.EXIT,
-            pwndbg.dbg_mod.EventType.NEW_MODULE,
-        ):
-            self._register_names.clear()
-
         if ty not in self.event_handlers:
             # No one cares about this event type.
             return
