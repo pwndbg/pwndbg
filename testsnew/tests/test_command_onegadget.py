@@ -44,8 +44,6 @@ constraints:
 
 @pytest.mark.requires("debugger:gdb", "procfs", "libc", os="linux", arch="x86_64")
 async def test_find_x86_64_onegadget(ctrl: Controller) -> None:
-    import gdb
-
     await ctrl.launch(X86_64_BINARY)
     await ctrl.execute("break break_here")
     await ctrl.cont()
@@ -54,93 +52,95 @@ async def test_find_x86_64_onegadget(ctrl: Controller) -> None:
         patch("shutil.which", return_value="one_gadget"),
         patch("subprocess.check_output", return_value=X86_64_ONEGADGET_OUTPUT),
     ):
-        # TODO: Find a proper way to test every possible constraint
-        # TODO: Check correctness of the verbose output
+        _check_x86_64_onegadget()
 
-        # Make all gadgets unsatisfiable
-        gdb.execute("set $saved_rbp=$rbp")
-        gdb.execute("set $xmm0.uint128=0xdeadbeafdeadbeaf")
-        gdb.execute("set $rcx=$rbx=$rdx=$rbp=$rsi=0xdeadbeef")
 
-        output = gdb.execute("onegadget --verbose", to_string=True)
+def _check_x86_64_onegadget() -> None:
+    import gdb
 
-        # No gadgets should be found
-        assert "Found 0 SAT gadgets" in output
-        assert "Found 2 UNSAT gadgets" in output
-        assert "Found 0 UNKNOWN gadgets" in output
-        assert "0x80bd0" not in output
-        assert "0xebc88" not in output
+    # TODO: Find a proper way to test every possible constraint
+    # TODO: Check correctness of the verbose output
 
-        # Should show unsatisfiable gadgets
-        output = gdb.execute("onegadget --show-unsat --verbose", to_string=True)
-        assert "0x80bd0" in output
-        assert "0xebc88" in output
+    # Make all gadgets unsatisfiable
+    gdb.execute("set $saved_rbp=$rbp")
+    gdb.execute("set $xmm0.uint128=0xdeadbeafdeadbeaf")
+    gdb.execute("set $rcx=$rbx=$rdx=$rbp=$rsi=0xdeadbeef")
 
-        # Make 0xebc88 satisfiable
-        gdb.execute("set $rbp=$saved_rbp")
-        gdb.execute("set $rsi=$rdx=0")
+    output = gdb.execute("onegadget --verbose", to_string=True)
 
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0xebc88" in output
+    # No gadgets should be found
+    assert "Found 0 SAT gadgets" in output
+    assert "Found 2 UNSAT gadgets" in output
+    assert "Found 0 UNKNOWN gadgets" in output
+    assert "0x80bd0" not in output
+    assert "0xebc88" not in output
 
-        # Check if rsi is a valid argv
-        gdb.execute("set $rsi=argv")
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0xebc88" in output
+    # Should show unsatisfiable gadgets
+    output = gdb.execute("onegadget --show-unsat --verbose", to_string=True)
+    assert "0x80bd0" in output
+    assert "0xebc88" in output
 
-        # Check if rdx is a valid envp
-        gdb.execute("set $rdx=envp")
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0xebc88" in output
+    # Make 0xebc88 satisfiable
+    gdb.execute("set $rbp=$saved_rbp")
+    gdb.execute("set $rsi=$rdx=0")
 
-        # Make 0x80bd0 satisfiable and 0xebc88 unsatisfiable
-        gdb.execute("set $rcx=0")
-        gdb.execute("set *(unsigned long*)($rsp+0x70)=0")
-        gdb.execute("set $rbx=buf+0x500")
-        gdb.execute("set $rdx=buf+0x500")
-        gdb.execute("set $rbp=0")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0xebc88" in output
 
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0x80bd0" in output
+    # Check if rsi is a valid argv
+    gdb.execute("set $rsi=argv")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0xebc88" in output
 
-        # Check if rcx is readable, (u64)(xmm0 >> 64) is NULL
-        gdb.execute("set $rcx=buf+0x500")
-        gdb.execute("set $xmm0.uint128=0x0")
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0x80bd0" in output
+    # Check if rdx is a valid envp
+    gdb.execute("set $rdx=envp")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0xebc88" in output
 
-        # Check if rcx is readable, (u64)(xmm0 >> 64) is readable, [rsp+0x70] is readable
-        gdb.execute("set $xmm0.v2_int64[1]=buf+0x500")
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 0 SAT gadgets" in output
-        assert "Found 1 UNKNOWN gadgets" in output
-        assert "0x80bd0" in output
+    # Make 0x80bd0 satisfiable and 0xebc88 unsatisfiable
+    gdb.execute("set $rcx=0")
+    gdb.execute("set *(unsigned long*)($rsp+0x70)=0")
+    gdb.execute("set $rbx=buf+0x500")
+    gdb.execute("set $rdx=buf+0x500")
+    gdb.execute("set $rbp=0")
 
-        # Should exclude unknown gadgets
-        output = gdb.execute("onegadget --no-unknown --verbose", to_string=True)
-        assert "0x80bd0" not in output
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0x80bd0" in output
 
-        # Make 0x80bd0 satisfiable again
-        gdb.execute("set $rcx=0")
+    # Check if rcx is readable, (u64)(xmm0 >> 64) is NULL
+    gdb.execute("set $rcx=buf+0x500")
+    gdb.execute("set $xmm0.uint128=0x0")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0x80bd0" in output
 
-        # Check if (s32)[rdx+0x4] <= 0
-        gdb.execute("set *(int*)($rdx+0x4)=-1")
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0x80bd0" in output
+    # Check if rcx is readable, (u64)(xmm0 >> 64) is readable, [rsp+0x70] is readable
+    gdb.execute("set $xmm0.v2_int64[1]=buf+0x500")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 0 SAT gadgets" in output
+    assert "Found 1 UNKNOWN gadgets" in output
+    assert "0x80bd0" in output
+
+    # Should exclude unknown gadgets
+    output = gdb.execute("onegadget --no-unknown --verbose", to_string=True)
+    assert "0x80bd0" not in output
+
+    # Make 0x80bd0 satisfiable again
+    gdb.execute("set $rcx=0")
+
+    # Check if (s32)[rdx+0x4] <= 0
+    gdb.execute("set *(int*)($rdx+0x4)=-1")
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0x80bd0" in output
 
 
 @pytest.mark.requires("debugger:gdb", "procfs", "libc", os="linux", arch="x86_64")
 async def test_find_i386_onegadget(ctrl: Controller) -> None:
-    import gdb
-
-    import pwndbg.libc
-
     await ctrl.launch(I386_BINARY)
     await ctrl.execute("break break_here")
     await ctrl.cont()
@@ -149,48 +149,56 @@ async def test_find_i386_onegadget(ctrl: Controller) -> None:
         patch("shutil.which", return_value="one_gadget"),
         patch("subprocess.check_output", return_value=I386_ONEGADGET_OUTPUT),
     ):
-        # TODO: Find a proper way to test every possible constraint
-        # TODO: Check correctness of the verbose output
+        _check_i386_onegadget()
 
-        # Make all gadgets unsatisfiable
-        gdb.execute("set $ebx=$esi=$eax=0xdeadbeaf")
-        gdb.execute("set $saved_ebp=$ebp")
-        gdb.execute("set $ebp=0xdeadbeaf")
 
-        # Run onegadget
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 0 SAT gadgets" in output
-        assert "Found 2 UNSAT gadgets" in output
-        assert "Found 0 UNKNOWN gadgets" in output
-        assert "0xdeee3" not in output
-        assert "0x172951" not in output
+def _check_i386_onegadget() -> None:
+    import gdb
 
-        # Should show unsatisfiable gadgets
-        output = gdb.execute("onegadget --show-unsat --verbose", to_string=True)
-        assert "0xdeee3" in output
-        assert "0x172951" in output
+    import pwndbg.libc
 
-        # Make 0x172951 satisfiable
-        glibc_got_plt = pwndbg.libc.section_address_by_name(".got.plt")
-        gdb.execute(f"set $esi={glibc_got_plt}")
-        gdb.execute("set $eax=0")
+    # TODO: Find a proper way to test every possible constraint
+    # TODO: Check correctness of the verbose output
 
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0x172951" in output
+    # Make all gadgets unsatisfiable
+    gdb.execute("set $ebx=$esi=$eax=0xdeadbeaf")
+    gdb.execute("set $saved_ebp=$ebp")
+    gdb.execute("set $ebp=0xdeadbeaf")
 
-        # Make 0x172951 unsatisfiable again
-        gdb.execute("set $esi=$eax=0xdeadbeaf")
+    # Run onegadget
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 0 SAT gadgets" in output
+    assert "Found 2 UNSAT gadgets" in output
+    assert "Found 0 UNKNOWN gadgets" in output
+    assert "0xdeee3" not in output
+    assert "0x172951" not in output
 
-        # Make 0xdeee3 satisfiable
-        gdb.execute(f"set $ebx={glibc_got_plt}")
-        gdb.execute("set $ebp=$saved_ebp")
-        gdb.execute("set *(void**)($ebp-0x30)=0")
-        gdb.execute("set *(void**)($ebp-0x2c)=envp")
+    # Should show unsatisfiable gadgets
+    output = gdb.execute("onegadget --show-unsat --verbose", to_string=True)
+    assert "0xdeee3" in output
+    assert "0x172951" in output
 
-        output = gdb.execute("onegadget --verbose", to_string=True)
-        assert "Found 1 SAT gadgets" in output
-        assert "0xdeee3" in output
+    # Make 0x172951 satisfiable
+    glibc_got_plt = pwndbg.libc.section_address_by_name(".got.plt")
+    gdb.execute(f"set $esi={glibc_got_plt}")
+    gdb.execute("set $eax=0")
+
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0x172951" in output
+
+    # Make 0x172951 unsatisfiable again
+    gdb.execute("set $esi=$eax=0xdeadbeaf")
+
+    # Make 0xdeee3 satisfiable
+    gdb.execute(f"set $ebx={glibc_got_plt}")
+    gdb.execute("set $ebp=$saved_ebp")
+    gdb.execute("set *(void**)($ebp-0x30)=0")
+    gdb.execute("set *(void**)($ebp-0x2c)=envp")
+
+    output = gdb.execute("onegadget --verbose", to_string=True)
+    assert "Found 1 SAT gadgets" in output
+    assert "0xdeee3" in output
 
 
 @pytest.mark.requires("debugger:gdb", "procfs", "libc", os="linux", arch="x86_64")

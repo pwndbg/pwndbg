@@ -43,7 +43,7 @@ A test runs in a *cell*: a debugger x a target x a profile.
 ### Shared debugger tests
 
 The 244 test functions from the former 59 shared debugger modules now live
-here. Module and function names are preserved, except
+here. Test function names are preserved, except
 `test_next_command_doesnt_freeze_crashed_binary`, which was already in
 `test_process_features.py`. The tests use no legacy runner or helper imports.
 Program sources remain in `testsnew/fixtures/programs`; the migrated DBG, GDB and

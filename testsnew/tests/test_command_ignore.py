@@ -5,10 +5,11 @@ import pytest
 from testsnew.binaries import bins
 from testsnew.debugger import Controller
 
+pytestmark = pytest.mark.requires("debugger:gdb")
+
 REFERENCE_BINARY = bins.reference_binary
 
 
-@pytest.mark.requires("debugger:gdb")
 async def test_command_ignore_no_breakpoint_set(ctrl: Controller) -> None:
     import gdb
 
@@ -16,7 +17,6 @@ async def test_command_ignore_no_breakpoint_set(ctrl: Controller) -> None:
     assert out == "No breakpoints set.\n"
 
 
-@pytest.mark.requires("debugger:gdb")
 async def test_command_ignore_no_breakpoint_set_remove(ctrl: Controller) -> None:
     import gdb
 
@@ -27,7 +27,6 @@ async def test_command_ignore_no_breakpoint_set_remove(ctrl: Controller) -> None
     assert out == "No breakpoints set.\n"
 
 
-@pytest.mark.requires("debugger:gdb")
 async def test_command_ignore_no_breakpoint_found(ctrl: Controller) -> None:
     import gdb
 
@@ -57,7 +56,6 @@ async def test_command_ignore_breakpoint_last_found_one(ctrl: Controller) -> Non
     assert pwndbg.aglib.proc.alive()
 
 
-@pytest.mark.requires("debugger:gdb")
 async def test_command_ignore_breakpoint_last_found_two(ctrl: Controller) -> None:
     import gdb
 
@@ -69,7 +67,6 @@ async def test_command_ignore_breakpoint_last_found_two(ctrl: Controller) -> Non
     assert out == "Will ignore next 15 crossings of breakpoint 2.\n"
 
 
-@pytest.mark.requires("debugger:gdb")
 async def test_command_ignore_breakpoint_last_negative(ctrl: Controller) -> None:
     import gdb
 

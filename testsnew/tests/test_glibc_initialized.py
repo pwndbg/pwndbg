@@ -31,16 +31,16 @@ async def test_glibc_initialized_flag(ctrl: Controller, libc: Libc) -> None:
 
     flag = pwndbg.aglib.symbol.lookup_symbol_addr("__malloc_initialized")
     assert flag is not None
-    original = pwndbg.aglib.memory.read(flag, 4)
-    assert original[0] == 1, "The fixture must initialize malloc before stopping"
+    original = bytes(pwndbg.aglib.memory.read(flag, 4))
+    assert original[0] == 1, "The fixture has already allocated real glibc heap chunks"
 
-    # Keep the real bool unchanged. On these little-endian targets, unrelated
-    # bytes after it must not make an initialized heap look uninitialized.
     try:
-        pwndbg.aglib.memory.write(flag + 1, b"\xff" * 3)
+        # Keep the real bool unchanged. Unrelated bytes after it must not
+        # make an initialized heap look uninitialized through a signed read.
+        pwndbg.aglib.memory.write(flag + 1, b"\xff\xff\xff")
         assert pwndbg.aglib.heap.glibc.GlibcHeap().is_initialized()
     finally:
-        # Restore adjacent libc data before the inferior can execute again.
+        # Restore neighboring libc data before the inferior can run again.
         pwndbg.aglib.memory.write(flag + 1, original[1:])
 
-    assert pwndbg.aglib.memory.read(flag, 4) == original
+    assert bytes(pwndbg.aglib.memory.read(flag, 4)) == original

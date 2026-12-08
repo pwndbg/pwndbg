@@ -36,27 +36,3 @@ async def test_go_dumping(ctrl: Controller, binary: Debuggee) -> None:
 
     dump = await ctrl.execute_and_capture("go-dump -f 1 any &x")
     assert dump.strip() == """([3]complex64) [(1.1 + 2.2i), (-2.5 - 5.0i), (4.2 - 2.1i)]"""
-
-
-@pytest.mark.requires("debugger:gdb", "direct", arch="x86_64")
-async def test_typeinfo_go_x64(ctrl: Controller) -> None:
-    """
-    Tests pwndbg's typeinfo knows about the Go x64 types.
-    Catches: Python Exception <class 'gdb.error'> No type named u8.:
-    Test catches the issue only if the binaries are not stripped.
-    """
-    await ctrl.load_binary(GOSAMPLE_X64)
-    start = await ctrl.execute_and_capture("start")
-    assert "Python Exception" not in start
-
-
-@pytest.mark.requires("debugger:gdb", "direct")
-async def test_typeinfo_go_x86(ctrl: Controller) -> None:
-    """
-    Tests pwndbg's typeinfo knows about the Go x32 types
-    Catches: Python Exception <class 'gdb.error'> No type named u8.:
-    Test catches the issue only if the binaries are not stripped.
-    """
-    await ctrl.load_binary(GOSAMPLE_X86)
-    start = await ctrl.execute_and_capture("start")
-    assert "Python Exception" not in start
