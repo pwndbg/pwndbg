@@ -84,6 +84,8 @@ from .qemu_recipes import qemu_reference_riscv64 as qemu_reference_riscv64
 from .recipes import crash_simple as crash_simple
 from .recipes import div_zero as div_zero
 from .recipes import heap_malloc_chunk as heap_malloc_chunk
+from .recipes import kernel_compound_head as kernel_compound_head
+from .recipes import kernel_list as kernel_list
 from .recipes import memory as memory
 from .recipes import multiple_threads as multiple_threads
 from .recipes import reference_binary as reference_binary

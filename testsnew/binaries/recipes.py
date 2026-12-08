@@ -20,6 +20,8 @@ CFLAGS = (
 )
 
 reference_binary = Binary("reference-binary", "reference-binary.native.c", CFLAGS)
+kernel_list = Binary("kernel_list", "kernel_list.native.c", CFLAGS)
+kernel_compound_head = Binary("kernel_compound_head", "kernel_compound_head.native.c", CFLAGS)
 div_zero = Binary(
     "div_zero",
     "div_zero.native.c",

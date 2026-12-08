@@ -4,12 +4,11 @@ import cProfile
 
 import pytest
 
-from ....host import Controller
-from . import get_binary
-from . import launch_to
-from . import pwndbg_test
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
+from testsnew.debugger import launch_to
 
-KERNEL_LIST_BINARY = get_binary("kernel_list.native.out")
+KERNEL_LIST_BINARY = bins.kernel_list
 
 
 @pytest.mark.parametrize(
@@ -20,7 +19,6 @@ KERNEL_LIST_BINARY = get_binary("kernel_list.native.out")
     ],
     ids=["link-first", "link-after-value"],
 )
-@pwndbg_test
 async def test_kernel_list_traversal(
     ctrl: Controller, head_name: str, typename: str, entries_name: str
 ) -> None:
@@ -49,7 +47,6 @@ async def test_kernel_list_traversal(
         assert load_calls == [1]
 
 
-@pwndbg_test
 async def test_kernel_list_empty_needs_no_metadata(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.aglib.kernel.macros import for_each_entry
@@ -69,7 +66,6 @@ async def test_kernel_list_empty_needs_no_metadata(ctrl: Controller) -> None:
     ],
     ids=["type", "field"],
 )
-@pwndbg_test
 async def test_kernel_list_missing_metadata(
     ctrl: Controller, typename: str, field: str, message: str
 ) -> None:

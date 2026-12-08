@@ -2,19 +2,17 @@ from __future__ import annotations
 
 import pytest
 
-from ....host import Controller
-from . import get_binary
-from . import launch_to
-from . import pwndbg_test
+from testsnew.binaries import bins
+from testsnew.debugger import Controller
+from testsnew.debugger import launch_to
 
 
 @pytest.mark.parametrize("page_index,head_index", [(0, 0), (1, 0), (2, 0), (4, 4)])
-@pwndbg_test
 async def test_kernel_compound_head(ctrl: Controller, page_index: int, head_index: int) -> None:
     import pwndbg
     from pwndbg.aglib.kernel.macros import compound_head
 
-    await launch_to(ctrl, get_binary("kernel_compound_head.native.out"), "break_here")
+    await launch_to(ctrl, bins.kernel_compound_head, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     page = frame.evaluate_expression(f"pages[{page_index}]")
