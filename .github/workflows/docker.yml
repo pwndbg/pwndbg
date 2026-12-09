@@ -108,8 +108,8 @@ jobs:
 
             set +e
             echo "Running process tests on GDB and LLDB in parallel; results follow after both finish."
-            $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!
-            $UV_RUN_TEST python -m testsnew -j 4 -d lldb --profile process/direct > /tmp/dbg-lldb.log 2>&1 & dbg_lldb_pid=$!
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d gdb --profile process/direct > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d lldb --profile process/direct > /tmp/dbg-lldb.log 2>&1 & dbg_lldb_pid=$!
             wait $dbg_gdb_pid; dbg_gdb_exit=$?
             wait $dbg_lldb_pid; dbg_lldb_exit=$?
             set -e
@@ -203,9 +203,9 @@ jobs:
 
             set +e
             echo "Running generic tests on gdb, generic tests on lldb, and cross-arch tests at the same time. This should take ~6-9 minutes, results outputted at the end..."
-            $UV_RUN_TEST python -m testsnew --tier qemu-user -j 4 "test_qemu_" > /tmp/cross.log 2>&1 & cross_pid=$!
-            $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!
-            $UV_RUN_TEST python -m testsnew -j 4 -d lldb --profile process/direct > /tmp/dbg-lldb.log 2>&1 & dbg_lldb_pid=$!
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh --tier qemu-user -j 4 "test_qemu_" > /tmp/cross.log 2>&1 & cross_pid=$!
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d gdb --profile process/direct > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d lldb --profile process/direct > /tmp/dbg-lldb.log 2>&1 & dbg_lldb_pid=$!
             wait $cross_pid; cross_exit=$?
             wait $dbg_gdb_pid; dbg_gdb_exit=$?
             wait $dbg_lldb_pid; dbg_lldb_exit=$?

@@ -43,6 +43,7 @@ jobs:
         with:
           filters: |
             relevant:
+              - 'tests.sh'
               - 'pwndbg/aglib/heap/**'
               - 'pwndbg/aglib/dt.py'
               - 'pwndbg/libc/**'
@@ -243,7 +244,7 @@ jobs:
             echo "Running ${{ matrix.libc }} multi-version tests..."
             # Initialize the shared libpython symlink before parallel GDB starts.
             $UV_RUN_TEST gdb --batch --nx
-            $UV_RUN_TEST python -m testsnew -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
+            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
           '
 
   create-manifest:

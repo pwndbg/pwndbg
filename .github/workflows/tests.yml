@@ -89,7 +89,7 @@ jobs:
         run: |
           # Use Nix Python dependencies and resolve pwndbg to the Nix GDB package.
           export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
-          ./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb --profile process/direct
+          TESTSNEW_PYTHON=./result-lldb-env/bin/python3 ./tests.sh -j 4 -d gdb --profile process/direct
 
       - name: Run cross-arch tests
         if: matrix.type == 'qemu-user-tests'
@@ -97,7 +97,7 @@ jobs:
           PWNDBG_NO_AUTOUPDATE: '1'
         run: |
           export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
-          ./result-lldb-env/bin/python3 -m testsnew --tier qemu-user -j 4 'test_qemu_'
+          TESTSNEW_PYTHON=./result-lldb-env/bin/python3 ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 
       - name: Download QEMU images
         if: matrix.type == 'qemu-system-tests'
@@ -119,7 +119,7 @@ jobs:
           status=0
           for debugger in gdb lldb; do
             for target in aarch64-linux x86_64-linux; do
-              ./result-lldb-env/bin/python3 -m testsnew -j 4 -d "$debugger" \
+              TESTSNEW_PYTHON=./result-lldb-env/bin/python3 ./tests.sh -j 4 -d "$debugger" \
                 --profile kernel/qemu --target "$target" || status=1
             done
           done
@@ -170,7 +170,7 @@ jobs:
       - name: Check native debugger launch
         id: native_smoke
         run: |
-          uv run --no-sync python -m testsnew -j 1 -d "${{ matrix.debugger }}" \
+          TESTSNEW_PYTHON=python uv run --no-sync ./tests.sh -j 1 -d "${{ matrix.debugger }}" \
             --profile process/direct --target aarch64-macos \
             'test_basics.py::test_stops_at_symbol$'
 
@@ -233,7 +233,7 @@ jobs:
 
       - name: Run native tests
         run: |
-          uv run --no-sync python -m testsnew -j 3 -d "${{ matrix.debugger }}" \
+          TESTSNEW_PYTHON=python uv run --no-sync ./tests.sh -j 3 -d "${{ matrix.debugger }}" \
             --profile process/direct --target aarch64-macos
 
   qemu-system-tests:
@@ -283,5 +283,5 @@ jobs:
           # LLDB cells also use GDB to boot the guest. Initialize its libpython
           # symlink once before parallel workers start either debugger.
           gdb --batch --nx
-          python -m testsnew -j 4 -d "${{ matrix.debugger }}" \
+          TESTSNEW_PYTHON=python ./tests.sh -j 4 -d "${{ matrix.debugger }}" \
             --profile kernel/qemu --target "${{ matrix.target }}"
