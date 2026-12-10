@@ -254,6 +254,9 @@ jobs:
         run: |
           ./setup.sh
           ./setup-dev.sh
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          # GDB boots guests for both debuggers. Create its libpython symlink before parallel startup.
+          .venv/bin/gdb --batch --nx
 
       - name: Download images
         run: |
@@ -262,11 +265,7 @@ jobs:
       - name: Run kernel tests
         env:
           PWNDBG_NO_AUTOUPDATE: '1'
+          UV_NO_SYNC: '1'
         run: |
-          source .venv/bin/activate
-          # LLDB cells also use GDB to boot the guest. Initialize its libpython
-          # symlink once before parallel workers start either debugger.
-          gdb --batch --nx
-          export UV_NO_SYNC=1
           ./tests.sh -j 4 -d "${{ matrix.debugger }}" \
             --profile kernel/qemu --target "${{ matrix.target }}"
