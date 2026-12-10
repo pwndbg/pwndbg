@@ -17,14 +17,17 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 ./setup.sh              # Install pwndbg
 ./setup-dev.sh          # Setup dev environment with pre-push hooks
 
+# Reuse the test dependencies and debuggers installed by setup-dev.sh
+export UV_NO_SYNC=1
 # Shared process tests (GDB and LLDB)
-uv run --group tests --extra gdb python -m testsnew -j 4
-uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+./tests.sh -j 4
+./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests (12 guest targets)
-uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
+./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests: download images with ./scripts/download-kernel-images.sh first
-uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
+./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
 ./unit-tests.sh                       # Unit tests (no debugger)
+unset UV_NO_SYNC
 
 # Linting
 ./lint.sh              # Run all checks
@@ -44,14 +47,15 @@ uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile 
 ### Running Single Tests
 
 ```bash
+export UV_NO_SYNC=1    # Use the environment prepared by setup-dev.sh
 # Append a filter (matches test IDs by regex)
-uv run --group tests --extra gdb python -m testsnew test_config
-uv run --group tests --extra gdb python -m testsnew heap
-uv run --group tests --extra gdb python -m testsnew test_symbol
+./tests.sh test_config
+./tests.sh heap
+./tests.sh test_symbol
 
 # Other useful options: -v (verbose), -s (serial), -p (pdb on failure)
 # Use --collect-only to inspect cases and skip reasons
-# See python -m testsnew --help
+# See ./tests.sh --help
 
 # For debugging cross-arch: see docs/contributing/testing-crossarch.md
 ```
@@ -174,8 +178,8 @@ async def test_my_feature(ctrl: Controller) -> None:
     assert "expected" in result
 ```
 
-Run with `uv run --group tests --extra gdb python -m testsnew test_my_feature`,
-then repeat with `--extra lldb` and `-d lldb`.
+Run with `./tests.sh test_my_feature`, then repeat with
+`./tests.sh -d lldb test_my_feature`.
 
 The runner supplies `ctrl`; no `@pwndbg_test` decorator is needed. Use its shared
 methods (`cont`, `select_frame`, `break_at_source`) for debugger operations.

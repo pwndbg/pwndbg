@@ -29,6 +29,7 @@ qemu_basic = Binary(
     static=False,
     arch_flags={"s390x": ("-mcpu=z13",)},
 )
+
 qemu_reference_aarch64 = Binary(
     "qemu-reference-aarch64",
     "reference-binary.aarch64.c",
@@ -37,6 +38,7 @@ qemu_reference_aarch64 = Binary(
     arches=frozenset({"aarch64"}),
     static=False,
 )
+
 qemu_reference_riscv64 = Binary(
     "qemu-reference-riscv64",
     "reference-binary.riscv64.c",

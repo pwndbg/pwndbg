@@ -19,21 +19,56 @@ CFLAGS = (
     "-w",
 )
 
-reference_binary = Binary("reference-binary", "reference-binary.native.c", CFLAGS)
-kernel_list = Binary("kernel_list", "kernel_list.native.c", CFLAGS)
-kernel_compound_head = Binary("kernel_compound_head", "kernel_compound_head.native.c", CFLAGS)
+reference_binary = Binary(
+    "reference-binary",
+    "reference-binary.native.c",
+    CFLAGS,
+)
+
+kernel_list = Binary(
+    "kernel_list",
+    "kernel_list.native.c",
+    CFLAGS,
+)
+
+kernel_compound_head = Binary(
+    "kernel_compound_head",
+    "kernel_compound_head.native.c",
+    CFLAGS,
+)
+
 div_zero = Binary(
     "div_zero",
     "div_zero.native.c",
     ("-g", "-ggdb", "-O0", "-gdwarf-4", "-fsanitize-trap=undefined", "-Wno-division-by-zero"),
     oses=frozenset({"linux"}),
 )
-memory = Binary("memory", "memory.native.c", CFLAGS)
-search_memory = Binary("search_memory", "search_memory.native.c", CFLAGS)
-telescope_binary = Binary("telescope_binary", "telescope_binary.native.c", CFLAGS)
-multiple_threads = Binary(
-    "multiple_threads", "multiple_threads.native.c", ("-g", "-O0"), libs=("-pthread", "-lpthread")
+
+memory = Binary(
+    "memory",
+    "memory.native.c",
+    CFLAGS,
 )
+
+search_memory = Binary(
+    "search_memory",
+    "search_memory.native.c",
+    CFLAGS,
+)
+
+telescope_binary = Binary(
+    "telescope_binary",
+    "telescope_binary.native.c",
+    CFLAGS,
+)
+
+multiple_threads = Binary(
+    "multiple_threads",
+    "multiple_threads.native.c",
+    ("-g", "-O0"),
+    libs=("-pthread", "-lpthread"),
+)
+
 crash_simple = Binary(
     "crash_simple",
     "crash_simple.native.c",
@@ -42,6 +77,7 @@ crash_simple = Binary(
     # linker looks for `_main` unless told otherwise.
     os_flags={"macos": ("-Wl,-e,__start",)},
 )
+
 heap_malloc_chunk = Binary(
     "heap_malloc_chunk",
     "heap_malloc_chunk.native.c",

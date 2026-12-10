@@ -18,9 +18,21 @@ _LINUX = frozenset({"linux"})
 _THREADS = ("-pthread", "-lpthread")
 
 heap_malloc_chunk_dump = Binary(
-    "heap_malloc_chunk_dump", "heap_malloc_chunk_dump.native.c", CFLAGS, libs=_THREADS, oses=_LINUX
+    "heap_malloc_chunk_dump",
+    "heap_malloc_chunk_dump.native.c",
+    CFLAGS,
+    libs=_THREADS,
+    oses=_LINUX,
 )
-heap_bins = Binary("heap_bins", "heap_bins.native.c", CFLAGS, libs=_THREADS, oses=_LINUX)
+
+heap_bins = Binary(
+    "heap_bins",
+    "heap_bins.native.c",
+    CFLAGS,
+    libs=_THREADS,
+    oses=_LINUX,
+)
+
 heap_find_fake_fast = Binary(
     "heap_find_fake_fast",
     "heap_find_fake_fast.native.c",
@@ -29,16 +41,37 @@ heap_find_fake_fast = Binary(
     oses=_LINUX,
     arches=frozenset({"x86_64"}),
 )
+
 heap_glibc_2_43 = Binary(
-    "heap_glibc_2_43", "heap_glibc2.43.native.c", CFLAGS, libs=_THREADS, oses=_LINUX
+    "heap_glibc_2_43",
+    "heap_glibc2.43.native.c",
+    CFLAGS,
+    libs=_THREADS,
+    oses=_LINUX,
 )
+
 heap_vis = Binary(
-    "heap_vis", "heap_vis.native.c", (*CFLAGS, "-Wno-nonnull"), libs=_THREADS, oses=_LINUX
+    "heap_vis",
+    "heap_vis.native.c",
+    (*CFLAGS, "-Wno-nonnull"),
+    libs=_THREADS,
+    oses=_LINUX,
 )
-initialized_heap = Binary("initialized_heap", "initialized_heap.native.c", CFLAGS, oses=_LINUX)
+
+initialized_heap = Binary(
+    "initialized_heap",
+    "initialized_heap.native.c",
+    CFLAGS,
+    oses=_LINUX,
+)
+
 heap_tracker_symbols = Binary(
-    "heap_tracker_symbols", "heap_tracker_symbols.native.c", CFLAGS, oses=_LINUX
+    "heap_tracker_symbols",
+    "heap_tracker_symbols.native.c",
+    CFLAGS,
+    oses=_LINUX,
 )
+
 heap_bugs = Binary(
     "heap_bugs",
     "heap_bugs.x86-64.c",
@@ -47,7 +80,13 @@ heap_bugs = Binary(
     arches=frozenset({"x86_64"}),
 )
 
-heap_musl = Binary("heap_musl", "heap_musl.native.c", ("-g3", "-O0"), oses=_LINUX)
+heap_musl = Binary(
+    "heap_musl",
+    "heap_musl.native.c",
+    ("-g3", "-O0"),
+    oses=_LINUX,
+)
+
 heap_musl_dyn = Binary(
     "heap_musl_dyn",
     "heap_musl.native.c",
@@ -56,6 +95,7 @@ heap_musl_dyn = Binary(
     static=False,
     oses=_LINUX,
 )
+
 heap_musl_static = Binary(
     "heap_musl_static",
     "heap_musl.native.c",
@@ -64,6 +104,7 @@ heap_musl_static = Binary(
     static=True,
     oses=_LINUX,
 )
+
 heap_musl_static_stripped = Binary(
     "heap_musl_static_stripped",
     "heap_musl.native.c",
@@ -111,6 +152,7 @@ heap_jemalloc_extent_info = Binary(
     arches=frozenset({"x86_64"}),
     requirements=(_jemalloc_available,),
 )
+
 heap_jemalloc_heap = Binary(
     "heap_jemalloc_heap",
     "heap_jemalloc_heap.native.c",
