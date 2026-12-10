@@ -70,6 +70,9 @@ jobs:
         if: matrix.type == 'qemu-system-tests' || matrix.type == 'qemu-user-tests' || matrix.type == 'tests'
         run: |
           nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
+          # Paths are prepended in reverse order so the GDB launcher takes precedence.
+          printf '%s\n' "$PWD/result-lldb-env/bin" "$PWD/result/bin" >> "$GITHUB_PATH"
+          printf '%s\n' "TESTSNEW_PYTHON=$PWD/result-lldb-env/bin/python3" "PWNDBG_NO_AUTOUPDATE=1" >> "$GITHUB_ENV"
 
       # We set `kernel.yama.ptrace_scope=0` for `attachp` command tests
       - name: Setup
@@ -84,21 +87,12 @@ jobs:
 
       - name: Run GDB Tests
         if: matrix.type == 'tests'
-        env:
-          PWNDBG_NO_AUTOUPDATE: '1'
-          TESTSNEW_PYTHON: ./result-lldb-env/bin/python3
         run: |
-          # Use Nix Python dependencies and resolve pwndbg to the Nix GDB package.
-          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
           ./tests.sh -j 4 -d gdb --profile process/direct
 
       - name: Run cross-arch tests
         if: matrix.type == 'qemu-user-tests'
-        env:
-          PWNDBG_NO_AUTOUPDATE: '1'
-          TESTSNEW_PYTHON: ./result-lldb-env/bin/python3
         run: |
-          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
           ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 
       - name: Download QEMU images
@@ -109,16 +103,11 @@ jobs:
       - name: Check kernel images
         if: matrix.type == 'qemu-system-tests'
         run: |
-          ./result-lldb-env/bin/python3 -m testsnew.binaries.kernel
+          "$TESTSNEW_PYTHON" -m testsnew.binaries.kernel
 
       - name: Run kernel tests
         if: matrix.type == 'qemu-system-tests'
-        env:
-          PWNDBG_NO_AUTOUPDATE: '1'
-          TESTSNEW_PYTHON: ./result-lldb-env/bin/python3
         run: |
-          # LLDB uses this Python environment; GDB and early boot use the GDB package.
-          export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
           status=0
           for debugger in gdb lldb; do
             for target in aarch64-linux x86_64-linux; do
