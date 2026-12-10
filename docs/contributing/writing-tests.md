@@ -7,7 +7,7 @@
 
 Pwndbg has userspace, cross-architecture, Linux kernel and unit tests.
 All debugger tests live in [`testsnew/tests`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/tests).
-Debugger-independent unit tests remain in [`tests/unit_tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests/unit_tests).
+Debugger-independent unit tests live in [`testsnew/unit_tests`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/unit_tests).
 
 The **userspace tests** encompass most of the Pwndbg testing suite. If your tests do not belong in any of the other
 categories, they should go here. We run the same tests under both GDB and LLDB, and thus they use an abstraction layer to
@@ -39,13 +39,17 @@ The **Linux kernel tests** use QEMU-system emulation and live in
 [`testsnew/kernels.toml`](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/kernels.toml).
 
 The **unit tests** are not run from within a debugger, but rather directly with pytest. They are located
-in the [`./tests/unit_tests/`](https://github.com/pwndbg/pwndbg/tree/dev/tests/unit_tests)
+in the [`./testsnew/unit_tests/`](https://github.com/pwndbg/pwndbg/tree/dev/testsnew/unit_tests)
 directory.
 
 Append a test-name regular expression to select cases. Use `-j 4` for four parallel
 cases, `--collect-only` to inspect collection and skips, and `-p` to debug failures
 serially. See `./tests.sh --help` and the
 [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for all options.
+
+Use `./tests.sh --coverage` (or `--cov`) to collect Python coverage from the
+debugger tests. Run `uv run --no-sync coverage combine` followed by
+`uv run --no-sync coverage report` to view the result.
 
 ## Writing tests
 

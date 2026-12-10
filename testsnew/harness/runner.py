@@ -29,6 +29,7 @@ from . import paths
 from . import probes
 from .collect import Case
 from .collect import collect
+from .coverage import COVERAGE_ENV
 from .model import CELL_ENV
 from .model import Cell
 from .model import Target
@@ -66,6 +67,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "-v", "--verbose", action="store_true", help="show the output of every test"
     )
     parser.add_argument("--collect-only", action="store_true")
+    parser.add_argument(
+        "-c", "--cov", "--coverage", action="store_true", help="collect Python coverage"
+    )
     parser.add_argument("--list", action="store_true", help="list the profiles and tiers")
     return parser.parse_args(argv)
 
@@ -138,7 +142,7 @@ def run_cell(cell: Cell, args: argparse.Namespace) -> bool:
     lock = threading.Lock()
 
     def run_one(case: Case) -> None:
-        result = run_case(cell, case, timeout, args.pdb)
+        result = run_case(cell, case, timeout, args.pdb, coverage=args.cov)
         with lock:
             results[case.nodeid] = result
             print_result(case.nodeid, result, args.verbose)
@@ -155,7 +159,9 @@ def run_cell(cell: Cell, args: argparse.Namespace) -> bool:
     return report(cell, results, build_failures, time.monotonic() - started)
 
 
-def run_case(cell: Cell, case: Case, timeout: float, pdb: bool) -> Result:
+def run_case(
+    cell: Cell, case: Case, timeout: float, pdb: bool, *, coverage: bool = False
+) -> Result:
     if case.skip_reason is not None:
         return Result("skipped", case.skip_reason)
 
@@ -175,6 +181,8 @@ def run_case(cell: Cell, case: Case, timeout: float, pdb: bool) -> Result:
             env["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
         if pdb:
             env["TESTSNEW_PDB"] = "1"
+        if coverage:
+            env[COVERAGE_ENV] = "1"
         argv = debugger_argv(cell.debugger)
         started = time.monotonic()
         process = subprocess.Popen(

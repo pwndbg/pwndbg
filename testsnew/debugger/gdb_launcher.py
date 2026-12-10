@@ -19,6 +19,7 @@ import pytest
 
 from .. import debugger
 from ..harness import paths
+from ..harness.coverage import case_coverage
 from ..harness.model import current_cell
 from . import Controller
 from . import Debuggee
@@ -172,7 +173,8 @@ pytest_args = [
 if os.environ.get("TESTSNEW_PDB") == "1":
     pytest_args.append("--pdb")
 
-status = pytest.main(pytest_args)
+with case_coverage():
+    status = pytest.main(pytest_args)
 
 # os._exit: sys.exit would make GDB detach, and gdbinit may have replaced it anyway.
 sys.stdout.flush()

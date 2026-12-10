@@ -24,9 +24,5 @@ testsnew/fixtures/libcs/musls
 # ignore QEMU test images (could also be tainted)
 testsnew/fixtures/kernel-images
 
-# Caches left by the former test layout
-tests/binaries
-tests/library/qemu_system/kimages
-
 # ignore .git directory
 .git/

@@ -2,7 +2,7 @@
 
 The runner for all debugger tests: native and remote processes, architecture-specific
 QEMU-user cases, and Linux kernels under GDB and LLDB. Debugger-independent unit
-tests remain in `tests/unit_tests/` and run with `./unit-tests.sh`.
+tests live in `testsnew/unit_tests/` and run with `./unit-tests.sh`.
 
 ```bash
 ./tests.sh                       # GDB, debuggee started by GDB, host target
@@ -29,6 +29,11 @@ pdb, implies `-s`), `-v` (output of every test), `--timeout` (seconds per test
 case, scaled by the profile's `timeout_factor`).
 The kernel profile uses a factor of three: its default limit is 360 seconds,
 including the VM boot and command checks.
+
+Use `./tests.sh --coverage` (also `-c` or `--cov`) to measure Python code
+executed by the selected debugger tests. Each test process writes its data under
+`.cov/`. Run `uv run --no-sync coverage combine` and
+`uv run --no-sync coverage report` to combine and report the results.
 
 On GNU/Linux, collection builds and runs a cached native libc probe with the
 fixture toolchain. This includes `--collect-only`: the probe identifies the libc

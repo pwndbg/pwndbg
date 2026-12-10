@@ -239,7 +239,7 @@ build-backend = "hatchling.build"
 # FIXME
 "pwndbg/gdblib/__init__.py" = ["F401"]
 # magic values are usually fine in tests
-"tests/{library,unit_tests}/**" = ["PLR2004"]
+"testsnew/unit_tests/**" = ["PLR2004"]
 
 [tool.mypy]
 strict_optional = false
@@ -330,4 +330,4 @@ source = ["${SRC_DIR-.}"]
 data_file = ".cov/coverage"
 
 [tool.coverage.report]
-omit = ["tests/*"]
+omit = ["testsnew/*"]

@@ -58,12 +58,12 @@ jobs:
 
       - name: Run linters
         run: |
-          git diff-index --quiet HEAD -- pwndbg tests testsnew
+          git diff-index --quiet HEAD -- pwndbg testsnew
           ./lint.sh
 
       - name: Check test harness
         run: |
-          uv run --all-groups --all-extras mypy --strict testsnew
+          uv run --all-groups --all-extras mypy --strict --exclude '^testsnew/unit_tests/' testsnew
           uv run --group tests python -m pytest -q testsnew/checks
 
       # The PR must not contain any mypy errors
@@ -80,7 +80,7 @@ jobs:
           # mypy command reads setup.cfg or other settings file in this path.
           execute_command: uv run --all-groups --all-extras mypy
           install_types: false
-          target: pwndbg pwndbginit tests testsnew *.py scripts
+          target: pwndbg pwndbginit testsnew *.py scripts
           filter_mode: nofilter
           fail_on_error: true
 
@@ -89,11 +89,12 @@ jobs:
         id: mypy_strict_count
         run: |
           set +e
-          # Compare shared directories; testsnew is checked strictly above.
-          LINT_FILES=(pwndbg pwndbginit tests *.py scripts)
+          # Compare shared source directories and the unit tests on both branches.
+          LINT_FILES=(pwndbg pwndbginit *.py scripts)
+          UNIT_TESTS=testsnew/unit_tests
 
           # Count `mypy --strict --strict-optional` errors on PR branch.
-          uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional "${LINT_FILES[@]}" > mypy_pr.txt 2>&1
+          uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional "${LINT_FILES[@]}" "$UNIT_TESTS" > mypy_pr.txt 2>&1
           PR_ERRORS=$(grep -c "error:" mypy_pr.txt || true)
           echo "pr_count=$PR_ERRORS" >> "$GITHUB_OUTPUT"
           echo "PR mypy (--strict --strict-optional) errors: $PR_ERRORS"
@@ -101,7 +102,10 @@ jobs:
           # Count `mypy --strict --strict-optional` errors on dev branch.
           git fetch origin dev
           git checkout origin/dev
-          uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional "${LINT_FILES[@]}" > mypy_dev.txt 2>&1
+          if [[ ! -d "$UNIT_TESTS" ]]; then
+            UNIT_TESTS=tests/unit_tests
+          fi
+          uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional "${LINT_FILES[@]}" "$UNIT_TESTS" > mypy_dev.txt 2>&1
           DEV_ERRORS=$(grep -c "error:" mypy_dev.txt || true)
           echo "dev_count=$DEV_ERRORS" >> "$GITHUB_OUTPUT"
           echo "Dev mypy (--strict --strict-optional) errors: $DEV_ERRORS"

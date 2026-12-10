@@ -91,10 +91,6 @@ venv/
 # QEMU test images
 /testsnew/fixtures/kernel-images/
 
-# Caches left by the former test layout
-/tests/binaries/
-tests/library/qemu_system/kimages
-
 # VS Code files
 .vscode/
 

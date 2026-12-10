@@ -18,6 +18,7 @@ import pytest
 
 from .. import debugger
 from ..harness import paths
+from ..harness.coverage import case_coverage
 from ..harness.model import current_cell
 from . import Controller
 from . import Debuggee
@@ -204,7 +205,8 @@ def main() -> int:
     ]
     if os.environ.get("TESTSNEW_PDB") == "1":
         pytest_args.append("--pdb")
-    return pytest.main(pytest_args)
+    with case_coverage():
+        return pytest.main(pytest_args)
 
 
 if __name__ == "__main__":

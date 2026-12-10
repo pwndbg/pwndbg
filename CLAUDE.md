@@ -153,7 +153,7 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ## Writing Tests
 
-**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. All debugger suites, including the architecture-specific QEMU-user tests, use this runner. The old `tests/host` and `tests/library` trees and `tests.sh` have been removed; debugger-independent unit tests remain in `tests/unit_tests/`.
+**CRITICAL**: Write new process and kernel tests in `testsnew/tests/` for dual-debugger support (GDB and LLDB). For GDB-only functionality, use `@pytest.mark.requires("debugger:gdb")` there. Run debugger suites, including the architecture-specific QEMU-user tests, with `./tests.sh`. Write debugger-independent unit tests in `testsnew/unit_tests/` and run them with `./unit-tests.sh`.
 
 **Read `docs/contributing/writing-tests.md` for full details.**
 
