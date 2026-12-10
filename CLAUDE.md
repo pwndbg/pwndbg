@@ -47,7 +47,6 @@ unset UV_NO_SYNC
 ### Running Single Tests
 
 ```bash
-export UV_NO_SYNC=1    # Use the environment prepared by setup-dev.sh
 # Append a filter (matches test IDs by regex)
 ./tests.sh -d gdb test_config
 ./tests.sh -d gdb heap
