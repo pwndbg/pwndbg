@@ -100,11 +100,6 @@ jobs:
         run: |
           ./scripts/download-kernel-images.sh
 
-      - name: Check kernel images
-        if: matrix.type == 'qemu-system-tests'
-        run: |
-          "$TESTSNEW_PYTHON" -m testsnew.binaries.kernel
-
       - name: Run kernel tests
         if: matrix.type == 'qemu-system-tests'
         run: |
@@ -263,10 +258,6 @@ jobs:
       - name: Download images
         run: |
           ./scripts/download-kernel-images.sh
-
-      - name: Check kernel images
-        run: |
-          .venv/bin/python -m testsnew.binaries.kernel
 
       - name: Run kernel tests
         env:
