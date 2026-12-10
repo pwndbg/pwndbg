@@ -20,12 +20,12 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 # Reuse the test dependencies and debuggers installed by setup-dev.sh
 export UV_NO_SYNC=1
 # Shared process tests (GDB and LLDB)
-./tests.sh -j 4
+./tests.sh -d gdb -j 4
 ./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests (12 guest targets)
 ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests: download images with ./scripts/download-kernel-images.sh first
-./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
+./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
 ./unit-tests.sh                       # Unit tests (no debugger)
 unset UV_NO_SYNC
 
@@ -49,9 +49,9 @@ unset UV_NO_SYNC
 ```bash
 export UV_NO_SYNC=1    # Use the environment prepared by setup-dev.sh
 # Append a filter (matches test IDs by regex)
-./tests.sh test_config
-./tests.sh heap
-./tests.sh test_symbol
+./tests.sh -d gdb test_config
+./tests.sh -d gdb heap
+./tests.sh -d gdb test_symbol
 
 # Other useful options: -v (verbose), -s (serial), -p (pdb on failure)
 # Use --collect-only to inspect cases and skip reasons
@@ -178,7 +178,7 @@ async def test_my_feature(ctrl: Controller) -> None:
     assert "expected" in result
 ```
 
-Run with `./tests.sh test_my_feature`, then repeat with
+Run with `./tests.sh -d gdb test_my_feature`, then repeat with
 `./tests.sh -d lldb test_my_feature`.
 
 The runner supplies `ctrl`; no `@pwndbg_test` decorator is needed. Use its shared

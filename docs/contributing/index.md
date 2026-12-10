@@ -34,12 +34,12 @@ To run the tests in the same environment as the testing CI, you can use the foll
 Set `UV_NO_SYNC=1` to reuse the test dependencies and debuggers installed in the image.
 ```{.bash .copy}
 # Shared process tests on the container's architecture
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -d gdb -j 4
 docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests on 12 guest targets
 docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 docker compose run --rm ubuntu24.04-mount ./unit-tests.sh
 ```
@@ -75,12 +75,12 @@ uv sync --group tests --extra gdb --extra lldb
 export UV_NO_SYNC=1
 
 # Shared process tests on the host's architecture
-./tests.sh -j 4
+./tests.sh -d gdb -j 4
 ./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests on 12 guest targets
 ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
-./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
+./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 ./unit-tests.sh
 ```

@@ -9,7 +9,7 @@ runs on your host, use QEMU-user. After [preparing the test environment](index.m
 use `./tests.sh` to build the fixture and connect GDB or LLDB to its debug stub:
 
 ```{.bash .copy}
-./tests.sh --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
+./tests.sh -d gdb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
 ./tests.sh -d lldb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
 ```
 
@@ -57,7 +57,7 @@ and optionally a test or kernel-version filter:
 ```{.bash .copy}
 ./scripts/download-kernel-images.sh
 uv run --no-sync python -m testsnew.binaries.kernel
-./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
+./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
 ./tests.sh -j 4 -d lldb --profile kernel/qemu --target x86_64-linux test_kversion
 ```
 

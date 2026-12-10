@@ -5,17 +5,20 @@ QEMU-user cases, and Linux kernels under GDB and LLDB. Debugger-independent unit
 tests live in `testsnew/unit_tests/` and run with `./unit-tests.sh`.
 
 ```bash
-./tests.sh                       # GDB, debuggee started by GDB, host target
+./tests.sh -d gdb                 # GDB, debuggee started by GDB, host target
 ./tests.sh -d lldb tcache         # LLDB, the tests matching "tcache"
-./tests.sh --profile process/gdbserver
-./tests.sh --profile process/qemu-user --target riscv64-linux-musl
-./tests.sh --profile kernel/qemu --target aarch64-linux
+./tests.sh -d gdb --profile process/gdbserver
+./tests.sh -d gdb --profile process/qemu-user --target riscv64-linux-musl
+./tests.sh -d gdb --profile kernel/qemu --target aarch64-linux
 ./tests.sh -d lldb --profile kernel/qemu --target x86_64-linux
 ./tests.sh --tier pr              # every cell of a CI tier this host can run
 ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 ./tests.sh --list                 # profiles and tiers, and why a cell can't run here
 ./tests.sh --collect-only -d lldb
 ```
+
+Select a debugger with `-d gdb` or `-d lldb` for a single matrix cell.
+`--tier` selects debuggers from the matrix. `--list` needs no debugger selection.
 
 `tests.sh` runs from the repository root and automatically enables the `tests`
 dependency group through uv. If you need packaged debuggers, install them with
@@ -30,7 +33,7 @@ case, scaled by the profile's `timeout_factor`).
 The kernel profile uses a factor of three: its default limit is 360 seconds,
 including the VM boot and command checks.
 
-Use `./tests.sh --coverage` (also `-c` or `--cov`) to measure Python code
+Use `./tests.sh -d gdb --coverage` (also `-c` or `--cov`) to measure Python code
 executed by the selected debugger tests. Each test process writes its data under
 `.cov/`. Run `uv run --no-sync coverage combine` and
 `uv run --no-sync coverage report` to combine and report the results.
@@ -65,7 +68,7 @@ sessions or manage local core files also require the `direct` capability, so
 other matrix profiles do not claim to exercise those local sessions.
 
 ```bash
-./tests.sh -j 4 --profile process/direct
+./tests.sh -d gdb -j 4 --profile process/direct
 ./tests.sh -j 4 -d lldb --profile process/direct
 ./tests.sh -d gdb 'test_command_search|test_command_plist'
 ```
@@ -111,7 +114,7 @@ the initial disassembly history the same as in the original suite.
 
 ```bash
 ./tests.sh --tier qemu-user -j 4 'test_qemu_'
-./tests.sh --profile process/qemu-user --target arm-linux-musleabihf test_qemu_arm
+./tests.sh -d gdb --profile process/qemu-user --target arm-linux-musleabihf test_qemu_arm
 ```
 
 ### Kernel tests
@@ -153,7 +156,7 @@ the catalog against Pwndbg's output.
 For a local run, the test ID filter can select two releases from the list.
 
 ```bash
-./tests.sh --profile kernel/qemu --target aarch64-linux '6\.1\.79|6\.6\.18'
+./tests.sh -d gdb --profile kernel/qemu --target aarch64-linux '6\.1\.79|6\.6\.18'
 ```
 
 Each cell needs GDB and the QEMU emulator for its target. The fixtures live in

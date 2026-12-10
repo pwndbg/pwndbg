@@ -51,7 +51,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "filter", nargs="?", default="", help="run the tests whose ID matches this regex"
     )
-    parser.add_argument("-d", "--debugger", choices=("gdb", "lldb"), default="gdb")
+    parser.add_argument(
+        "-d", "--debugger", choices=("gdb", "lldb"), help="required when selecting a single cell"
+    )
     parser.add_argument("--profile", default="process/direct", help="see testsnew/matrix.toml")
     parser.add_argument("--target", help="the target triple of the debuggee (default: the host's)")
     parser.add_argument(
@@ -71,7 +73,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "-c", "--cov", "--coverage", action="store_true", help="collect Python coverage"
     )
     parser.add_argument("--list", action="store_true", help="list the profiles and tiers")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.debugger is None and not (args.tier or args.list):
+        parser.error("select a debugger with -d/--debugger or select a matrix with --tier")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:

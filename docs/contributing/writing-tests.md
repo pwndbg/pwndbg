@@ -26,14 +26,14 @@ async def test_gdb_feature(ctrl: Controller) -> None:
 ```
 
 The **cross-architecture tests** use QEMU-user emulation. Shared tests can run with
-`./tests.sh --profile process/qemu-user --target aarch64-linux-musl`.
+`./tests.sh -d gdb --profile process/qemu-user --target aarch64-linux-musl`.
 The migrated architecture-specific cases live in `testsnew/tests/test_qemu_*.py`
 and currently require GDB. Run all 12 guest targets with
 `./tests.sh --tier qemu-user -j 4 'test_qemu_'`.
 
 The **Linux kernel tests** use QEMU-system emulation and live in
 `testsnew/tests/test_kernel*.py`. Run them with
-`./tests.sh --profile kernel/qemu --target aarch64-linux`, or select
+`./tests.sh -d gdb --profile kernel/qemu --target aarch64-linux`, or select
 `x86_64-linux` and `-d lldb`. Download the images first with
 `./scripts/download-kernel-images.sh`; the versions and variants are listed in
 [`testsnew/kernels.toml`](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/kernels.toml).
@@ -47,7 +47,7 @@ cases, `--collect-only` to inspect collection and skips, and `-p` to debug failu
 serially. See `./tests.sh --help` and the
 [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for all options.
 
-Use `./tests.sh --coverage` (or `--cov`) to collect Python coverage from the
+Use `./tests.sh -d gdb --coverage` (or `--cov`) to collect Python coverage from the
 debugger tests. Run `uv run --no-sync coverage combine` followed by
 `uv run --no-sync coverage report` to view the result.
 
@@ -233,7 +233,7 @@ stage, its `RUN` line (which passes the release tarball's sha256), and its scrat
 
 ```bash
 ./scripts/download-test-libs.sh glibc # or musl (Note: this step needs Docker)
-./tests.sh -j 4 test_heap_glibc_versions
+./tests.sh -d gdb -j 4 test_heap_glibc_versions
 ./tests.sh -j 4 -d lldb test_heap_glibc_versions
 ```
 
