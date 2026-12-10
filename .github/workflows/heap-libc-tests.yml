@@ -236,15 +236,11 @@ jobs:
 
       - name: Run ${{ matrix.libc }} version tests
         run: |
-          docker compose run -T --rm --quiet-pull -v "$(pwd):/pwndbg" ubuntu24.04 bash -c '
-            set -eo pipefail
-            source scripts/common.sh
-            set -u
-            # testsnew builds the binaries needed by the selected libc variants.
+          docker compose run -T --rm --quiet-pull -e UV_NO_SYNC=1 -v "$(pwd):/pwndbg" ubuntu24.04 bash -c '
+            set -euo pipefail
             echo "Running ${{ matrix.libc }} multi-version tests..."
             # Initialize the shared libpython symlink before parallel GDB starts.
-            $UV_RUN_TEST gdb --batch --nx
-            export UV_NO_SYNC=1
+            gdb --batch --nx
             ./tests.sh -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
           '
 
