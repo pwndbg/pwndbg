@@ -17,8 +17,6 @@ Pwndbg is a GDB and LLDB plugin that enhances debugging for low-level software d
 ./setup.sh              # Install pwndbg
 ./setup-dev.sh          # Setup dev environment with pre-push hooks
 
-# Reuse the test dependencies and debuggers installed by setup-dev.sh
-export UV_NO_SYNC=1
 # Shared process tests (GDB and LLDB)
 ./tests.sh -d gdb -j 4
 ./tests.sh -j 4 -d lldb
@@ -27,7 +25,6 @@ export UV_NO_SYNC=1
 # Kernel tests: download images with ./scripts/download-kernel-images.sh first
 ./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
 ./unit-tests.sh                       # Unit tests (no debugger)
-unset UV_NO_SYNC
 
 # Linting
 ./lint.sh              # Run all checks
