@@ -11,9 +11,9 @@ Debugger-independent unit tests remain in [`tests/unit_tests`](https://github.co
 
 The **userspace tests** encompass most of the Pwndbg testing suite. If your tests do not belong in any of the other
 categories, they should go here. We run the same tests under both GDB and LLDB, and thus they use an abstraction layer to
-perform actions like "set a breakpoint" or "continue execution". Run them with
-`uv run --group tests --extra gdb python -m testsnew` and
-`uv run --group tests --extra lldb python -m testsnew -d lldb`.
+perform actions like "set a breakpoint" or "continue execution". After
+[preparing the test environment](index.md#running-without-docker), run them with
+`./tests.sh -d gdb` and `./tests.sh -d lldb`.
 
 These tests are also run on an aarch64 host in the Pwndbg CI, so most of them should be architecture agnostic.
 
@@ -26,14 +26,14 @@ async def test_gdb_feature(ctrl: Controller) -> None:
 ```
 
 The **cross-architecture tests** use QEMU-user emulation. Shared tests can run with
-`python -m testsnew --profile process/qemu-user --target aarch64-linux-musl`.
+`./tests.sh --profile process/qemu-user --target aarch64-linux-musl`.
 The migrated architecture-specific cases live in `testsnew/tests/test_qemu_*.py`
 and currently require GDB. Run all 12 guest targets with
-`python -m testsnew --tier qemu-user -j 4 'test_qemu_'`.
+`./tests.sh --tier qemu-user -j 4 'test_qemu_'`.
 
 The **Linux kernel tests** use QEMU-system emulation and live in
 `testsnew/tests/test_kernel*.py`. Run them with
-`python -m testsnew --profile kernel/qemu --target aarch64-linux`, or select
+`./tests.sh --profile kernel/qemu --target aarch64-linux`, or select
 `x86_64-linux` and `-d lldb`. Download the images first with
 `./scripts/download-kernel-images.sh`; the versions and variants are listed in
 [`testsnew/kernels.toml`](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/kernels.toml).
@@ -44,7 +44,7 @@ directory.
 
 Append a test-name regular expression to select cases. Use `-j 4` for four parallel
 cases, `--collect-only` to inspect collection and skips, and `-p` to debug failures
-serially. See `python -m testsnew --help` and the
+serially. See `./tests.sh --help` and the
 [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for all options.
 
 ## Writing tests
@@ -229,8 +229,8 @@ stage, its `RUN` line (which passes the release tarball's sha256), and its scrat
 
 ```bash
 ./scripts/download-test-libs.sh glibc # or musl (Note: this step needs Docker)
-uv run --group tests --extra gdb python -m testsnew -j 4 test_heap_glibc_versions
-uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb test_heap_glibc_versions
+./tests.sh -j 4 test_heap_glibc_versions
+./tests.sh -j 4 -d lldb test_heap_glibc_versions
 ```
 
 The runner builds these fixtures on demand. Missing optional libraries produce

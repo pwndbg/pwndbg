@@ -5,12 +5,12 @@ Sometimes you want to test or play around with architectures that are not your n
 ## Just a binary
 
 If you want to test a userspace binary on a different architecture while the debugger
-runs on your host, use QEMU-user. The shared test runner builds the fixture and
-connects GDB or LLDB to its debug stub:
+runs on your host, use QEMU-user. After [preparing the test environment](index.md#running-without-docker),
+use `./tests.sh` to build the fixture and connect GDB or LLDB to its debug stub:
 
 ```{.bash .copy}
-uv run --group tests --extra gdb python -m testsnew --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
-uv run --group tests --extra lldb python -m testsnew -d lldb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
+./tests.sh --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
+./tests.sh -d lldb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
 ```
 
 Run these commands on Linux with `qemu-aarch64` installed. For dynamically linked
@@ -56,9 +56,9 @@ and optionally a test or kernel-version filter:
 
 ```{.bash .copy}
 ./scripts/download-kernel-images.sh
-uv run --group tests python -m testsnew.binaries.kernel
-uv run --group tests --extra gdb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
-uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 -d lldb --profile kernel/qemu --target x86_64-linux test_kversion
+uv run --no-sync python -m testsnew.binaries.kernel
+./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
+./tests.sh -j 4 -d lldb --profile kernel/qemu --target x86_64-linux test_kversion
 ```
 
 The catalog is `testsnew/kernels.toml`; the runner boots a fresh QEMU-system VM

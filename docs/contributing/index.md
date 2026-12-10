@@ -31,22 +31,23 @@ It is recommended to enable the pre-push git hook to run the lint if you haven't
 Your PR will not be merged without passing the testing CI. Moreover, it is highly recommended you write a new test or update an existing test whenever adding new functionality to Pwndbg. To see how to do this, check out [Writing tests](writing-tests.md).
 
 To run the tests in the same environment as the testing CI, you can use the following docker commands.
+Set `UV_NO_SYNC=1` to reuse the test dependencies and debuggers installed in the image.
 ```{.bash .copy}
 # Shared process tests on the container's architecture
-docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb python -m testsnew -j 4
-docker compose run --rm ubuntu24.04-mount uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests on 12 guest targets
-docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
-docker compose run --rm ubuntu24.04-mount uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
+docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 docker compose run --rm ubuntu24.04-mount ./unit-tests.sh
 ```
-The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase. `testsnew` builds the program fixtures selected by the tests. Before running kernel tests, download their images with `./scripts/download-kernel-images.sh`; `uv run --group tests python -m testsnew.binaries.kernel` checks that the catalog's images are present.
+The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase. `testsnew` builds the program fixtures selected by the tests. Before running kernel tests, download their images with `./scripts/download-kernel-images.sh`. With the test environment prepared, `uv run --no-sync python -m testsnew.binaries.kernel` checks that the catalog's images are present.
 
 Remove the `-mount` if you want the tests to run from a clean slate (no files are mounted, meaning all binaries are recompiled each time).
 
-To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to the `python -m testsnew` command. Use `--collect-only` to list matching cases and skip reasons. See `python -m testsnew --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options.
+To focus on particular tests, append a regular expression such as `test_command_search` or `test_kversion` to `./tests.sh`. Use `--collect-only` to list matching cases and skip reasons. See `./tests.sh --help` and the [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for profiles, targets and options.
 
 If you want to, you may also [run the tests with nix](#running-tests-with-nix) or [run them bare](#running-without-docker).
 
@@ -57,25 +58,29 @@ nix build .#pwndbg-dev -o result
 nix build .#pwndbg-lldb-dev.meta.pwndbgVenv -o result-lldb-env
 export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
 export PWNDBG_NO_AUTOUPDATE=1
-./result-lldb-env/bin/python3 -m testsnew -j 4 -d gdb
-./result-lldb-env/bin/python3 -m testsnew -j 4 -d lldb
+export TESTSNEW_PYTHON=./result-lldb-env/bin/python3
+./tests.sh -j 4 -d gdb
+./tests.sh -j 4 -d lldb
 ```
 Use the same environment for the cross-architecture matrix:
 ```{.bash .copy}
-./result-lldb-env/bin/python3 -m testsnew --tier qemu-user -j 4 'test_qemu_'
+./tests.sh --tier qemu-user -j 4 'test_qemu_'
 ```
 #### Running without docker
 If you wish to improve Pwndbg support for your distribution (or the testing infrastructure) you may run the testing suite without the docker container.
 
-The commands are analogous to the docker commands.
+Install the test dependencies and packaged debuggers once, then reuse that environment.
 ```{.bash .copy}
+uv sync --group tests --extra gdb --extra lldb
+export UV_NO_SYNC=1
+
 # Shared process tests on the host's architecture
-uv run --group tests --extra gdb python -m testsnew -j 4
-uv run --group tests --extra lldb python -m testsnew -j 4 -d lldb
+./tests.sh -j 4
+./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests on 12 guest targets
-uv run --group tests --extra gdb python -m testsnew --tier qemu-user -j 4 'test_qemu_'
+./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
-uv run --group tests --extra gdb --extra lldb python -m testsnew -j 4 --profile kernel/qemu --target aarch64-linux
+./tests.sh -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 ./unit-tests.sh
 ```
