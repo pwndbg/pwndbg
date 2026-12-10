@@ -31,19 +31,18 @@ It is recommended to enable the pre-push git hook to run the lint if you haven't
 Your PR will not be merged without passing the testing CI. Moreover, it is highly recommended you write a new test or update an existing test whenever adding new functionality to Pwndbg. To see how to do this, check out [Writing tests](writing-tests.md).
 
 To run the tests in the same environment as the testing CI, you can use the following docker commands.
-Set `UV_NO_SYNC=1` to reuse the test dependencies and debuggers installed in the image.
 ```{.bash .copy}
 # Shared process tests on the container's architecture
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -d gdb -j 4
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -j 4 -d lldb
+docker compose run --rm ubuntu24.04-mount ./tests.sh -d gdb -j 4
+docker compose run --rm ubuntu24.04-mount ./tests.sh -j 4 -d lldb
 # Architecture-specific QEMU-user tests on 12 guest targets
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh --tier qemu-user -j 4 'test_qemu_'
+docker compose run --rm ubuntu24.04-mount ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 # Kernel tests (repeat with -d lldb and --target x86_64-linux)
-docker compose run --rm -e UV_NO_SYNC=1 ubuntu24.04-mount ./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
+docker compose run --rm ubuntu24.04-mount ./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux
 # Unit tests
 docker compose run --rm ubuntu24.04-mount ./unit-tests.sh
 ```
-The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase. `testsnew` builds the program fixtures selected by the tests. Before running kernel tests, download their images with `./scripts/download-kernel-images.sh`. With the test environment prepared, `uv run --no-sync python -m testsnew.binaries.kernel` checks that the catalog's images are present.
+The active `pwndbg` directory is mounted, preventing the need for a full rebuild whenever you update the codebase. `testsnew` builds the program fixtures selected by the tests. Before running kernel tests, download their images with `./scripts/download-kernel-images.sh`.
 
 Remove the `-mount` if you want the tests to run from a clean slate (no files are mounted, meaning all binaries are recompiled each time).
 
@@ -69,10 +68,9 @@ Use the same environment for the cross-architecture matrix:
 #### Running without docker
 If you wish to improve Pwndbg support for your distribution (or the testing infrastructure) you may run the testing suite without the docker container.
 
-Install the test dependencies and packaged debuggers once, then reuse that environment.
+Install the test dependencies and packaged debuggers.
 ```{.bash .copy}
 uv sync --group tests --extra gdb --extra lldb
-export UV_NO_SYNC=1
 
 # Shared process tests on the host's architecture
 ./tests.sh -d gdb -j 4

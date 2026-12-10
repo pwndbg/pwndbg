@@ -35,8 +35,8 @@ including the VM boot and command checks.
 
 Use `./tests.sh -d gdb --coverage` (also `-c` or `--cov`) to measure Python code
 executed by the selected debugger tests. Each test process writes its data under
-`.cov/`. Run `uv run --no-sync coverage combine` and
-`uv run --no-sync coverage report` to combine and report the results.
+`.cov/`. Run `uv run --group tests coverage combine` and
+`uv run --group tests coverage report` to combine and report the results.
 
 On GNU/Linux, collection builds and runs a cached native libc probe with the
 fixture toolchain. This includes `--collect-only`: the probe identifies the libc

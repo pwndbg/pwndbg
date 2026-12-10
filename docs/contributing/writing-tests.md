@@ -48,8 +48,8 @@ serially. See `./tests.sh --help` and the
 [runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md) for all options.
 
 Use `./tests.sh -d gdb --coverage` (or `--cov`) to collect Python coverage from the
-debugger tests. Run `uv run --no-sync coverage combine` followed by
-`uv run --no-sync coverage report` to view the result.
+debugger tests. Run `uv run --group tests coverage combine` followed by
+`uv run --group tests coverage report` to view the result.
 
 ## Writing tests
 

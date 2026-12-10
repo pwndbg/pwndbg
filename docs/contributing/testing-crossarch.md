@@ -56,7 +56,6 @@ and optionally a test or kernel-version filter:
 
 ```{.bash .copy}
 ./scripts/download-kernel-images.sh
-uv run --no-sync python -m testsnew.binaries.kernel
 ./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
 ./tests.sh -j 4 -d lldb --profile kernel/qemu --target x86_64-linux test_kversion
 ```
