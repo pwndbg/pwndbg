@@ -244,7 +244,8 @@ jobs:
             echo "Running ${{ matrix.libc }} multi-version tests..."
             # Initialize the shared libpython symlink before parallel GDB starts.
             $UV_RUN_TEST gdb --batch --nx
-            TESTSNEW_PYTHON=python $UV_RUN_TEST ./tests.sh -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
+            export UV_NO_SYNC=1
+            ./tests.sh -j 4 -d gdb --profile process/direct "${{ matrix.test_filter }}"
           '
 
   create-manifest:
