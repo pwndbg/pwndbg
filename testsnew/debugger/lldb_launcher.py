@@ -73,9 +73,14 @@ async def _run(pc: Any, test: Callable[[Controller], Coroutine[Any, Any, None]])
             server = servers.start_server(
                 connection, self.binary_target(debuggee), binary, args, env
             )
+            if isinstance(server.endpoint, Path):
+                url = shlex.quote(f"unix-connect://{server.endpoint}")
+                connect = f"process connect -p gdb-remote {url}"
+            else:
+                connect = f"gdb-remote {server.endpoint}"
             deadline = time.monotonic() + 15
             while True:
-                await pc.execute(f"gdb-remote 127.0.0.1:{server.port}")
+                await pc.execute(connect)
                 try:
                     inferior = dbg.selected_inferior()
                 except NoInferior:
@@ -86,9 +91,7 @@ async def _run(pc: Any, test: Callable[[Controller], Coroutine[Any, Any, None]])
                     if inferior.alive():
                         return
                 if server.ready or time.monotonic() > deadline or server.process.poll() is not None:
-                    raise RuntimeError(
-                        f"couldn't connect to the {connection} on port {server.port}"
-                    )
+                    raise RuntimeError(f"couldn't connect to the {connection} at {server.endpoint}")
                 time.sleep(0.05)
 
         async def load_binary(self, debuggee: Debuggee) -> None:

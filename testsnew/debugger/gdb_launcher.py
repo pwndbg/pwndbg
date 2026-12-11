@@ -102,7 +102,7 @@ class GDBController(Controller):
         deadline = time.monotonic() + 15
         while True:
             try:
-                self._execute(f"target remote 127.0.0.1:{server.port}")
+                self._execute(f"target remote {server.endpoint}")
                 return
             except gdb.error:
                 if server.ready or time.monotonic() > deadline or server.process.poll() is not None:

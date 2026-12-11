@@ -14,11 +14,13 @@ import re
 import select
 import socket
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
 from ..harness import probes
 from ..harness.model import Target
+from ..harness.outcome import RESULT_ENV
 
 _QEMU_ARCH = {
     "x86": "i386",
@@ -31,21 +33,30 @@ _QEMU_ARCH = {
 @dataclasses.dataclass
 class Server:
     process: subprocess.Popen[bytes]
-    port: int
+    endpoint: str | Path
     ready: bool
     "Whether the server is known to be listening; if not, the client retries the connection."
 
 
 def reserve_port() -> int:
-    """
-    A free TCP port. It can be taken by someone else before the server binds
-    it, but the servers that can't report their port need one up front.
-    """
-    with socket.socket() as s:
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("127.0.0.1", 0))
-        port: int = s.getsockname()[1]
-        return port
+    """Keep automatic port allocation away until a server binds with SO_REUSEADDR."""
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.settimeout(1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        address = listener.getsockname()
+        port: int = address[1]
+        with socket.create_connection(address, timeout=1) as peer:
+            connection, _ = listener.accept()
+            with connection:
+                connection.settimeout(1)
+                # Close the server side first so TIME_WAIT holds the chosen port.
+                connection.shutdown(socket.SHUT_WR)
+                peer.recv(1)
+                peer.shutdown(socket.SHUT_WR)
+                connection.recv(1)
+    return port
 
 
 def _tool(name: str) -> str:
@@ -84,7 +95,7 @@ def start_gdbserver(binary: Path, args: list[str], env: dict[str, str]) -> Serve
         stderr=subprocess.PIPE,
     )
     match = _wait_for_line(process, r"Listening on port (\d+)")
-    return Server(process, int(match[1]), ready=True)
+    return Server(process, f"127.0.0.1:{match[1]}", ready=True)
 
 
 def start_lldb_server(binary: Path, args: list[str], env: dict[str, str]) -> Server:
@@ -122,33 +133,35 @@ def start_lldb_server(binary: Path, args: list[str], env: dict[str, str]) -> Ser
     port = data.split(b"\0")[0]
     if not port.isdigit():
         raise RuntimeError(f"lldb-server didn't report its port ({data!r})")
-    return Server(process, int(port), ready=True)
+    return Server(process, f"127.0.0.1:{int(port)}", ready=True)
 
 
 def start_debugserver(binary: Path, args: list[str], env: dict[str, str]) -> Server:
-    port = reserve_port()
+    endpoint = f"127.0.0.1:{reserve_port()}"
     process = subprocess.Popen(
-        [_tool("debugserver"), f"127.0.0.1:{port}", str(binary), *args],
+        [_tool("debugserver"), endpoint, str(binary), *args],
         env={**os.environ, **env},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    return Server(process, port, ready=False)
+    return Server(process, endpoint, ready=False)
 
 
 def start_qemu_user(target: Target, binary: Path, args: list[str], env: dict[str, str]) -> Server:
     qemu = f"qemu-{_QEMU_ARCH.get(target.arch, target.arch)}"
-    port = reserve_port()
+    case_dir = Path(os.environ[RESULT_ENV]).parent
+    # One test can launch QEMU several times. The runner cleans up the case directory.
+    endpoint = Path(tempfile.mkdtemp(dir=case_dir)) / "qemu.sock"
     # qemu-user's gdbstub waits for the debugger before running the first instruction.
     process = subprocess.Popen(
-        [_tool(qemu), "-g", str(port), str(binary), *args],
+        [_tool(qemu), "-g", str(endpoint), str(binary), *args],
         env={**os.environ, **env},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    return Server(process, port, ready=False)
+    return Server(process, endpoint, ready=False)
 
 
 def start_server(
