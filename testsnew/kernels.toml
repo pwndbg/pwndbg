@@ -1,0 +1,36 @@
+# Linux images used by @pytest.mark.kernels, selected by target architecture.
+# Download the images with ./scripts/download-kernel-images.sh.
+# bundle is the artifact filename stem; release is the expected UTS_RELEASE.
+[[images]]
+bundle = "linux-5.10.210"
+release = "5.10.210"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "linux-5.15.149"
+release = "5.15.149"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "linux-6.1.79"
+release = "6.1.79"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "linux-6.6.18"
+release = "6.6.18"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "ack-android13-5.10-lts"
+release = "5.10.209-g20a2cc181f16"
+arches = ["aarch64", "x86_64"]
+
+[[images]]
+bundle = "ack-android14-5.15-lts"
+release = "5.15.148-g20a2cc181f16"
+arches = ["aarch64", "x86_64"]
+
+# Additional CPU configurations, applied to all matching images.
+[variants.x86_64]
+la57 = true

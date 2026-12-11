@@ -4,7 +4,6 @@ __pycache__/
 
 # C extensions
 *.so
-!tests/binaries/**/glibcs/**/*.so
 
 # Distribution / packaging
 .Python
@@ -74,21 +73,23 @@ venv/
 
 # PyTest files
 .pytest_cache/
-tests/binaries/**/*.o
-tests/binaries/**/*.out
-tests/binaries/**/gosample.x*
-tests/binaries/**/div_zero_binary/core
-tests/binaries/**/div_zero_binary/binary
-!tests/binaries/**/*.go
+/testsnew/fixtures/programs/**/*.o
+/testsnew/fixtures/programs/**/*.out
+/testsnew/fixtures/programs/**/gosample.x*
+/testsnew/fixtures/programs/**/div_zero_binary/core
+/testsnew/fixtures/programs/**/div_zero_binary/binary
+!/testsnew/fixtures/programs/**/*.go
 
 # libc artifacts from glibc and musl builds
-/tests/binaries/host/glibcs/*
-!/tests/binaries/host/glibcs/2.33/
-/tests/binaries/host/glibcs-nodebug/
-/tests/binaries/host/musls/
+/testsnew/fixtures/libcs/glibcs/*
+!/testsnew/fixtures/libcs/glibcs/README.md
+!/testsnew/fixtures/libcs/glibcs/2.33/
+!/testsnew/fixtures/libcs/glibcs/2.33/**
+/testsnew/fixtures/libcs/glibcs-nodebug/
+/testsnew/fixtures/libcs/musls/
 
 # QEMU test images
-tests/library/qemu_system/kimages
+/testsnew/fixtures/kernel-images/
 
 # VS Code files
 .vscode/
@@ -108,3 +109,4 @@ result*
 
 # lsp configuration
 pyrightconfig.json
+/testsnew/build/

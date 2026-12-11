@@ -37,7 +37,7 @@ case "$(uname -m)" in
 esac
 
 DOCKERFILE="${REPO_ROOT}/Dockerfile.${LIBC}-test-libs"
-DEST="${REPO_ROOT}/tests/binaries/host/${DIR}"
+DEST="${REPO_ROOT}/testsnew/fixtures/libcs/${DIR}"
 
 sentinels() {
     local ver="$1"
@@ -60,7 +60,7 @@ have_all() {
             [ -f "${DEST}/${f}" ] || return 1
         done
         if [ "${LIBC}" = glibc ]; then
-            [ -f "${REPO_ROOT}/tests/binaries/host/glibcs-nodebug/${ver}/${GLIBC_LD}" ] || return 1
+            [ -f "${REPO_ROOT}/testsnew/fixtures/libcs/glibcs-nodebug/${ver}/${GLIBC_LD}" ] || return 1
         fi
     done
 }
@@ -91,7 +91,7 @@ docker cp "${CID}:/${DIR}/." "${DEST}/" 2> /dev/null || {
     exit 1
 }
 if [ "${LIBC}" = glibc ]; then
-    ND="${REPO_ROOT}/tests/binaries/host/glibcs-nodebug"
+    ND="${REPO_ROOT}/testsnew/fixtures/libcs/glibcs-nodebug"
     mkdir -p "${ND}"
     if docker cp "${CID}:/glibcs-nodebug/." "${ND}/" 2> /dev/null; then
         echo "also extracted the glibcs-nodebug tree"
@@ -112,7 +112,7 @@ for ver in "${VERSIONS[@]}"; do
         missing=true
     fi
     if [ "${LIBC}" = glibc ] \
-        && [ ! -f "${REPO_ROOT}/tests/binaries/host/glibcs-nodebug/${ver}/${GLIBC_LD}" ]; then
+        && [ ! -f "${REPO_ROOT}/testsnew/fixtures/libcs/glibcs-nodebug/${ver}/${GLIBC_LD}" ]; then
         echo "  ${ver}: nodebug tree missing (the no-symbol heuristic tests will skip)"
     fi
 done

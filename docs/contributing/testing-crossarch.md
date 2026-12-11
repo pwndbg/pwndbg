@@ -4,11 +4,25 @@ Sometimes you want to test or play around with architectures that are not your n
 
 ## Just a binary
 
-If you just want to test a userspace binary on a different architecture, but are fine with GDB running on your host architecture, your best bet is qemu-user.
+If you want to test a userspace binary on a different architecture while the debugger
+runs on your host, use QEMU-user. After [preparing the test environment](index.md#running-without-docker),
+use `./tests.sh` to build the fixture and connect GDB or LLDB to its debug stub:
 
-Say for instance, you would like to debug the `tests/library/dbg/tests/test_command_telescope.py` test on aarch64. First we need to compile `tests/binaries/host/telescope_binary.native.c` for aarch64. The easiest way to do this is with zig:
 ```{.bash .copy}
-zig cc tests/binaries/host/telescope_binary.native.c \
+./tests.sh -d gdb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
+./tests.sh -d lldb --profile process/qemu-user --target aarch64-linux-musl test_command_telescope
+```
+
+Run these commands on Linux with `qemu-aarch64` installed. For dynamically linked
+fixtures, choose `aarch64-linux-gnu` and set `QEMU_LD_PREFIX` to the matching
+sysroot; both QEMU's loader and LLDB's symbol lookup use it. LLDB cases requiring
+remote `/proc` files or memory maps can report the known bug
+[#2631](https://github.com/pwndbg/pwndbg/issues/2631).
+
+To inspect the fixture from `testsnew/tests/test_command_telescope.py` manually,
+compile `testsnew/fixtures/programs/telescope_binary.native.c` for aarch64 with Zig:
+```{.bash .copy}
+zig cc testsnew/fixtures/programs/telescope_binary.native.c \
     --target=aarch64-linux-musl -static \
     -o ./tele-aarch64 
 ```
@@ -33,6 +47,24 @@ And we're debugging an aarch64 binary! Yay!
 If you specifically need glibc and/or dynamic linking, you will need to install the appropriate toolchain. On Arch Linux, the relevant packages would for example be `aarch64-linux-gnu-linux-api-headers`, `aarch64-linux-gnu-binutils`, `aarch64-linux-gnu-glibc`, `aarch64-linux-gnu-gcc`, `aarch64-linux-gnu-gdb`, but it may differ for your distro. For installing `qemu-user`, and `zig` you'll also need to consult your package manager, but the package names usually are literarly just `qemu-user` and `zig`.
 
 Btw if you need to strip the binary, `strip` won't work, but `llvm-strip` is architecture-agnostic :P
+
+## Kernel tests
+
+To debug a guest kernel while GDB or LLDB runs on the host, use the
+`kernel/qemu` profile. Download the images once, then select an architecture
+and optionally a test or kernel-version filter:
+
+```{.bash .copy}
+./scripts/download-kernel-images.sh
+./tests.sh -d gdb -j 4 --profile kernel/qemu --target aarch64-linux test_kversion
+./tests.sh -j 4 -d lldb --profile kernel/qemu --target x86_64-linux test_kversion
+```
+
+The catalog is `testsnew/kernels.toml`; the runner boots a fresh QEMU-system VM
+for each case. Install the target's `qemu-system-*` emulator and GDB, which also
+handles the early boot stop for LLDB cells. See the
+[runner guide](https://github.com/pwndbg/pwndbg/blob/dev/testsnew/README.md#kernel-tests)
+for image variants and requirements.
 
 ## Full system
 

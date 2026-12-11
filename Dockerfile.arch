@@ -32,7 +32,10 @@ COPY ./pyproject.toml /pwndbg/
 # pyproject.toml requires these files, pip install would fail
 RUN touch README.md && mkdir pwndbg && touch pwndbg/empty.py
 
-RUN sed -i 's/read -p "Do you want to do a full system update?/#read/' ./setup.sh && \
+# The earlier upgrade layer may be cached; refresh and fully upgrade again in
+# the same layer that installs setup.sh's packages from Arch's rolling mirrors.
+RUN pacman -Syu --noconfirm && \
+    sed -i 's/read -p "Do you want to do a full system update?/#read/' ./setup.sh && \
     ./setup.sh
 
 # Comment these lines if you won't run the tests.
