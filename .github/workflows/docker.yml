@@ -99,10 +99,10 @@ jobs:
 
       - name: Run Tests (GDB, DBG-GDB, DBG-LLDB in parallel) on ${{ matrix.image }}
         run: |
-          docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
+          docker compose run -T --rm --pull missing -v "$PWD:/pwndbg" ${{ matrix.image }} bash -c '
             set -euo pipefail
             # Needed to prevent race conditions - prebuild binaries and create libpython symlink
-            make -C /pwndbg/tests/binaries/host -j4 all
+            uv run --group tests python3 -m tests.binaries host -j 4
             gdb --batch
 
             set +e
@@ -198,10 +198,10 @@ jobs:
 
       - name: Run Tests (Cross, DBG-GDB, DBG-LLDB in parallel) on ${{ matrix.image }}
         run: |
-          docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
+          docker compose run -T --rm --pull missing -v "$PWD:/pwndbg" ${{ matrix.image }} bash -c '
             set -euo pipefail
             # Needed to prevent race conditions - prebuild binaries
-            make -C /pwndbg/tests/binaries/host -j4 all
+            uv run --group tests python3 -m tests.binaries host -j 4
 
             set +e
             echo "Running generic tests on gdb, generic tests on lldb, and cross-arch tests at the same time. This should take ~6-9 minutes, results outputted at the end..."

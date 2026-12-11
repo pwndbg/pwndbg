@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import functools
-import multiprocessing
 import os
 import re
 import shutil
@@ -16,8 +15,8 @@ import time
 from enum import Enum
 from pathlib import Path
 
-from pwndbg.lib.compiler.zig import _get_executable
-
+from .binaries import build_binaries
+from .binaries import clean_binaries
 from .host import TestHost
 from .host import TestResult
 from .host import TestStatus
@@ -30,11 +29,10 @@ def main() -> None:
     print(f"[*] Local Pwndbg root: {local_pwndbg_root}")
 
     if args.clean:
-        # Run `make clean` for all our binaries.
         binaries_path: Path = local_pwndbg_root / "tests/binaries/host"
         qemu_binaries_path: Path = local_pwndbg_root / "tests/binaries/qemu_user"
-        clean_binaries(local_pwndbg_root, binaries_path)
-        clean_binaries(local_pwndbg_root, qemu_binaries_path)
+        clean_binaries(binaries_path)
+        clean_binaries(qemu_binaries_path)
         sys.exit(0)
 
     coverage_out = None
@@ -51,7 +49,8 @@ def main() -> None:
     # building tests, even if the user has requested a nix-compatible test.
     #
     # Ideally, however, we would build the test targets as part of `nix verify`.
-    make_all(local_pwndbg_root / args.group.binary_dir())
+    if not build_binaries(local_pwndbg_root / args.group.binary_dir()):
+        sys.exit(1)
 
     if not args.driver.can_run(args.group):
         print(
@@ -354,46 +353,6 @@ def parse_args() -> argparse.Namespace:
         help="clean (delete) all the test binaries",
     )
     return parser.parse_args()
-
-
-def make_all(path: Path, jobs: int = multiprocessing.cpu_count()) -> None:
-    """
-    Build the binaries for a given test group.
-    """
-    if not path.exists():
-        raise ValueError(f"given non-existent path {path}")
-
-    print(f"[+] make -C {path} -j{jobs} all")
-    try:
-        zig_executable = _get_executable()
-        subprocess.check_call(
-            [
-                "make",
-                f"-j{jobs}",
-                f"ZIGCC={zig_executable} cc",
-                "all",
-            ],
-            cwd=str(path),
-        )
-    except subprocess.CalledProcessError:
-        sys.exit(1)
-
-
-def clean_binaries(pwndbg_root: Path, makefile_folder: Path) -> None:
-    print(f"[+] make -C {makefile_folder} clean")
-    try:
-        subprocess.check_call(
-            [
-                "make",
-                "-C",
-                f"{makefile_folder}",
-                "clean",
-            ],
-            cwd=str(pwndbg_root),
-        )
-    except subprocess.CalledProcessError:
-        print("Clean failed.")
-        sys.exit(1)
 
 
 class TestStats:
