@@ -23,8 +23,8 @@ Select a debugger with `-d gdb` or `-d lldb` for a single matrix cell.
 `tests.sh` runs from the repository root and automatically enables the `tests`
 dependency group through uv. If you need packaged debuggers, install them with
 `uv sync --group tests --extra gdb --extra lldb`.
-Set `TESTSNEW_PYTHON` to use an already prepared Python environment, as in CI.
-Relative interpreter paths are resolved from the repository root.
+`nix develop` provides the test dependencies and configures the runner to use
+the shell's Python.
 `python -m testsnew` remains available as an equivalent entry point.
 
 Other options: `-j` (parallel test cases), `-s` (serial), `-p` (post-mortem

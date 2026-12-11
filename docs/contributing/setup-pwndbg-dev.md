@@ -89,10 +89,9 @@ development dependencies:
 
 1. Install Nix with [Determinate Nix Installer](https://github.com/DeterminateSystems/nix-installer?tab=readme-ov-file#determinate-nix-installer).
 2. Enter the development shell with `nix develop` or automate this with `direnv`.
-3. Run local changes with `pwndbg` or `pwndbg-lldb`. Point the test runner at the Python environment provided by the shell:
+3. Run local changes with `pwndbg` or `pwndbg-lldb`. Run tests from the development shell:
 
    ```{.bash .copy}
-   export TESTSNEW_PYTHON="$PWNDBG_VENV_PATH/bin/python3"
    ./tests.sh -d gdb
    ./tests.sh -d lldb
    ./unit-tests.sh

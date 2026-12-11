@@ -57,7 +57,7 @@ nix build .#pwndbg-dev -o result
 nix build .#pwndbg-lldb-dev.meta.pwndbgVenv -o result-lldb-env
 export PATH="$PWD/result/bin:$PWD/result-lldb-env/bin:$PATH"
 export PWNDBG_NO_AUTOUPDATE=1
-export TESTSNEW_PYTHON=./result-lldb-env/bin/python3
+export PWNDBG_NO_UV=1
 ./tests.sh -j 4 -d gdb
 ./tests.sh -j 4 -d lldb
 ```

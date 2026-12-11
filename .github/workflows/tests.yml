@@ -72,7 +72,7 @@ jobs:
           nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
           # Paths are prepended in reverse order so the GDB launcher takes precedence.
           printf '%s\n' "$PWD/result-lldb-env/bin" "$PWD/result/bin" >> "$GITHUB_PATH"
-          printf '%s\n' "TESTSNEW_PYTHON=$PWD/result-lldb-env/bin/python3" "PWNDBG_NO_AUTOUPDATE=1" >> "$GITHUB_ENV"
+          printf '%s\n' "PWNDBG_NO_UV=1" "PWNDBG_NO_AUTOUPDATE=1" >> "$GITHUB_ENV"
 
       # We set `kernel.yama.ptrace_scope=0` for `attachp` command tests
       - name: Setup
