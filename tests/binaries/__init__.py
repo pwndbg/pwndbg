@@ -6,8 +6,8 @@ from pathlib import Path
 
 from .builder import Builder
 from .builder import BuildStatus
-from .recipes import host_specs
-from .recipes import qemu_user_specs
+from .host_recipes import host_specs
+from .qemu_recipes import qemu_user_specs
 
 
 def build_binaries(directory: Path, jobs: int | None = None) -> bool:
