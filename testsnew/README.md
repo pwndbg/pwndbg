@@ -3,8 +3,8 @@
 This directory contains a shared pytest runner for GDB and LLDB. The runner
 selects a debugger, a target, and a launch profile, then runs each selected
 case in its own debugger process. The existing suites, test scripts, and CI
-still use their current entry points. The test migration is tracked in
-[#4341](https://github.com/pwndbg/pwndbg/pull/4341).
+still use their current entry points. The suites and their fixture files are
+part of [the test migration](https://github.com/pwndbg/pwndbg/pull/4341).
 
 ## Inspect the matrix and run the harness checks
 
@@ -19,6 +19,14 @@ uv run --group tests python -m pytest -q testsnew/checks
 The harness checks exercise collection, fixture build recipes, host probes,
 and the kernel catalog without launching GDB or LLDB. Some checks require a
 host compiler or Zig and skip when that tool is unavailable.
+
+The smoke test builds and launches the existing reference binary, then checks
+that the debugger can resolve its `break_here` symbol:
+
+```bash
+uv run --group tests --extra gdb python -m testsnew -d gdb
+uv run --group tests --extra lldb python -m testsnew -d lldb
+```
 
 ## How a run works
 
@@ -43,6 +51,5 @@ host compiler or Zig and skip when that tool is unavailable.
   Guest images, symbol files, and root filesystems live in
   `fixtures/kernel-images/`.
 
-Executable recipes live in `binaries/`, and their C, C++, Go, and assembly
-sources live in `fixtures/programs/`. The builder caches its outputs in
-`build/`.
+Executable recipes in `binaries/` reference sources under `fixtures/programs/`.
+The builder caches its outputs in `build/`.
