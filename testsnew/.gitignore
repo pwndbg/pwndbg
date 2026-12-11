@@ -1,0 +1,8 @@
+/build/
+/fixtures/kernel-images/
+/fixtures/libcs/glibcs/*
+!/fixtures/libcs/glibcs/README.md
+!/fixtures/libcs/glibcs/2.33/
+!/fixtures/libcs/glibcs/2.33/**
+/fixtures/libcs/glibcs-nodebug/
+/fixtures/libcs/musls/
