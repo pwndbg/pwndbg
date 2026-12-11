@@ -51,5 +51,5 @@ uv run --group tests --extra lldb python -m testsnew -d lldb
   Guest images, symbol files, and root filesystems live in
   `fixtures/kernel-images/`.
 
-Executable recipes in `binaries/` reference sources under `fixtures/programs/`.
-The builder caches its outputs in `build/`.
+The smoke test's recipe in `binaries/bins.py` points to the existing reference
+source. The builder caches its outputs in `build/`.

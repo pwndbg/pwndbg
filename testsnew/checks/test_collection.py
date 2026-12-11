@@ -40,16 +40,19 @@ def test_only_selected_case_parameters_and_references_are_built(tmp_path: Path, 
         "case_dependencies",
         """
         import pytest
-        from testsnew.binaries import bins
+        from testsnew.binaries import Binary
 
-        UNRELATED = bins.telescope_binary
+        MEMORY = Binary("memory", "input.c")
+        SEARCH = Binary("search_memory", "input.c")
+        REFERENCE = Binary("reference-binary", "input.c")
+        UNRELATED = Binary("unrelated", "input.c")
 
-        @pytest.mark.parametrize("binary", [bins.memory, bins.search_memory], ids=["a", "b"])
+        @pytest.mark.parametrize("binary", [MEMORY, SEARCH], ids=["a", "b"])
         async def test_parameter(ctrl, binary):
             await ctrl.launch(binary)
 
         async def test_direct_reference(ctrl):
-            await ctrl.launch(bins.reference_binary)
+            await ctrl.launch(REFERENCE)
 
         @pytest.mark.skip(reason="fixture unavailable")
         async def test_skipped(ctrl):
@@ -72,10 +75,10 @@ def test_helpers_are_followed_without_running_them(tmp_path: Path, cell: Cell) -
         cell,
         "helper_dependencies",
         """
-        from testsnew.binaries import bins
+        from testsnew.binaries import Binary
 
-        BINARY = bins.telescope_binary
-        UNRELATED = bins.search_memory
+        BINARY = Binary("helper_binary", "input.c")
+        UNRELATED = Binary("unrelated", "input.c")
 
         async def leaf(ctrl, binary):
             raise AssertionError("the collector must not execute helpers")
@@ -94,7 +97,7 @@ def test_helpers_are_followed_without_running_them(tmp_path: Path, cell: Cell) -
         """,
     )
     assert len(cases) == 1
-    assert names(cases[0]) == {"telescope_binary"}
+    assert names(cases[0]) == {"helper_binary"}
     assert len(cases[0].builds) == 1
 
 
@@ -108,16 +111,17 @@ def test_literal_target_and_pinned_libc_do_not_build_default_variants(
         """
         import pytest
         from testsnew.binaries import Libc
-        from testsnew.binaries import bins
+        from testsnew.binaries import Binary
 
-        PINNED = bins.reference_binary.on(
+        MEMORY = Binary("memory", "input.c")
+        PINNED = Binary("reference-binary", "input.c").on(
             "x86-linux-gnu", libc=Libc("pinned", "glibc")
         )
-        UNRELATED = bins.telescope_binary.on("aarch64-linux-gnu")
+        UNRELATED = Binary("unrelated", "input.c").on("aarch64-linux-gnu")
 
         @pytest.mark.parametrize("libc", [Libc("first", "glibc"), Libc("second", "glibc")])
         async def test_variants(ctrl, libc):
-            await ctrl.launch(bins.memory.on("aarch64-linux-gnu", libc=libc))
+            await ctrl.launch(MEMORY.on("aarch64-linux-gnu", libc=libc))
             await ctrl.launch(PINNED)
         """,
     )

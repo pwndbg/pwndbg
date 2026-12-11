@@ -6,7 +6,7 @@ built for the target of the cell the tests run in, or for an explicit one.
 
     await launch_to(ctrl, bins.reference_binary, "break_here")       # the cell's target
     await ctrl.launch(bins.reference_binary.on("x86-linux-gnu"))     # an explicit target
-    await ctrl.launch(bins.heap_malloc_chunk.on(libc=libc))          # a libc of the catalog
+    await ctrl.launch(bins.reference_binary.on(libc=libc))          # a libc of the catalog
 """
 
 from __future__ import annotations

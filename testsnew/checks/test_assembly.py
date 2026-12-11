@@ -10,7 +10,7 @@ import pytest
 from elftools.elf.elffile import ELFFile
 
 from testsnew.binaries import Assembly
-from testsnew.binaries import bins
+from testsnew.binaries import Binary
 from testsnew.binaries import resolve
 from testsnew.binaries.builder import OUT
 from testsnew.binaries.builder import SRC
@@ -143,13 +143,14 @@ def test_musl_abi_variants_select_musl(triple: str) -> None:
 
 
 def test_qemu_c_source_paths_and_architecture_flags() -> None:
+    binary = Binary("basic", "basic.c", ("-g",), static=False, arch_flags={"s390x": ("-mcpu=z13",)})
     cell = qemu_cell("s390x-linux-musl")
-    spec = resolve(bins.qemu_basic, cell).spec()
+    spec = resolve(binary, cell).spec()
     assert spec.source == paths.PROGRAM_SOURCES / "basic.c"
     argv = spec.steps[0].argv
     assert "-g" in argv
     assert "-mcpu=z13" in argv
     assert "-static" not in argv
     assert "s390x-linux-musl" in argv
-    other = resolve(bins.qemu_basic, qemu_cell("riscv64-linux-musl")).spec()
+    other = resolve(binary, qemu_cell("riscv64-linux-musl")).spec()
     assert "-mcpu=z13" not in other.steps[0].argv
