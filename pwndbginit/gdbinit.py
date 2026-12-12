@@ -80,9 +80,10 @@ def load_user_gdbinit() -> None:
         return
 
     import pwndbg
+    import pwndbg.dbg_mod.gdb
 
     dbg = getattr(pwndbg, "dbg", None)
-    if not hasattr(dbg, "load_user_gdbinit"):
+    if not isinstance(dbg, pwndbg.dbg_mod.gdb.GDB):
         return
 
     dbg.load_user_gdbinit()
