@@ -51,7 +51,14 @@ def main():
         "-q",
         "-nx",
         "-iex",
-        "py import pwndbginit.gdbinit; pwndbginit.gdbinit.main_try(portable=True)",
+        "py import pwndbginit.gdbinit; pwndbginit.gdbinit.main_try(portable=True, defer_gdbinit=True)",
+        # GDB runs -iex commands before it loads the executable, and -ex commands
+        # after it, so the emulated .gdbinit goes here. Otherwise a .gdbinit that
+        # needs the target (`break main`, `target remote`) runs before the file is
+        # loaded. Keep this before the user's arguments so that .gdbinit still runs
+        # before any -ex command the user passed.
+        "-ex",
+        "py import pwndbginit.gdbinit; pwndbginit.gdbinit.load_user_gdbinit()",
         *sys.argv[1:],
     ]
     sys.argv = gdb_argv

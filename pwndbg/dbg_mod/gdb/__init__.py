@@ -1780,6 +1780,13 @@ def _gdb_event_registry_from_event_type(ty: EventType) -> gdb.EventRegistry[Any]
 
 
 class GDB(pwndbg.dbg_mod.Debugger):
+    def __init__(self, defer_gdbinit: bool = False) -> None:
+        # GDB loads the executable only after the -iex commands have run, so the
+        # `pwndbg` launcher asks us to read the user's .gdbinit later, from an -ex
+        # command. See `load_user_gdbinit`.
+        self._defer_gdbinit = defer_gdbinit
+        self._gdbinit_pending = False
+
     def _disable_gdbinit_loading(self) -> tuple[bool, bool]:
         import os
 
@@ -1923,6 +1930,22 @@ class GDB(pwndbg.dbg_mod.Debugger):
         # that pwndbg is enabled with `if ! $_isvoid($pwndbg_plugin_enabled)`
         # This allows the .gdbinit to conditionally configure pwndbg settings
         gdb.set_convenience_variable("pwndbg_plugin_enabled", True)
+
+        self._gdbinit_pending = True
+        if not self._defer_gdbinit:
+            self.load_user_gdbinit()
+
+    def load_user_gdbinit(self) -> None:
+        """Read the user's .gdbinit files, then finish the setup that depends on them.
+
+        In portable mode this is deferred until GDB has loaded the executable, see
+        `pwndbginit/pwndbg_gdb.py`.
+        """
+        if not self._gdbinit_pending:
+            return
+        self._gdbinit_pending = False
+
+        from pwndbg.gdblib import prompt
 
         self._load_gdbinit()
 

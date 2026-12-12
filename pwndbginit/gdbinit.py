@@ -25,7 +25,7 @@ def check_doubleload() -> None:
         sys.exit(1)
 
 
-def main(portable: bool = False) -> None:
+def main(portable: bool = False, defer_gdbinit: bool = False) -> None:
     profiler, load_profile_start_time = setup_load_profiler()
     # Must be above `verify_venv()` as that function requires the logger
     # to be set up.
@@ -48,7 +48,7 @@ def main(portable: bool = False) -> None:
 
     import pwndbg.dbg_mod.gdb
 
-    pwndbg.dbg = pwndbg.dbg_mod.gdb.GDB()
+    pwndbg.dbg = pwndbg.dbg_mod.gdb.GDB(defer_gdbinit)
     pwndbg.dbg.setup()
 
     post_debugger_init(profiler, load_profile_start_time, log_handler)
@@ -58,11 +58,32 @@ def main(portable: bool = False) -> None:
     gdb.execute("py import pwndbg")
 
 
-def main_try(portable: bool = False) -> None:
+def main_try(portable: bool = False, defer_gdbinit: bool = False) -> None:
     # We wrap everything in try/except so that we can exit GDB with an error code
     # This is used by tests to check if gdbinit.py failed
     try:
-        main(portable)
+        main(portable, defer_gdbinit)
     except Exception:
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         os._exit(1)
+
+
+def load_user_gdbinit() -> None:
+    """Load the user's .gdbinit files.
+
+    The `pwndbg` launcher calls this from an -ex command when it deferred the load
+    with `defer_gdbinit=True`. GDB runs -iex commands before it loads the executable
+    and -ex commands after, so by now the executable is there for a .gdbinit that
+    needs it.
+    """
+    if "pwndbg" not in sys.modules:
+        return
+
+    import pwndbg
+    import pwndbg.dbg_mod.gdb
+
+    dbg = getattr(pwndbg, "dbg", None)
+    if not isinstance(dbg, pwndbg.dbg_mod.gdb.GDB):
+        return
+
+    dbg.load_user_gdbinit()
