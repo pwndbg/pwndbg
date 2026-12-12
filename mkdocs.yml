@@ -147,7 +147,7 @@ plugins:
       # https://guts.github.io/mkdocs-rss-plugin/configuration/#plugin-options
       feed_title: "pwndbg Blog"
       # Image doesn't support relative paths :(.
-      image: https://pwndbg.re/assets/favicon.ico
+      image: https://pwndbg.re/stable/assets/favicon.ico
       match_path: blog/posts/.*
       date_from_meta:
         as_creation: date
