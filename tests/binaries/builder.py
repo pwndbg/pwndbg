@@ -1,12 +1,3 @@
-"""
-Builds what the tests debug, on the host, before the tests start.
-
-A `BuildSpec` is one output: the steps that build it and the files it depends
-on. Outputs are rebuilt when their commands, sources, inputs or toolchain
-change, and builds may run in several processes at once (each output is
-built by one of them while the others wait).
-"""
-
 from __future__ import annotations
 
 import concurrent.futures
@@ -64,7 +55,7 @@ class Step:
 @dataclasses.dataclass(frozen=True)
 class BuildSpec:
     path: str
-    "The legacy output filename, relative to the fixture directory."
+    "The output filename, relative to the group's build directory."
     source: Path
     steps: tuple[Step, ...]
     inputs: tuple[Path, ...] = ()

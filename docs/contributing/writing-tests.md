@@ -86,9 +86,11 @@ HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 ```
 
-We import some convenience functions provided to us by [`tests/library/dbg/tests/__init__.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) and the [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) class which implements the debugger-agnostic control. The `get_binary` function returns a [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) from the [`binaries`](https://github.com/pwndbg/pwndbg/tree/dev/tests/binaries/host) directory. You should be able to reuse the binaries in this folder for most tests, but if not feel free to add a new one.
+The [test helpers](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) use [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) to run the same test under GDB and LLDB. For these tests, `get_binary(name)` returns a `Path` under `tests/build/host/`. QEMU-user tests use binaries from `tests/build/qemu_user/`.
 
-Here's a function form the file:
+Both groups share [program sources](https://github.com/pwndbg/pwndbg/tree/dev/tests/fixtures/programs). Reuse an existing program when possible. Put new sources in `tests/fixtures/programs/` and any custom build recipes in `tests/binaries/`. The runner builds the binaries automatically. To build them separately, run `uv run --group tests python3 -m tests.binaries host` or replace `host` with `qemu_user`.
+
+Here is a test from the file.
 
 ```python
 @pwndbg_test
@@ -122,7 +124,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
 
 `pytest` will run any function that starts with `test_` as a new test. We decorate our test function with `@pwndbg_test` as explained before. Furthermore, as we want to run this specific function both for the dynamically compiled binary and the statically compiled binary, we decorate it with `@pytest.mark.parametrize` as well. We put all pwndbg imports inside the function itself - putting them at the top of the test file is currently not supported. We use `launch_to` to run the binary until our `break_here` function, and then exit from that helper function back to main with `ctrl.finish()`. Finally, we assert on the output of `ctrl.execute_and_capture` to check whether the output of our command is as expected.
 
-Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/tests/binaries/host/heap_musl.native.c) looks like:
+Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/tests/fixtures/programs/heap_musl.native.c) looks like:
 
 ```c
 #include <stdlib.h>
@@ -158,7 +160,7 @@ Rather than write new per-version tests, we parametrize the existing tests over 
 - **glibc** (2.35-2.43): version detection; the heap commands (allocator, bins, `malloc-chunk`, `dt`, `find-fake-fast`); and `main_arena` resolution three ways, once via debug symbols, once with the heuristic forced on while symbols are present, and once via the heuristic alone against a fully stripped libc.
 - **musl** (1.1.24-1.2.6): detection and exact version, static (where the mallocng fingerprint exists) and dynamic, plus the full `test_mallocng.py` suite.
 
-**How it works:** Each version's libc is compiled inside the `Dockerfile.*-test-libs` images. For glibc this happens twice: with full debug info, and as a stripped no-debug copy under `glibcs-nodebug/` for the no-symbol heuristic tests. `download-test-libs.sh` then copies those artifacts out of the image onto the host (`docker cp`) under `tests/binaries/host/`. The tests never run inside the libc-building image; they run on the host locally, or in the `ubuntu24.04` container in CI, with the per-version test binaries linked against the extracted libcs.
+`./scripts/download-test-libs.sh` extracts the libraries built by the `Dockerfile.*-test-libs` images into `tests/fixtures/libcs/`. The `glibcs/` directory contains builds with debug info, `glibcs-nodebug/` contains stripped copies for heuristic tests, and `musls/` contains musl builds. The runner links a separate test binary for each available version under `tests/build/host/`. Tests run locally on the host or in the `ubuntu24.04` container in CI.
 
 **Why both musl linkages?** A statically linked binary has the whole libc (including the mallocng allocator and its symbols) compiled into the ELF, while a dynamically linked one loads `libc.so` as a separate mapping. pwndbg locates and parses the allocator differently in each case, so the mallocng suite runs against both to confirm detection and that the `ng` heap commands work regardless of how musl was linked.
 

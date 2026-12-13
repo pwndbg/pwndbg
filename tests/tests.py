@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .binaries import build_binaries
 from .binaries import clean_binaries
+from .binaries.paths import BUILD_DIR
 from .host import TestHost
 from .host import TestResult
 from .host import TestStatus
@@ -29,10 +30,7 @@ def main() -> None:
     print(f"[*] Local Pwndbg root: {local_pwndbg_root}")
 
     if args.clean:
-        binaries_path: Path = local_pwndbg_root / "tests/binaries/host"
-        qemu_binaries_path: Path = local_pwndbg_root / "tests/binaries/qemu_user"
-        clean_binaries(binaries_path)
-        clean_binaries(qemu_binaries_path)
+        clean_binaries()
         sys.exit(0)
 
     coverage_out = None
@@ -49,7 +47,7 @@ def main() -> None:
     # building tests, even if the user has requested a nix-compatible test.
     #
     # Ideally, however, we would build the test targets as part of `nix verify`.
-    if not build_binaries(local_pwndbg_root / args.group.binary_dir()):
+    if not build_binaries(args.group.binary_group()):
         sys.exit(1)
 
     if not args.driver.can_run(args.group):
@@ -198,7 +196,7 @@ def get_gdb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
     return GDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        local_pwndbg_root / args.group.binary_dir(),
+        BUILD_DIR / args.group.binary_group(),
         gdb_path,
     )
 
@@ -216,7 +214,7 @@ def get_lldb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost
     return LLDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        local_pwndbg_root / args.group.binary_dir(),
+        BUILD_DIR / args.group.binary_group(),
     )
 
 
@@ -249,18 +247,8 @@ class Group(Enum):
             case other:
                 raise AssertionError(f"group {other} is unaccounted for")
 
-    def binary_dir(self) -> Path:
-        """
-        Subdirectory relative to the Pwndbg root containing the required
-        binaries for a given test group.
-        """
-        match self:
-            case Group.GDB | Group.LLDB | Group.DBG:
-                return Path("tests/binaries/host/")
-            case Group.CROSS_ARCH_USER:
-                return Path("tests/binaries/qemu_user/")
-            case other:
-                raise AssertionError(f"group {other} is unaccounted for")
+    def binary_group(self) -> str:
+        return "qemu_user" if self == Group.CROSS_ARCH_USER else "host"
 
 
 class Driver(Enum):

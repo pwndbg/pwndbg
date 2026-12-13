@@ -1,20 +1,108 @@
-"""Build the binary fixtures consumed by the debugger tests."""
-
 from __future__ import annotations
 
+import os
+import platform
+import shlex
+import subprocess
+from collections.abc import Iterator
+from itertools import chain
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .builder import Builder
+from .builder import BuildSpec
 from .builder import BuildStatus
-from .host_recipes import host_specs
+from .execution_recipes import execution_specs
+from .heap_recipes import JEMALLOC_SOURCES
+from .heap_recipes import heap_specs
+from .heap_recipes import libc_specs
+from .memory_recipes import memory_specs
+from .paths import BUILD_DIR
+from .paths import PROGRAM_SOURCES
+from .qemu_recipes import QEMU_REFERENCES
 from .qemu_recipes import qemu_user_specs
+from .recipes import CFLAGS
+from .recipes import COMPAT_ARCHES
+from .recipes import COMPAT_PROBE_TARGETS
+from .recipes import CompatArch
+from .recipes import common_specs
+from .recipes import compile_c
+from .recipes import default_specs
+
+if TYPE_CHECKING:
+    from pwndbg.lib.arch import PWNDBG_SUPPORTED_ARCHITECTURES_TYPE as Arch
 
 
-def build_binaries(directory: Path, jobs: int | None = None) -> bool:
-    """Build the group's fixtures and return whether all selected builds succeeded."""
-    directory = directory.resolve()
-    recipes = {"host": host_specs, "qemu_user": qemu_user_specs}[directory.name]
-    results = Builder(directory, jobs=jobs).build(recipes(directory))
+HOST_ARCHES: dict[str, Arch] = {
+    "x86_64": "x86-64",
+    "x86-64": "x86-64",
+    "i386": "i386",
+    "i686": "i386",
+    "aarch64": "aarch64",
+    "arm64": "aarch64",
+    "arm": "arm",
+    "armv7l": "arm",
+    "armv8l": "arm",
+    "riscv32": "rv32",
+    "riscv64": "rv64",
+}
+
+
+def _can_run_32bit(arch: CompatArch) -> bool:
+    # Test 32-bit execution independently of the host's installed loaders.
+    probe = compile_c(
+        PROGRAM_SOURCES / "check_32bit.c",
+        (f"--target={COMPAT_PROBE_TARGETS[arch]}", "-static"),
+        output=f"check_32bit.{arch}.out",
+    )
+    builder = Builder(BUILD_DIR / "host")
+    result = builder.build_one(probe)
+    if result.status == BuildStatus.FAILED:
+        raise RuntimeError(result.log)
+    try:
+        return subprocess.run([builder.output(probe)], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def host_specs() -> Iterator[BuildSpec]:
+    machine = platform.machine()
+    arch = HOST_ARCHES.get(machine)
+    system = platform.system()
+
+    flags = (*shlex.split(os.environ.get("CFLAGS", "")), *CFLAGS)
+    # QEMU-only programs and optional jemalloc builds must never use the default C flags.
+    excluded = {*QEMU_REFERENCES.values(), *JEMALLOC_SOURCES}
+    # A custom recipe replaces the default when both produce the same filename.
+    recipes = chain(
+        default_specs(flags, excluded, arch, system=system),
+        common_specs(),
+        execution_specs(flags),
+        memory_specs(flags),
+        heap_specs(flags),
+    )
+    specs = {spec.path: spec for spec in recipes}
+
+    # Other hosts can still use their machine name as a fixture suffix.
+    arches = {"native", arch or machine}
+    compat = COMPAT_ARCHES.get(arch) if arch else None
+    if system == "Linux" and compat and any(name.endswith(f".{compat}.out") for name in specs):
+        if _can_run_32bit(compat):
+            arches.add(compat)
+
+    for spec in specs.values():
+        if Path(spec.path).stem.rpartition(".")[2] in arches:
+            yield spec
+    if system == "Linux" and arch in ("x86-64", "aarch64"):
+        yield from libc_specs(flags, arch)
+
+
+RECIPES = {"host": host_specs, "qemu_user": qemu_user_specs}
+
+
+def build_binaries(group: str, jobs: int | None = None) -> bool:
+    directory = BUILD_DIR / group
+    results = Builder(directory, jobs=jobs).build(RECIPES[group]())
     failures = [result for result in results if result.status == BuildStatus.FAILED]
     for failure in failures:
         print(failure.log)
@@ -23,8 +111,10 @@ def build_binaries(directory: Path, jobs: int | None = None) -> bool:
     return not failures
 
 
-def clean_binaries(directory: Path) -> None:
-    print(f"[+] Cleaning generated test binaries in {directory}")
-    for pattern in ("*.out", "*.o", "*.out.stamp", "*.out.failed"):
-        for path in directory.glob(pattern):
-            path.unlink()
+def clean_binaries() -> None:
+    for group in RECIPES:
+        directory = BUILD_DIR / group
+        print(f"[+] Cleaning generated test binaries in {directory}")
+        for pattern in ("*.out", "*.o", "*.out.stamp", "*.out.failed"):
+            for path in directory.glob(pattern):
+                path.unlink()
