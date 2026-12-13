@@ -237,8 +237,6 @@ jobs:
         run: |
           docker compose run -T --rm --quiet-pull -v "$(pwd):/pwndbg" ubuntu24.04 bash -c '
             set -euo pipefail
-            # glibc/musl compile their per-version test binaries in the container.
-            uv run --group tests python3 -m tests.binaries host -j 4
             echo "Running ${{ matrix.libc }} multi-version tests..."
             ./tests.sh -d gdb -g dbg "${{ matrix.test_filter }}"
           '
