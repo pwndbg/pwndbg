@@ -3,7 +3,7 @@ Provides decompiler integration by leveraging decomp2dbg
 (https://github.com/mahaloz/decomp2dbg).
 
 Communicates with the decomp2dbg decompiler plugins by
-following the API laid out in https://github.com/mahaloz/decomp2dbg/blob/main/decompilers/server_template.py.
+following the API laid out in https://github.com/mahaloz/decomp2dbg/blob/77affe9ec1725e42739cf653a40ee6320452fd78/decompilers/server_template.py.
 
 Code used as reference:
 + https://github.com/mahaloz/decomp2dbg/blob/main/decomp2dbg/clients/client.py

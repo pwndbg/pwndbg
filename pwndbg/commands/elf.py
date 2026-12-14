@@ -127,7 +127,7 @@ def gotplt() -> None:
 
 # These are all the section names associated with PLTs.
 # .plt.sec and .plt.bnd are associated with control flow transfer integrity.
-# These are derived from this list that GDB recognizes: https://github.com/bminor/binutils-gdb/blob/38d726a24c1a85abdb606e7ab6cefad17872aad7/bfd/elf64-x86-64.c#L5775-L5780
+# These are derived from this list that GDB recognizes: https://sourceware.org/git/?p=binutils-gdb.git;a=blob;hb=38d726a24c1a85abdb606e7ab6cefad17872aad7;f=bfd/elf64-x86-64.c#l5775 (lines 5775–5780)
 PLT_SECTION_NAMES = (".plt", ".plt.sec", ".plt.got", ".plt.bnd")
 
 parser = argparse.ArgumentParser(

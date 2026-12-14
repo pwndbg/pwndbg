@@ -1556,7 +1556,7 @@ class GDBType(pwndbg.dbg_mod.Type):
             raise TypeError("only available for function type")
 
         # Type without debug info
-        # https://github.com/bminor/binutils-gdb/blob/c2dbc2929e87557f8bc030f6f010d67b19f99f12/gdb/gdbtypes.c#L6052-L6072
+        # https://sourceware.org/git/?p=binutils-gdb.git;a=blob;hb=c2dbc2929e87557f8bc030f6f010d67b19f99f12;f=gdb/gdbtypes.c#l6052 (lines 6052–6072)
         is_missing_debug_info = self.inner.name and self.inner.name.endswith(", no debug info>")
         if is_missing_debug_info:
             return None
