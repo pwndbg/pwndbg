@@ -94,7 +94,7 @@ jobs:
           echo "PR mypy (--strict --strict-optional) errors: $PR_ERRORS"
 
           # Count `mypy --strict --strict-optional` errors on dev branch.
-          git fetch origin dev
+          git fetch --no-tags --depth=1 origin dev
           git checkout origin/dev
           uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional $LINT_FILES > mypy_dev.txt 2>&1
           DEV_ERRORS=$(grep -c "error:" mypy_dev.txt || true)
