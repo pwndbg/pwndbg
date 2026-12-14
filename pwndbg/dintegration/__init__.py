@@ -3,7 +3,7 @@ Provides decompiler integration by leveraging decomp2dbg
 (https://github.com/mahaloz/decomp2dbg).
 
 Communicates with the decomp2dbg decompiler plugins by
-following the API laid out in https://github.com/mahaloz/decomp2dbg/blob/main/decompilers/server_template.py.
+following the API laid out in https://github.com/mahaloz/decomp2dbg/blob/77affe9ec1725e42739cf653a40ee6320452fd78/decompilers/server_template.py.
 
 Code used as reference:
 + https://github.com/mahaloz/decomp2dbg/blob/main/decomp2dbg/clients/client.py
@@ -505,10 +505,11 @@ class IntegrationManager:
 
         # The connection could have failed because it's a Ghidra connection on endpoint d2d
         try:
-            server = xmlrpc.client.ServerProxy(f"http://{host}:{port}").d2d
-            server.ping()
+            d2d_server = xmlrpc.client.ServerProxy(f"http://{host}:{port}").d2d
+            d2d_server.ping()
             # Success!
-            self._connection = DecompilerConnection(server)
+            # The `d2d` namespace proxy is used exactly like a ServerProxy.
+            self._connection = DecompilerConnection(cast(xmlrpc.client.ServerProxy, d2d_server))
             return True
         except (ConnectionRefusedError, AttributeError):
             # We could also silently catch xmlrpc.client.Fault
