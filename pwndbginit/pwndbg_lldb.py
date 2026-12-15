@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -161,7 +162,7 @@ def main() -> None:
         # DEVIATION: The LLDB CLI silently ignores any target information passed
         # to it when using either '--attach-name' or '--attach-pid', but Pwndbg
         # unconditionally uses it, with a warning.
-        startup = [f"target create '{args.target}'"]
+        startup = [f"target create {shlex.quote(args.target)}"]
 
     if args.attach_name is not None:
         wait = "--waitfor" if args.wait_for else ""
