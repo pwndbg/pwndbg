@@ -1414,6 +1414,10 @@ class GDBExecutionController(pwndbg.dbg_mod.ExecutionController):
         from pwndbg.gdblib.scheduler import lock_scheduler
 
         with lock_scheduler():
+            # If the thread stopped because of a signal (SIGILL, SIGABRT, ...),
+            # GDB would deliver it to the program on resume, which may kill it.
+            # Drop it, since the code we are about to run is not the program's.
+            gdb.execute("queue-signal 0", to_string=True)
             # TODO: disable GDB ugly output
             gdb.execute("continue")
 
