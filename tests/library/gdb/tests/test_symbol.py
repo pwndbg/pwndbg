@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+from collections.abc import Callable
+from typing import Any
+
 import gdb
 
 import pwndbg
@@ -51,7 +55,7 @@ def _get_section_addr(sect):
     return int("0x" + text_line.split("->")[0].split("0x")[1], 16)
 
 
-def test_lookup_symbol_objfile_endswith_issue_3475(start_binary):
+def test_lookup_symbol_objfile_endswith_issue_3475(start_binary: Callable[..., Any]) -> None:
     """
     Test for https://github.com/pwndbg/pwndbg/issues/3475:
     lookup_symbol_addr() with objfile_endswith must not return symbols belonging
@@ -62,8 +66,9 @@ def test_lookup_symbol_objfile_endswith_issue_3475(start_binary):
 
     start_binary(WEIRD_SYMBOLS_BINARY)
 
-    binary_name = WEIRD_SYMBOLS_BINARY.name
-    libc_path = str(pwndbg.libc.filepath())
+    binary_name = os.path.basename(WEIRD_SYMBOLS_BINARY)
+    libc_path = pwndbg.libc.filepath()
+    assert libc_path is not None
 
     assert pwndbg.aglib.symbol.lookup_symbol_addr("main", objfile_endswith=binary_name) is not None
     assert (
@@ -71,6 +76,6 @@ def test_lookup_symbol_objfile_endswith_issue_3475(start_binary):
         is None
     )
     assert (
-        pwndbg.aglib.symbol.lookup_symbol_addr("_IO_2_1_stdout_", objfile_endswith=libc_path)
+        pwndbg.aglib.symbol.lookup_symbol_addr("_IO_2_1_stdout_", objfile_endswith=str(libc_path))
         is not None
     )
