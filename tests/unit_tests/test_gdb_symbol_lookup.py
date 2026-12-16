@@ -26,6 +26,7 @@ def _load_gdb_symbol_module(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any]:
     fake_gdb.GdbError = _FakeGdbError
     fake_gdb.selected_inferior = MagicMock()
     fake_gdb.parse_and_eval = MagicMock()
+    fake_gdb.execute = MagicMock(return_value="No symbol matches 0x0.\n")
     fake_gdb.lookup_global_symbol = MagicMock(return_value=None)
     fake_gdb.lookup_static_symbol = MagicMock(return_value=None)
 
@@ -92,6 +93,21 @@ def test_lookup_symbol_fallback_rejects_anonymous_mapping(monkeypatch: pytest.Mo
     _install_fake_aglib(monkeypatch, page=tls_page, alive=True)
 
     assert mod.lookup_symbol("tcache", objfile_endswith="main") is None
+
+
+def test_lookup_symbol_fallback_accepts_bss_in_anonymous_mapping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mod, fake_gdb = _load_gdb_symbol_module(monkeypatch)
+    libc_obj = _make_objfile("/usr/lib/libc.so.6")
+    fake_gdb.selected_inferior.return_value.progspace.objfiles.return_value = [libc_obj]
+    fake_gdb.parse_and_eval.return_value = 0x7FFFF7E1C040
+    fake_gdb.execute.return_value = "main_arena in section .bss of /usr/lib/libc.so.6\n"
+
+    bss_page = Page(0x7FFFF7E1C000, 0xD000, 6, 0, 8, "[anon_7ffff7e1c]")
+    _install_fake_aglib(monkeypatch, page=bss_page, alive=True)
+
+    assert mod.lookup_symbol("main_arena", objfile_endswith="libc.so.6") == 0x7FFFF7E1C040
 
 
 def test_lookup_symbol_fallback_accepts_matching_objfile(monkeypatch: pytest.MonkeyPatch) -> None:

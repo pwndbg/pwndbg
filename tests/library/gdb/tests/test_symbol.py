@@ -66,6 +66,10 @@ def test_lookup_symbol_objfile_endswith_issue_3475(start_binary: Callable[..., A
 
     start_binary(WEIRD_SYMBOLS_BINARY)
 
+    # Continue to main so libc is loaded by the dynamic linker
+    gdb.execute("break main")
+    gdb.execute("continue")
+
     binary_name = os.path.basename(WEIRD_SYMBOLS_BINARY)
     libc_path = pwndbg.libc.filepath()
     assert libc_path is not None

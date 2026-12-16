@@ -218,26 +218,39 @@ order_prefs = {
 }
 
 
+def _matches_objfile(filename: str, objfile_endswith: str) -> bool:
+    if filename.endswith(objfile_endswith):
+        return True
+    return str(Path(filename).resolve()).endswith(objfile_endswith)
+
+
 def _addr_in_objfile(addr: int, objfile_endswith: str) -> bool:
     import pwndbg.aglib.proc
     import pwndbg.aglib.vmmap
 
     page = pwndbg.aglib.vmmap.find(addr)
-    if page is not None:
-        if not page.is_memory_mapped_file:
-            return False
-        if page.objfile.endswith(objfile_endswith):
-            return True
-        return str(Path(page.objfile).resolve()).endswith(objfile_endswith)
+    if page is not None and page.is_memory_mapped_file:
+        return _matches_objfile(page.objfile, objfile_endswith)
+
+    # Anonymous mappings (such as .bss tail pages) or unstarted binaries can
+    # still be attributed to their objfile by GDB's `info symbol`.
+    try:
+        info = gdb.execute(f"info symbol 0x{addr:x}", to_string=True, from_tty=False)
+    except gdb.error:
+        info = ""
+
+    if info and not info.startswith("No symbol"):
+        first_line = info.splitlines()[0]
+        if " of " in first_line:
+            sym_objfile = first_line.rsplit(" of ", 1)[1].strip()
+            if sym_objfile:
+                return _matches_objfile(sym_objfile, objfile_endswith)
 
     if not pwndbg.aglib.proc.alive():
         objfiles = gdb.selected_inferior().progspace.objfiles()
         if len(objfiles) == 1:
             filename = objfiles[0].filename
-            if filename and (
-                filename.endswith(objfile_endswith)
-                or str(Path(filename).resolve()).endswith(objfile_endswith)
-            ):
+            if filename and _matches_objfile(filename, objfile_endswith):
                 return True
 
     return False
