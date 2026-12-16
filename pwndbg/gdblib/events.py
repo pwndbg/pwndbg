@@ -276,7 +276,7 @@ registered: dict[gdb.EventRegistry[Any], dict[EventHandlerPriority, list[Callabl
 }
 
 # Keys are gdb.events.*
-paused = defaultdict(bool)
+paused: defaultdict[gdb.EventRegistry[Any], bool] = defaultdict(bool)
 
 
 def pause(event_registry: gdb.EventRegistry[Any]) -> None:

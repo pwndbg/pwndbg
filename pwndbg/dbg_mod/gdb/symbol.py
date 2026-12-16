@@ -70,7 +70,7 @@ def resolve_addr(address: int) -> str:
     # then use the first one (see also #1610)
     result = result[: result.index("\n")]
 
-    # See https://github.com/bminor/binutils-gdb/blob/d1702fea87aa62dff7de465464097dba63cc8c0f/gdb/printcmd.c#L1594-L1624
+    # See https://sourceware.org/git/?p=binutils-gdb.git;a=blob;hb=d1702fea87aa62dff7de465464097dba63cc8c0f;f=gdb/printcmd.c#l1594 (lines 1594–1624)
     # The most often encountered formats looks like this:
     #   "main in section .text of /bin/bash"
     #   "main + 3 in section .text of /bin/bash"
@@ -198,7 +198,7 @@ if gdb_version[0] < 15:
 
 DOMAIN_MAPPING = {
     # Gdb supported types:
-    # https://github.com/bminor/binutils-gdb/blob/e998ba604f8b1498c8ad43f2c19fee097b6131ef/gdb/sym-domains.def
+    # https://sourceware.org/git/?p=binutils-gdb.git&a=blob&hb=e998ba604f8b1498c8ad43f2c19fee097b6131ef&f=gdb%2Fsym-domains.def
     Domain.ANY: gdb.SYMBOL_VAR_DOMAIN,
     # gdb.SYMBOL_VAR_DOMAIN search (due to historical reasons in GDB) includes:
     # - variables

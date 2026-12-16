@@ -151,8 +151,9 @@ class LLDBFrame(pwndbg.dbg_mod.Frame):
             # This issue occurs on certain architectures (e.g., it works fine on x86_64 but fails on aarch64).
             value = self.proc.lookup_symbol(name, type=type)
 
-        if value is not None:
-            value += offset
+        if value is not None and offset:
+            # Symbol offsets are bytes, regardless of the pointee's size.
+            value = self.proc.create_value(int(value) + offset).cast(value.type)
 
         return value
 
@@ -799,7 +800,6 @@ class LLDBValue(pwndbg.dbg_mod.Value):
     @override
     def cast(self, type: pwndbg.dbg_mod.Type | Any) -> pwndbg.dbg_mod.Value:
         assert isinstance(type, LLDBType)
-        type: LLDBType = type
 
         if type.code == pwndbg.dbg_mod.TypeCode.FUNC:
             raise pwndbg.dbg_mod.DebuggerError("Cast to function type is not allowed, use pointer")
@@ -819,7 +819,17 @@ class LLDBValue(pwndbg.dbg_mod.Value):
             )
 
         ptrval = self.inner.unsigned
-        elmlen = self.inner.type.size
+        element_type = self.inner.type.GetPointeeType()
+        if element_type.GetCanonicalType().GetBasicType() == lldb.eBasicTypeVoid:
+            # Match GDB's byte-wise arithmetic on void pointers.
+            # https://gcc.gnu.org/onlinedocs/gcc/Pointer-Arith.html
+            elmlen = 1
+        else:
+            elmlen = element_type.GetByteSize()
+            if elmlen == 0:
+                raise pwndbg.dbg_mod.DebuggerError(
+                    "Cannot do pointer arithmetic on a type with unknown or zero size"
+                )
 
         ptrval += elmlen * val
 
@@ -1152,7 +1162,18 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
                 end = None
 
         if start is not None:
-            final_pages.append(start)
+            target = end if end is not None else start
+            final_pages.append(
+                pwndbg.lib.memory.Page(
+                    start.start,
+                    target.end - start.start,
+                    start.flags,
+                    start.offset,
+                    ptrsize,
+                    start.objfile,
+                    start.in_darwin_shared_cache,
+                )
+            )
 
         return final_pages
 
@@ -1170,7 +1191,7 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
         from pwndbg.aglib.kernel.vmmap import kernel_vmmap
         from pwndbg.aglib.vmmap_custom import get_custom_pages
 
-        pages: list[pwndbg.lib.memory.Page] = []
+        pages = []
         pages.extend(kernel_vmmap())
         pages.extend(get_custom_pages())
         pages.sort()
@@ -1511,7 +1532,6 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
 
         assert u64, "aglib.typeinfo must have already been set up"
         assert isinstance(u64, LLDBType), "aglib.typeinfo contains non-LLDBType values"
-        u64: LLDBType = u64
 
         series = self._created_value_serial
         self._created_value_serial += 1
@@ -1956,7 +1976,12 @@ class LLDBProcess(pwndbg.dbg_mod.Process):
         else:
             platform = Platform.LINUX
 
-        return ArchDefinition(name=arch_name, ptrsize=ptrsize0, endian=endian, platform=platform)
+        return ArchDefinition(
+            name=arch_name,  # type: ignore[arg-type]
+            ptrsize=ptrsize0,
+            endian=endian,
+            platform=platform,
+        )
 
     @override
     def break_at(

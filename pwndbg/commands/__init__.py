@@ -14,6 +14,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 from typing import TypeVar
+from typing import cast
 
 from typing_extensions import ParamSpec
 from typing_extensions import override
@@ -986,7 +987,7 @@ def OnlyWhenRunning(
     # errors when the program isn't running. See #1462.
     if func_when_no_kwargs is None:
         return functools.partial(OnlyWhenRunning, allow_core=allow_core)  # type: ignore[return-value]
-    func_when_no_kwargs._pwndbg_only_when_running_allow_core = allow_core  # type: ignore[attr-defined]
+    cast(Any, func_when_no_kwargs)._pwndbg_only_when_running_allow_core = allow_core
     return func_when_no_kwargs
 
 

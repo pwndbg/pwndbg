@@ -243,7 +243,15 @@ async def test_command_set_breakpoint_search_asm(ctrl: Controller) -> None:
 
 
 def _hit_addresses(output: str) -> list[int]:
-    return [int(line.split()[1], 16) for line in output.splitlines()[1:] if line.strip()]
+    # Hit lines are "<region> <address> <value>". Skip anything else, e.g. GDB's
+    # "warning: Unable to access 16000 bytes of target memory at ..., halting search."
+    # (seen on aarch64 for a mapping that has unreadable pages inside it).
+    hits = []
+    for line in output.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) >= 2 and fields[1].startswith("0x"):
+            hits.append(int(fields[1], 16))
+    return hits
 
 
 @pwndbg_test

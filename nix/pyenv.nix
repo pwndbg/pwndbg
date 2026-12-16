@@ -113,8 +113,6 @@ let
     "iniconfig"
     # decomp2dbg deps
     "decomp2dbg"
-    "filelock"
-    "platformdirs"
     # end of decomp2dbg deps
   ];
   pkgsNeedHatchlingFancyReadme = [
@@ -154,6 +152,26 @@ let
 
   dummy = pkgs.runCommand "dummy" { } "mkdir $out";
 
+  withPythonSbom =
+    final: package:
+    let
+      buildPython = pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}";
+      # build-system-pkgs does not package this Hatch hook.
+      sbomPythonPath = buildPython.pkgs.makePythonPath [ buildPython.pkgs.python-sbom ];
+    in
+    package.overrideAttrs (old: {
+      nativeBuildInputs =
+        old.nativeBuildInputs
+        ++ final.resolveBuildSystem {
+          hatchling = [ ];
+          hatch-vcs = [ ];
+          hatch-fancy-pypi-readme = [ ];
+        };
+      preBuild = (old.preBuild or "") + ''
+        export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
+      '';
+    });
+
   pyprojectOverrides2 = final: prev: {
     # paramiko is only used in pwntools for pwnlib.tubes.ssh
     paramiko = dummy;
@@ -164,6 +182,9 @@ let
     ziglang = prev.ziglang.override {
       sourcePreference = "wheel";
     };
+
+    filelock = withPythonSbom final prev.filelock;
+    platformdirs = withPythonSbom final prev.platformdirs;
 
     psutil = pkgs.callPackage (
       {

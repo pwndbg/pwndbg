@@ -81,7 +81,7 @@ class _RawTrie:
         cursor += 1
 
         for _ in range(children):
-            name = pwndbg.aglib.memory.string(cursor)
+            name = bytes(pwndbg.aglib.memory.string(cursor))
             cursor += len(name) + 1
 
             child_offset, child_offset_len = _uleb128(cursor)
@@ -403,7 +403,7 @@ class DyldSharedCacheHashSet:
             if offset == 0:
                 continue
 
-            yield pwndbg.aglib.memory.string(self._ptr + offset)
+            yield bytes(pwndbg.aglib.memory.string(self._ptr + offset))
 
 
 class DyldSharedCache:
@@ -576,8 +576,10 @@ class DyldSharedCache:
         for i in range(self.image_count):
             base = i * 0x20
             yield (
-                pwndbg.aglib.memory.string(
-                    self.addr + struct.unpack("<I", data[base + 0x18 : base + 0x1C])[0]
+                bytes(
+                    pwndbg.aglib.memory.string(
+                        self.addr + struct.unpack("<I", data[base + 0x18 : base + 0x1C])[0]
+                    )
                 ),
                 struct.unpack("<Q", data[base : base + 8])[0] + self.slide,
             )

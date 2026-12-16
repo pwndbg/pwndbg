@@ -19,8 +19,20 @@ def for_each_entry(
     head_addr = int(head.address)
     addr = head["next"]
     addr_int = int(addr)
+
+    if addr_int == head_addr:
+        return
+
+    entry_type = pwndbg.aglib.typeinfo.load(typename)
+    if entry_type is None:
+        raise pwndbg.dbg_mod.DebuggerError(f"Type '{typename}' not found")
+
+    offset = entry_type.offsetof(field)
+    if offset is None:
+        raise pwndbg.dbg_mod.DebuggerError(f"Cannot determine offset of '{field}' in '{typename}'")
+
     while addr_int != head_addr:
-        yield container_of(addr_int, typename, field)
+        yield pwndbg.aglib.memory.get_typed_pointer(entry_type, addr_int - offset)
         addr = addr.dereference()["next"]
         addr_int = int(addr)
 
@@ -63,9 +75,9 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
     """returns the head page of compound pages"""
     assert page.type.code == pwndbg.dbg_mod.TypeCode.STRUCT and page.type.name_identifier == "page"
     # https://elixir.bootlin.com/linux/v6.2/source/include/linux/page-flags.h#L249
-    head = page["compound_head"]
-    if int(head) & 1:
-        return (head - 1).cast(page.type.pointer()).dereference()
+    head = int(page["compound_head"])
+    if head & 1:
+        return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
 
     pg_headty = pwndbg.aglib.typeinfo.load("enum pageflags")
     assert pg_headty is not None, "Type 'enum pageflags' not found"
@@ -76,8 +88,8 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
     if memdesc_flag_or_int(page["flags"]) & (1 << pg_head):
         next_page = _arr(page, 1)
 
-        head = next_page["compound_head"]
-        if int(head) & 1:
-            return (head - 1).cast(page.type.pointer()).dereference()
+        head = int(next_page["compound_head"])
+        if head & 1:
+            return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
 
     return page

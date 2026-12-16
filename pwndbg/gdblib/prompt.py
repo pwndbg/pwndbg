@@ -40,6 +40,7 @@ def initial_hook(*a: Any) -> None:
         )
         print(colored_tip)
     pwndbg.decorators.first_prompt = True
+    set_reloading_status(False)
 
     prompt_hook(*a)
 
@@ -49,16 +50,21 @@ def initial_hook(*a: Any) -> None:
     gdb.prompt_hook = prompt_hook
 
 
-context_shown = False
+# Reloading at a prompt should preserve the already displayed context.
+context_shown = is_reloading()
 last_alive_state = False
 
 
 def show_hint() -> None:
     hint_lines = (
-        f"loaded {len(pwndbg.commands.commands)} pwndbg commands."
-        f" Type {message.notice('pwndbg [filter]')} for a list.",
-        f"created {len(pwndbg.gdblib.functions.functions)} GDB functions (can be used"
-        f" with print/break). Type {message.notice('help function')} to see them.",
+        (
+            f"loaded {len(pwndbg.commands.commands)} pwndbg commands."
+            f" Type {message.notice('pwndbg [filter]')} for a list."
+        ),
+        (
+            f"created {len(pwndbg.gdblib.functions.functions)} GDB functions (can be used"
+            f" with print/break). Type {message.notice('help function')} to see them."
+        ),
     )
 
     for line in hint_lines:
@@ -81,15 +87,16 @@ def thread_is_stopped() -> bool:
 
 
 def prompt_hook(*a: Any) -> None:
-    if is_reloading():
-        return
     global cur, context_shown, last_alive_state
 
     new = (gdb.selected_inferior(), gdb.selected_thread())
 
     if cur != new:
+        # after_reload dispatches a synthetic STOP to refresh debugger state.
+        was_shown = context_shown
         pwndbg.gdblib.events.after_reload(fire_start=cur is None)
         cur = new
+        context_shown = was_shown
 
     if not context_shown and pwndbg.aglib.proc.alive() and thread_is_stopped():
         pwndbg.commands.context.selected_history_index = None
@@ -102,15 +109,11 @@ def prompt_hook(*a: Any) -> None:
         set_prompt()
 
 
-@pwndbg.dbg.event_handler(EventType.CONTINUE)
+@pwndbg.dbg.event_handler(EventType.STOP)
 def reset_context_shown(*a: Any) -> None:
     global context_shown
-    if not is_reloading():
-        context_shown = False
-    else:
-        # reloading triggers a CONTINUE event which we do not want the context shown
-        # next CONTINUE event behaves normally
-        set_reloading_status(False)
+    # Evaluating an expression can resume the inferior without a user-visible stop.
+    context_shown = False
 
 
 @pwndbg.config.trigger(message.config_prompt_color, disable_colors)

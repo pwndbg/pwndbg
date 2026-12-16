@@ -1556,7 +1556,7 @@ class GDBType(pwndbg.dbg_mod.Type):
             raise TypeError("only available for function type")
 
         # Type without debug info
-        # https://github.com/bminor/binutils-gdb/blob/c2dbc2929e87557f8bc030f6f010d67b19f99f12/gdb/gdbtypes.c#L6052-L6072
+        # https://sourceware.org/git/?p=binutils-gdb.git;a=blob;hb=c2dbc2929e87557f8bc030f6f010d67b19f99f12;f=gdb/gdbtypes.c#l6052 (lines 6052–6072)
         is_missing_debug_info = self.inner.name and self.inner.name.endswith(", no debug info>")
         if is_missing_debug_info:
             return None
@@ -1706,7 +1706,6 @@ class GDBValue(pwndbg.dbg_mod.Value):
     @override
     def cast(self, type: pwndbg.dbg_mod.Type | Any) -> pwndbg.dbg_mod.Value:
         assert isinstance(type, GDBType)
-        type: GDBType = type
 
         if type.code == pwndbg.dbg_mod.TypeCode.FUNC:
             raise pwndbg.dbg_mod.DebuggerError("Cast to function type is not allowed, use pointer")
@@ -1786,6 +1785,11 @@ class GDB(pwndbg.dbg_mod.Debugger):
 
         import psutil
 
+        if not pwndbg._is_portable:
+            # Pwndbg was loaded with `source /path/to/gdbinit.py` (from ~/.gdbinit or a `-x` file),
+            # so GDB has already loaded the .gdbinit files it should, honoring `--nx` and `--nh`.
+            return True, True
+
         disable_home_gdbinit = 0
         disable_any_gdbinit = 0
         proc = psutil.Process(os.getpid())
@@ -1797,11 +1801,7 @@ class GDB(pwndbg.dbg_mod.Debugger):
             elif arg in ("-nx", "--nx", "-n", "--n"):
                 disable_any_gdbinit += 1
 
-        if disable_any_gdbinit == 0:
-            # The `--nx` option is added only in pwndbg-portable mode.
-            # This check allows using OLD syntax, eg: `source /path/to/pwndbg/gdbinit.py`, from ~/.gdbinit
-            return True, True
-
+        # The `pwndbg` launcher passes `-nx` once itself, so a second one comes from the user.
         return disable_any_gdbinit >= 2, disable_home_gdbinit >= 1
 
     def _load_gdbinit(self):

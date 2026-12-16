@@ -5,7 +5,6 @@ standardized interface to registers like "sp" and "pc".
 
 from __future__ import annotations
 
-import ctypes
 import re
 from collections.abc import Generator
 from collections.abc import Iterator
@@ -14,18 +13,12 @@ from typing import Any
 import pwndbg
 import pwndbg.aglib
 import pwndbg.aglib.proc
-import pwndbg.aglib.remote
 import pwndbg.dbg_mod
 import pwndbg.lib.cache
 from pwndbg.dbg_mod import EventType
 from pwndbg.lib.regs import BitFlags
 from pwndbg.lib.regs import KernelRegisterSet
 from pwndbg.lib.regs import RegisterSet
-
-# We need to manually make some ptrace calls to get fs/gs bases on Intel
-PTRACE_ARCH_PRCTL = 30
-ARCH_GET_FS = 0x1003
-ARCH_GET_GS = 0x1004
 
 
 class RegisterManager:
@@ -268,42 +261,46 @@ class RegisterManager:
     @property
     @pwndbg.lib.cache.cache_until("stop")
     def fsbase(self) -> int:
-        return self._fs_gs_helper("fs_base", ARCH_GET_FS)
+        if pwndbg.aglib.arch.name == "i386":
+            return self._fs_gs_helper("fs")
+        return self.read_reg("fs_base") or 0
 
     @property
     @pwndbg.lib.cache.cache_until("stop")
     def gsbase(self) -> int:
-        return self._fs_gs_helper("gs_base", ARCH_GET_GS)
+        if pwndbg.aglib.arch.name == "i386":
+            return self._fs_gs_helper("gs")
+        return self.read_reg("gs_base") or 0
 
-    def _fs_gs_helper(self, regname: str, which: int) -> int:
-        """Supports fetching based on segmented addressing, a la fs:[0x30].
-        Requires ptrace'ing the child directory if i386."""
+    def _fs_gs_helper(self, segment: str) -> int:
+        """Read an i386 segment base from a base register or a TLS descriptor register."""
 
-        if pwndbg.aglib.arch.name == "x86-64":
-            frame = pwndbg.dbg.selected_frame()
-            if frame is None:
-                return 0
-            reg_value = self.get_register(regname, frame)
-            return int(reg_value) if reg_value is not None else 0
+        # Remote stubs such as QEMU can expose the base even for i386 targets.
+        value = self.read_reg(f"{segment}_base")
+        if value is not None:
+            return value
 
-        # We can't really do anything if the process is remote.
-        if pwndbg.aglib.remote.is_remote():
+        selector = self.read_reg(segment)
+        if selector is None:
+            return 0
+        index = selector >> 3
+        # A null selector has no base; TLS descriptor registers only describe
+        # GDT entries, so they cannot resolve an LDT selector (TI bit set).
+        if index == 0 or selector & 4:
             return 0
 
-        # Use the lightweight process ID
-        lwpid = pwndbg.dbg.selected_thread().ptid()
-
-        # Get the register
-        ppvoid = ctypes.POINTER(ctypes.c_void_p)
-        value = ppvoid(ctypes.c_void_p())
-        value.contents.value = 0
-
-        libc = ctypes.CDLL("libc.so.6")
-        result = libc.ptrace(PTRACE_ARCH_PRCTL, lwpid, value, which)
-
-        if result == 0:
-            return (value.contents.value or 0) & pwndbg.aglib.arch.ptrmask
-
+        # GDB 18.1+ exposes Linux i386 TLS descriptor registers as uint32[4]:
+        # entry_number, base_addr, limit, flags.
+        # https://sourceware.org/pipermail/gdb-cvs/2025-November/061197.html
+        for slot in range(3):
+            desc = self.read_reg_abstract_value(f"i386_tls_gdt_{slot}")
+            if desc is None:
+                continue
+            try:
+                if int(desc[0]) == index:
+                    return int(desc[1])
+            except (ValueError, pwndbg.dbg_mod.DebuggerError):
+                continue
         return 0
 
 
