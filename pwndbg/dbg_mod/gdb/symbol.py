@@ -218,6 +218,31 @@ order_prefs = {
 }
 
 
+def _addr_in_objfile(addr: int, objfile_endswith: str) -> bool:
+    import pwndbg.aglib.proc
+    import pwndbg.aglib.vmmap
+
+    page = pwndbg.aglib.vmmap.find(addr)
+    if page is not None:
+        if not page.is_memory_mapped_file:
+            return False
+        if page.objfile.endswith(objfile_endswith):
+            return True
+        return str(Path(page.objfile).resolve()).endswith(objfile_endswith)
+
+    if not pwndbg.aglib.proc.alive():
+        objfiles = gdb.selected_inferior().progspace.objfiles()
+        if len(objfiles) == 1:
+            filename = objfiles[0].filename
+            if filename and (
+                filename.endswith(objfile_endswith)
+                or str(Path(filename).resolve()).endswith(objfile_endswith)
+            ):
+                return True
+
+    return False
+
+
 def lookup_symbol(
     name: str,
     *,
@@ -247,7 +272,19 @@ def lookup_symbol(
     #   may return WRONG-ADDRESS when queried.
     #   For more details, see: https://github.com/pwndbg/pwndbg/issues/2613
     #   Can be fixed by using GdbMinimalSymbols: `maint print msymbols`
-    return _fallback_any_symbol_to_address(name, global_only=True)
+    val = _fallback_any_symbol_to_address(name, global_only=True)
+    if val is None or objfile_endswith is None:
+        return val
+
+    try:
+        sym_addr = int(val)
+    except gdb.error:
+        return None
+
+    if _addr_in_objfile(sym_addr, objfile_endswith):
+        return val
+
+    return None
 
 
 def lookup_frame_symbol(

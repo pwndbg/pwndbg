@@ -49,3 +49,28 @@ def _get_section_addr(sect):
     result = gdb.execute("maintenance info sections", to_string=True).split("\n")
     text_line = next(line for line in result if f": {sect} " in line)
     return int("0x" + text_line.split("->")[0].split("0x")[1], 16)
+
+
+def test_lookup_symbol_objfile_endswith_issue_3475(start_binary):
+    """
+    Test for https://github.com/pwndbg/pwndbg/issues/3475:
+    lookup_symbol_addr() with objfile_endswith must not return symbols belonging
+    to a different objfile via the parse_and_eval fallback.
+    """
+    import pwndbg.aglib.symbol
+    import pwndbg.libc
+
+    start_binary(WEIRD_SYMBOLS_BINARY)
+
+    binary_name = WEIRD_SYMBOLS_BINARY.name
+    libc_path = str(pwndbg.libc.filepath())
+
+    assert pwndbg.aglib.symbol.lookup_symbol_addr("main", objfile_endswith=binary_name) is not None
+    assert (
+        pwndbg.aglib.symbol.lookup_symbol_addr("_IO_2_1_stdout_", objfile_endswith=binary_name)
+        is None
+    )
+    assert (
+        pwndbg.aglib.symbol.lookup_symbol_addr("_IO_2_1_stdout_", objfile_endswith=libc_path)
+        is not None
+    )
