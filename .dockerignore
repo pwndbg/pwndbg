@@ -1,19 +1,28 @@
 # venv
 .venv/
+testsnew/build/
 
 # ignore binaries that are potentially tainted by the host system
 # E.g. the binary could reference source code on the host system
 # this is a problem because inside docker we won't have access to
 # the host system
-tests/binaries/**/*.o
-tests/binaries/**/*.out
-tests/binaries/**/gosample.x*
-tests/binaries/**/div_zero_binary/core
-tests/binaries/**/div_zero_binary/binary
-!tests/binaries/**/*.go
+testsnew/fixtures/programs/**/*.o
+testsnew/fixtures/programs/**/*.out
+testsnew/fixtures/programs/**/gosample.x*
+testsnew/fixtures/programs/**/div_zero_binary/core
+testsnew/fixtures/programs/**/div_zero_binary/binary
+!testsnew/fixtures/programs/**/*.go
+
+# Downloaded libc artifacts; keep the committed regression fixture.
+testsnew/fixtures/libcs/glibcs/*
+!testsnew/fixtures/libcs/glibcs/README.md
+!testsnew/fixtures/libcs/glibcs/2.33
+!testsnew/fixtures/libcs/glibcs/2.33/**
+testsnew/fixtures/libcs/glibcs-nodebug
+testsnew/fixtures/libcs/musls
 
 # ignore QEMU test images (could also be tainted)
-tests/library/qemu_system/kimages
+testsnew/fixtures/kernel-images
 
 # ignore .git directory
 .git/

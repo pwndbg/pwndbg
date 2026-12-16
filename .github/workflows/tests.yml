@@ -39,7 +39,8 @@ jobs:
         os: [ubuntu-24.04]
         type: [qemu-user-tests, qemu-system-tests, tests, unit-tests]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # The full GDB/LLDB kernel matrix needs more time with the Nix toolchain.
+    timeout-minutes: ${{ matrix.type == 'qemu-system-tests' && 70 || 40 }}
     env:
       TMPDIR: /tmp
     steps:
@@ -65,8 +66,17 @@ jobs:
         run: |
           nix build '.#pwndbg-dev' --accept-flake-config -o result
 
+      - name: Build LLDB test environment
+        if: matrix.type == 'qemu-system-tests' || matrix.type == 'qemu-user-tests' || matrix.type == 'tests'
+        run: |
+          nix build '.#pwndbg-lldb-dev.meta.pwndbgVenv' --accept-flake-config -o result-lldb-env
+          # Paths are prepended in reverse order so the GDB launcher takes precedence.
+          printf '%s\n' "$PWD/result-lldb-env/bin" "$PWD/result/bin" >> "$GITHUB_PATH"
+          printf '%s\n' "PWNDBG_NO_UV=1" "PWNDBG_NO_AUTOUPDATE=1" >> "$GITHUB_ENV"
+
       # We set `kernel.yama.ptrace_scope=0` for `attachp` command tests
       - name: Setup
+        if: matrix.type != 'qemu-system-tests'
         run: |
           sudo sysctl -w kernel.yama.ptrace_scope=0
 
@@ -78,33 +88,151 @@ jobs:
       - name: Run GDB Tests
         if: matrix.type == 'tests'
         run: |
-          ./tests.sh --nix -d gdb -g gdb
-
-      - name: Run DBG Tests on GDB
-        if: matrix.type == 'tests'
-        run: |
-          ./tests.sh --nix -d gdb -g dbg
+          ./tests.sh -j 4 -d gdb --profile process/direct
 
       - name: Run cross-arch tests
         if: matrix.type == 'qemu-user-tests'
         run: |
-          ./tests.sh --nix -d gdb -g cross-arch-user
+          ./tests.sh --tier qemu-user -j 4 'test_qemu_'
 
       - name: Download QEMU images
         if: matrix.type == 'qemu-system-tests'
         run: |
-          # Would happen in the next step as well, but this way
-          # it looks nicer in the CI.
-          ./tests/library/qemu_system/download-kernel-images.sh
+          ./scripts/download-kernel-images.sh
 
       - name: Run kernel tests
         if: matrix.type == 'qemu-system-tests'
         run: |
-          ./kernel-tests.sh --nix
+          status=0
+          for debugger in gdb lldb; do
+            for target in aarch64-linux x86_64-linux; do
+              ./tests.sh -j 4 -d "$debugger" \
+                --profile kernel/qemu --target "$target" || status=1
+            done
+          done
+          exit "$status"
 
-  qemu-system-tests:
+  native-macos-tests:
+    name: Native macOS ARM64 (${{ matrix.debugger }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        debugger: [gdb, lldb]
+    runs-on: macos-15  # aarch64-darwin, 3 CPU cores
+    timeout-minutes: 20
+    env:
+      PWNDBG_NO_AUTOUPDATE: '1'
+      PYTHONUNBUFFERED: '1'
+      UV_PYTHON_PREFERENCE: only-managed
+      UV_NO_SYNC: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv python install 3.14
+          uv sync --locked --python 3.14 --group tests --extra gdb --extra lldb
+
+      - name: Initialize debugger environment
+        run: |
+          test "$(uname -m)" = arm64
+          # Create the shared libpython symlink before parallel debugger starts.
+          uv run --no-sync gdb --batch --nx
+
+      - name: Allow headless GDB debugging
+        if: matrix.debugger == 'gdb'
+        run: |
+          /usr/sbin/DevToolsSecurity -status
+          id -Gn
+          security authorizationdb read system.privilege.taskport
+          # This disposable runner has no user to answer taskgated's authorization dialog.
+          # Keep the debugger unprivileged; authorize its task-port access without a prompt.
+          sudo -n security authorizationdb write system.privilege.taskport allow
+
+      - name: Check native debugger launch
+        id: native_smoke
+        run: |
+          ./tests.sh -j 1 -d "${{ matrix.debugger }}" \
+            --profile process/direct --target aarch64-macos \
+            'test_basics.py::test_stops_at_symbol$'
+
+      - name: Diagnose GDB launch failure
+        if: failure() && steps.native_smoke.outcome == 'failure' && matrix.debugger == 'gdb'
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          import psutil
+
+          binary = Path("testsnew/build/binaries/aarch64-macos/system/reference-binary").resolve()
+          for debugger in ("gdb", "pwndbg"):
+              print(f"Native launch diagnostic: {debugger}", flush=True)
+              process = subprocess.Popen(
+                  [debugger, "--batch", "--nx", "-ex", "set debug darwin 3",
+                   "-ex", f"file {binary}", "-ex", "starti"],
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+              )
+              try:
+                  output, _ = process.communicate(timeout=15)
+              except subprocess.TimeoutExpired:
+                  sample = Path(os.environ["RUNNER_TEMP"]) / f"{debugger}-launch.sample.txt"
+                  try:
+                      # Both launchers exec GDB, so this PID is the debugger itself.
+                      subprocess.run(
+                          ["sudo", "-n", "sample", str(process.pid), "1", "-file", str(sample)],
+                          timeout=10,
+                      )
+                  except (OSError, subprocess.TimeoutExpired) as error:
+                      print(f"Stack sampling failed: {error}", flush=True)
+                  finally:
+                      try:
+                          if sample.exists():
+                              print(sample.read_text(), flush=True)
+                      except OSError as error:
+                          print(f"Could not read stack sample: {error}", flush=True)
+                      # Darwin inferiors have their own process groups.
+                      try:
+                          children = psutil.Process(process.pid).children(recursive=True)
+                      except psutil.Error as error:
+                          print(f"Could not enumerate inferiors: {error}", flush=True)
+                          children = []
+                      for child in children:
+                          try:
+                              child.kill()
+                          except psutil.Error as error:
+                              print(f"Could not stop inferior: {error}", flush=True)
+                      process.kill()
+                      try:
+                          output, _ = process.communicate(timeout=5)
+                      except subprocess.TimeoutExpired as error:
+                          output = (error.output or b"").decode(errors="replace")
+                          print("Timed out collecting debugger output", flush=True)
+              print(output, flush=True)
+              print(f"{debugger} exit: {process.returncode}", flush=True)
+          PY
+
+      - name: Run native tests
+        run: |
+          ./tests.sh -j 3 -d "${{ matrix.debugger }}" \
+            --profile process/direct --target aarch64-macos
+
+  qemu-system-tests:
+    name: Kernel (${{ matrix.debugger }}, ${{ matrix.target }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        debugger: [gdb, lldb]
+        target: [aarch64-linux, x86_64-linux]
     runs-on: [ubuntu-24.04]
     timeout-minutes: 40
     steps:
@@ -126,13 +254,18 @@ jobs:
         run: |
           ./setup.sh
           ./setup-dev.sh
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          # GDB boots guests for both debuggers. Create its libpython symlink before parallel startup.
+          .venv/bin/gdb --batch --nx
 
       - name: Download images
         run: |
-          ./tests/library/qemu_system/download-kernel-images.sh
+          ./scripts/download-kernel-images.sh
 
-      # We set `kernel.yama.ptrace_scope=0` for `gdb-pt-dump`
       - name: Run kernel tests
+        env:
+          PWNDBG_NO_AUTOUPDATE: '1'
+          UV_NO_SYNC: '1'
         run: |
-          sudo sysctl -w kernel.yama.ptrace_scope=0
-          ./kernel-tests.sh
+          ./tests.sh -j 4 -d "${{ matrix.debugger }}" \
+            --profile kernel/qemu --target "${{ matrix.target }}"

@@ -303,12 +303,7 @@ class CommandObj:
         else:
             # Workaround until https://github.com/pwndbg/pwndbg/issues/3523
             # is fixed.
-            parser.prog = (
-                pwndbg.color.strip(parser.prog)
-                .replace("pwndbg-lldb", "")
-                .replace("launch_guest.py", "")
-                .replace("python3 -m tests.host.lldb.launch_guest", "")
-            )
+            parser.prog = pwndbg.color.strip(parser.prog).replace("pwndbg-lldb", "")
             # A level one subcommand will have parser.prog == " install"
             # while a level two subcommand will have parser.prog == "install ida".
             # Except on lldb, where its " install ida" (after the replace).

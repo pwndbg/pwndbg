@@ -1,0 +1,134 @@
+# The profiles a cell can use, and the cells of each CI tier.
+#
+# A profile says how a debuggee runs (launcher) and how the debugger connects
+# to it (connection), and what that combination can do (capabilities). Tests
+# ask for capabilities with @pytest.mark.requires(...), and are skipped (with
+# the reason) in the cells that don't have them.
+
+[profiles."process/direct"]
+subject = "process"
+launcher = "host"
+connection = "direct"
+debuggers = ["gdb", "lldb"]
+capabilities = ["process", "direct", "procfs", "libc", "threads", "signals", "attach", "core", "hw_breakpoints"]
+
+[profiles."process/gdbserver"]
+subject = "process"
+launcher = "host"
+connection = "gdbserver"
+debuggers = ["gdb", "lldb"]
+host_os = ["linux"]
+capabilities = ["process", "procfs", "libc", "threads", "signals", "hw_breakpoints", "remote"]
+
+[profiles."process/lldb-server"]
+subject = "process"
+launcher = "host"
+connection = "lldb-server"
+debuggers = ["lldb", "gdb"]
+host_os = ["linux"]
+capabilities = ["process", "procfs", "libc", "threads", "signals", "hw_breakpoints", "remote"]
+
+[profiles."process/debugserver"]
+subject = "process"
+launcher = "host"
+connection = "debugserver"
+debuggers = ["lldb"]
+host_os = ["macos"]
+capabilities = ["process", "libc", "threads", "signals", "hw_breakpoints", "remote"]
+
+[profiles."process/qemu-user"]
+subject = "process"
+launcher = "qemu-user"
+connection = "gdbstub"
+debuggers = ["gdb", "lldb"]
+host_os = ["linux"]
+native_only = false
+timeout_factor = 3
+# GDB can read /proc through QEMU's gdbstub. Some entries describe the emulator process.
+# LLDB's remote file reads are tracked in https://github.com/pwndbg/pwndbg/issues/2631.
+# Thread and signal support is partial. Attach and core files are unsupported.
+capabilities = ["process", "qemu-user", "procfs", "libc", "remote"]
+
+[profiles."kernel/qemu"]
+subject = "kernel"
+launcher = "qemu-system"
+connection = "gdbstub"
+debuggers = ["gdb", "lldb"]
+native_only = false
+# A fresh boot and exhaustive list checks under LLDB can exceed the process timeout.
+timeout_factor = 3
+capabilities = ["kernel", "hw_breakpoints", "early_boot", "remote"]
+
+# Planned profiles.
+
+[profiles."process/vm"]
+subject = "process"
+launcher = "qemu-system"
+connection = "gdbserver"
+debuggers = ["gdb", "lldb"]
+native_only = false
+implemented = false
+capabilities = ["process", "procfs", "libc", "threads", "signals", "attach", "core", "remote"]
+
+[profiles."kernel/kgdb"]
+subject = "kernel"
+launcher = "qemu-system"
+connection = "kgdb"
+debuggers = ["gdb"]
+native_only = false
+implemented = false
+capabilities = ["kernel", "task_threads", "remote"]
+
+[profiles."firmware/qemu"]
+subject = "firmware"
+launcher = "qemu-system"
+connection = "gdbstub"
+debuggers = ["gdb"]
+native_only = false
+implemented = false
+capabilities = ["bare_metal", "hw_breakpoints", "early_boot", "remote"]
+
+[profiles."firmware/probe"]
+subject = "firmware"
+launcher = "board"
+connection = "openocd"
+debuggers = ["gdb"]
+native_only = false
+implemented = false
+capabilities = ["bare_metal", "hw_breakpoints", "rtos_threads", "reset", "remote"]
+
+# CI tiers: `python -m testsnew --tier pr` runs every cell of the tier that
+# this host can run. A cell without `target` debugs the host's target.
+
+[tiers.pr]
+cells = [
+    { debugger = "gdb", profile = "process/direct" },
+    { debugger = "lldb", profile = "process/direct" },
+    { debugger = "gdb", profile = "process/gdbserver" },
+    { debugger = "lldb", profile = "process/lldb-server" },
+    { debugger = "lldb", profile = "process/debugserver" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "lldb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "gdb", profile = "kernel/qemu", target = "aarch64-linux" },
+    { debugger = "lldb", profile = "kernel/qemu", target = "aarch64-linux" },
+    { debugger = "gdb", profile = "kernel/qemu", target = "x86_64-linux" },
+    { debugger = "lldb", profile = "kernel/qemu", target = "x86_64-linux" },
+]
+
+# The migrated architecture snapshots and 1500-instruction stress tests.
+# Select them with `--tier qemu-user test_qemu_`.
+[tiers.qemu-user]
+cells = [
+    { debugger = "gdb", profile = "process/qemu-user", target = "aarch64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "aarch64_be-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "arm-linux-musleabihf" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "riscv32-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "riscv64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mips-linux-musleabi" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mipsel-linux-musleabi" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "mips64el-linux-muslabi64" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "loongarch64-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "s390x-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "powerpc64le-linux-musl" },
+    { debugger = "gdb", profile = "process/qemu-user", target = "sparc64-linux" },
+]
