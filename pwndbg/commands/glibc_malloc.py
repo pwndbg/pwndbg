@@ -614,18 +614,28 @@ def malloc_chunk(
 
     chunk = Chunk(addr)
 
+    # In compact verbose mode, show pointers at full width so the columns line up.
+    pad_ptrs = compact and (verbose or simple)
+    ptr_digits = pwndbg.aglib.arch.ptrsize * 2
+
+    def fmt_ptr(value: int) -> str:
+        return f"0x{value & pwndbg.aglib.arch.ptrmask:0{ptr_digits}x}"
+
     headers_to_print: list[str] = []  # both state (free/allocated) and flags
     fields_to_print: set[str] = set()  # in addition to addr and size
-    out_fields = f"Addr: {mem_color.get(chunk.address)}\n"
+    data_addr = chunk.address + 2 * pwndbg.aglib.arch.ptrsize
+    out_fields = f"Addr: {mem_color.get(chunk.address, respect_ptrwidth=pad_ptrs)}\n"
     if compact:
-        out_fields += f"Data: {mem_color.get(chunk.address + 2 * pwndbg.aglib.arch.ptrsize)}\n"
+        out_fields += f"Data: {mem_color.get(data_addr, respect_ptrwidth=pad_ptrs)}\n"
     if fake:
         headers_to_print.append(message.on("Fake chunk"))
         verbose = True  # print all fields for fake chunks
 
     if simple:
         if not headers_to_print:
-            headers_to_print.append(message.hint(mem_color.get(chunk.address)))
+            headers_to_print.append(
+                message.hint(mem_color.get(chunk.address, respect_ptrwidth=pad_ptrs))
+            )
 
         out_fields = ""
         verbose = True
@@ -687,9 +697,12 @@ def malloc_chunk(
                 + f": 0x{chunk.real_size:02x} (with flag bits: 0x{chunk.size:02x})\n"
             )
         else:
-            out_fields += (
-                message.system(field_to_print) + f": 0x{getattr(chunk, field_to_print):02x}\n"
-            )
+            value = getattr(chunk, field_to_print)
+            if pad_ptrs and field_to_print in ("fd", "bk", "fd_nextsize", "bk_nextsize"):
+                text = fmt_ptr(value)
+            else:
+                text = f"0x{value:02x}"
+            out_fields += message.system(field_to_print) + f": {text}\n"
 
     if compact:
         chunk_type = " | ".join(chunk_headers)

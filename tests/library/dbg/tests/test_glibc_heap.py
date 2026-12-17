@@ -155,6 +155,24 @@ async def test_heap_command_compact_output(ctrl: Controller, binary: Path) -> No
 
 @parametrize_glibc_versions
 @pwndbg_test
+async def test_heap_command_verbose_pointer_width(ctrl: Controller, binary: Path) -> None:
+    import pwndbg.aglib
+    from pwndbg import color
+
+    await launch_to(ctrl, binary, "break_here")
+    if pwndbg.aglib.arch.name != "x86-64":
+        pytest.skip("TODO multiarch")
+
+    output = color.strip(await ctrl.execute_and_capture("heap allocated_chunk -v --count 3"))
+    lines = output.splitlines()
+    assert len(lines) == 3
+    for line in lines:
+        for field in ("Addr", "Data", "fd", "bk", "fd_nextsize", "bk_nextsize"):
+            assert re.search(rf"\b{field}: 0x[0-9a-f]{{16}}\b", line), line
+
+
+@parametrize_glibc_versions
+@pwndbg_test
 async def test_heap_command_count(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
 
