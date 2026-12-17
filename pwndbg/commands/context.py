@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import errno
 import functools
 import logging
 import math
@@ -43,6 +44,7 @@ import pwndbg.dbg_mod
 import pwndbg.dintegration
 import pwndbg.lib.cache
 import pwndbg.lib.config
+import pwndbg.lib.errnum
 import pwndbg.lib.tips
 import pwndbg.rich
 import pwndbg.ui
@@ -1291,6 +1293,12 @@ class RegisterContext(RegisterContextProtocol):
         if value is None:
             return None
         desc = pwndbg.chain.format(value)
+        if reg.lower() == pwndbg.aglib.regs.current.retval:
+            # A negative errno-sized value in the return register is likely a failed syscall
+            is_err, err = pwndbg.lib.errnum.is_error(value, pwndbg.aglib.arch.ptrbits)
+            if is_err and err in errno.errorcode:
+                name, text = pwndbg.lib.errnum.enrich_error(err)
+                desc += f" <{name}: {text}>"
         prefix = self.get_prefix(reg)
         return f"{prefix} {desc}"
 

@@ -776,3 +776,22 @@ async def test_regs_vector_register(ctrl: Controller) -> None:
 
     # xmm0 is the lower half of ymm0
     assert ymm_match.group(1).endswith(xmm_match.group(1))
+
+
+@pwndbg_test
+async def test_regs_retval_shows_errno(ctrl: Controller) -> None:
+    """
+    A negative errno value in the return register is annotated with the errno name.
+    """
+    import pwndbg.aglib
+
+    await ctrl.launch(REFERENCE_BINARY)
+
+    retval = pwndbg.aglib.regs.current.retval
+    assert retval is not None
+
+    pwndbg.aglib.regs.write_reg(retval, (1 << pwndbg.aglib.arch.ptrbits) - 9)
+    assert "<EBADF: Bad file descriptor>" in await ctrl.execute_and_capture(f"regs {retval}")
+
+    pwndbg.aglib.regs.write_reg(retval, 9)
+    assert "<EBADF" not in await ctrl.execute_and_capture(f"regs {retval}")
