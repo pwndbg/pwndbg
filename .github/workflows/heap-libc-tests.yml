@@ -108,7 +108,7 @@ jobs:
             image: musl-test-libs
             dockerfile: Dockerfile.musl-test-libs
             artifact_dir: musls
-            sentinel: lib/libc.a
+            sentinel: lib/ld-musl-x86_64.so.1
             test_filter: "test_musl_versions|test_mallocng"
           - libc: musl
             arch: aarch64
@@ -116,7 +116,7 @@ jobs:
             image: musl-test-libs
             dockerfile: Dockerfile.musl-test-libs
             artifact_dir: musls
-            sentinel: lib/libc.a
+            sentinel: lib/ld-musl-aarch64.so.1
             test_filter: "test_musl_versions|test_mallocng"
     runs-on: ${{ matrix.runs_on }}
     timeout-minutes: 120
@@ -209,12 +209,18 @@ jobs:
           root="tests/binaries/host/${{ matrix.artifact_dir }}"
           versions=$(sed -n 's/^FROM base-builder AS build-\([0-9][0-9.]*\).*/\1/p' "${{ matrix.dockerfile }}")
           [ -n "${versions}" ] || { echo "ERROR: no versions parsed from ${{ matrix.dockerfile }}"; exit 1; }
+          required=("${{ matrix.sentinel }}")
+          if [ "${{ matrix.libc }}" = "musl" ]; then
+            required+=(lib/libc.a lib/libc.so)
+          fi
           for ver in ${versions}; do
-            if ! compgen -G "${root}/${ver}/${{ matrix.sentinel }}" >/dev/null; then
-              echo "ERROR: missing artifact ${root}/${ver}/${{ matrix.sentinel }}"
-              ls -la "${root}/${ver}" 2>/dev/null || true
-              exit 1
-            fi
+            for file in "${required[@]}"; do
+              if [ ! -f "${root}/${ver}/${file}" ]; then
+                echo "ERROR: missing artifact ${root}/${ver}/${file}"
+                ls -la "${root}/${ver}" 2>/dev/null || true
+                exit 1
+              fi
+            done
           done
           echo "Verified ${{ matrix.libc }} artifacts for: ${versions}"
           if [ "${{ matrix.libc }}" = "glibc" ]; then

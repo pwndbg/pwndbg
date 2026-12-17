@@ -39,7 +39,9 @@ tar xf "${TARBALL}" -C "${SRC_DIR}" --strip-components=1
 echo "[2/5] Configuring..."
 cd "${SRC_DIR}"
 CONFIGURE_LOG="/tmp/musl-configure-${VERSION}.log"
-if ! ./configure --prefix="${INSTALL_DIR}" --enable-debug > "${CONFIGURE_LOG}" 2>&1; then
+# Set SONAME while linking: relocating .dynamic afterwards with patchelf breaks
+# musl's bootstrap on aarch64, which references _DYNAMIC directly.
+if ! LDFLAGS="-Wl,-soname,libc.so" ./configure --prefix="${INSTALL_DIR}" --enable-debug > "${CONFIGURE_LOG}" 2>&1; then
     echo "CONFIGURE FAILED for musl ${VERSION}. Last 30 lines:"
     tail -30 "${CONFIGURE_LOG}"
     exit 2
@@ -65,9 +67,16 @@ echo "[5/5] Packaging artifacts..."
 mkdir -p "${OUT_DIR}/lib" "${OUT_DIR}/include"
 cp -a "${INSTALL_DIR}/lib/libc.a" "${OUT_DIR}/lib/"
 cp -a "${INSTALL_DIR}/lib/libc.so" "${OUT_DIR}/lib/"
-# SONAME so a linked binary's DT_NEEDED is a name, not an absolute path that musl maps as the interpreter (which leaves pwndbg no separate libc to detect).
-patchelf --set-soname libc.so "${OUT_DIR}/lib/libc.so"
 ln -sf "libc.so" "${OUT_DIR}/lib/${MUSL_LD}"
+# With no program argument, a working loader reports its version and exits 1.
+# Exercise the packaged artifact, including its initial self-relocation.
+loader_status=0
+loader_output=$("${OUT_DIR}/lib/${MUSL_LD}" 2>&1) || loader_status=$?
+if [[ ${loader_status} != 1 || ${loader_output} != *"Version ${VERSION}"* ]]; then
+    echo "FATAL: packaged musl ${VERSION} loader failed (exit ${loader_status})"
+    printf '%s\n' "${loader_output}"
+    exit 1
+fi
 cp -a "${INSTALL_DIR}/lib/"crt1.o "${INSTALL_DIR}/lib/"Scrt1.o \
     "${INSTALL_DIR}/lib/"crti.o "${INSTALL_DIR}/lib/"crtn.o "${OUT_DIR}/lib/"
 cp -a "${INSTALL_DIR}/include/." "${OUT_DIR}/include/"
