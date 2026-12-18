@@ -57,7 +57,7 @@ QEMU_TARGETS: dict[QemuArch, ZigTarget] = {
 
 QEMU_REFERENCES: dict[QemuArch, str] = {
     "aarch64": "reference-binary.aarch64.c",
-    "riscv64": "reference-binary.rv64.c",
+    "riscv64": "reference-binary.riscv64.c",
 }
 
 

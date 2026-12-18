@@ -9,13 +9,13 @@ import pwndbg.color
 
 from . import get_binary
 
-RV64_PREAMBLE = """
+RISCV64_PREAMBLE = """
 .text
 .globl _start
 _start:
 """
 
-RV64_GRACEFUL_EXIT = """
+RISCV64_GRACEFUL_EXIT = """
     li a2, 30
     li a7, 93
     li a0, 0
@@ -25,8 +25,8 @@ RV64_GRACEFUL_EXIT = """
     nop
 """
 
-RV64_JALR = f"""
-{RV64_PREAMBLE}
+RISCV64_JALR = f"""
+{RISCV64_PREAMBLE}
 li a0, 10
 li a1, 20
 
@@ -45,15 +45,15 @@ function:
     jr ra
 
 end:
-{RV64_GRACEFUL_EXIT}
+{RISCV64_GRACEFUL_EXIT}
 """
 
 
-def test_rv64_jalr(qemu_assembly_run):
+def test_riscv64_jalr(qemu_assembly_run):
     """
     Test that we resolve jalr branch correctly (don't crash) and that there are corresponding splits in the disassembly.
     """
-    qemu_assembly_run(RV64_JALR, "riscv64")
+    qemu_assembly_run(RISCV64_JALR, "riscv64")
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -81,9 +81,9 @@ def test_rv64_jalr(qemu_assembly_run):
 
 
 # .option norvc disables compressed instructions
-RV64_JALR_VARIANTS = f"""
+RISCV64_JALR_VARIANTS = f"""
 .option norvc
-{RV64_PREAMBLE}
+{RISCV64_PREAMBLE}
 nop
 
 one:
@@ -113,15 +113,15 @@ four:
     nop
 
 end:
-{RV64_GRACEFUL_EXIT}
+{RISCV64_GRACEFUL_EXIT}
 """
 
 
-def test_rv64_jalr_variants(qemu_assembly_run):
+def test_riscv64_jalr_variants(qemu_assembly_run):
     """
     Ensure targets are resolved correctly for different variants of RISC-V JALR
     """
-    qemu_assembly_run(RV64_JALR_VARIANTS, "riscv64")
+    qemu_assembly_run(RISCV64_JALR_VARIANTS, "riscv64")
 
     gdb.execute("stepuntilasm ret")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
@@ -140,8 +140,8 @@ def test_rv64_jalr_variants(qemu_assembly_run):
     assert ins.target_string == "end"
 
 
-RV64_COMPRESSED_LOAD_STORE = f"""
-{RV64_PREAMBLE}
+RISCV64_COMPRESSED_LOAD_STORE = f"""
+{RISCV64_PREAMBLE}
 li a0, 0x1234567890ABCDEF
 la a2, data
 
@@ -165,7 +165,7 @@ mul a2, a1, a2
 div a5, a3, a2
 
 end:
-{RV64_GRACEFUL_EXIT}
+{RISCV64_GRACEFUL_EXIT}
 
     .data
 data:
@@ -174,13 +174,13 @@ data:
 """
 
 
-def test_rv64_compressed_loads(qemu_assembly_run):
+def test_riscv64_compressed_loads(qemu_assembly_run):
     """
     RISC-V support in Capstone is fairly new, and the underlying metadata of the instructions can change between versions.
 
     This test ensures that we properly handle compressed load and stores instruction, as the data representation changed between v5 and v6.
     """
-    qemu_assembly_run(RV64_COMPRESSED_LOAD_STORE, "riscv64")
+    qemu_assembly_run(RISCV64_COMPRESSED_LOAD_STORE, "riscv64")
 
     gdb.execute("b store")
     gdb.execute("c")
@@ -208,7 +208,7 @@ def test_rv64_compressed_loads(qemu_assembly_run):
     assert dis == expected
 
 
-def test_rv64_att_syntax_non_x86(qemu_assembly_run):
+def test_riscv64_att_syntax_non_x86(qemu_assembly_run):
     """
     https://github.com/pwndbg/pwndbg/issues/3073
 
@@ -216,11 +216,11 @@ def test_rv64_att_syntax_non_x86(qemu_assembly_run):
     """
 
     gdb.execute("set disassembly-flavor att")
-    test_rv64_compressed_loads(qemu_assembly_run)
+    test_riscv64_compressed_loads(qemu_assembly_run)
 
 
-RV64_JUMPS = f"""
-{RV64_PREAMBLE}
+RISCV64_JUMPS = f"""
+{RISCV64_PREAMBLE}
 li t0, 4
 li t1, 5
 beq t0, t1, first
@@ -243,15 +243,15 @@ fourth:
     nop
 
 end:
-{RV64_GRACEFUL_EXIT}
+{RISCV64_GRACEFUL_EXIT}
 """
 
 
-def test_rv64_jumps(qemu_assembly_run):
+def test_riscv64_jumps(qemu_assembly_run):
     """
     Make sure jumps are resolved and caching works correctly
     """
-    qemu_assembly_run(RV64_JUMPS, "riscv64")
+    qemu_assembly_run(RISCV64_JUMPS, "riscv64")
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -312,8 +312,8 @@ def test_rv64_jumps(qemu_assembly_run):
     assert dis == expected
 
 
-RV64_JUMP_CHAIN = f"""
-{RV64_PREAMBLE}
+RISCV64_JUMP_CHAIN = f"""
+{RISCV64_PREAMBLE}
 j a
 
 a:
@@ -332,18 +332,18 @@ e:
     j end
 
 end:
-{RV64_GRACEFUL_EXIT}
+{RISCV64_GRACEFUL_EXIT}
 """
 
 
-def test_rv64_jump_chain(qemu_assembly_run):
+def test_riscv64_jump_chain(qemu_assembly_run):
     """
     This test checks a sneaky edge case - when a jump target goes to the next address linearly in memory.
 
     Typically, we can determine jumps by seeing if the `next` address is NOT the address of the next instruction in memory, so this requires
     manual handling to make sure that the target is correctly displayed.
     """
-    qemu_assembly_run(RV64_JUMP_CHAIN, "riscv64")
+    qemu_assembly_run(RISCV64_JUMP_CHAIN, "riscv64")
 
     dis = gdb.execute("context disasm", to_string=True)
     dis = pwndbg.color.strip(dis)
@@ -374,10 +374,10 @@ def test_rv64_jump_chain(qemu_assembly_run):
     assert dis == expected
 
 
-REFERENCE_BINARY = get_binary("reference-binary.rv64.out")
+REFERENCE_BINARY = get_binary("reference-binary.riscv64.out")
 
 
-def test_rv64_reference(qemu_start_binary):
+def test_riscv64_reference(qemu_start_binary):
     qemu_start_binary(REFERENCE_BINARY, "riscv64")
     gdb.execute("break 4")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
