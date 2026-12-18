@@ -12,6 +12,37 @@ from .recipes import compile_go
 
 
 def execution_specs(flags: tuple[str, ...]) -> Iterator[BuildSpec]:
+    """Add a recipe here when an execution test needs custom flags or a different compiler.
+
+    Reuse the default output name to override its recipe. Use distinct output
+    names for additional variants, such as the PIE and non-PIE binaries below.
+    """
+    yield compile_c(
+        PROGRAM_SOURCES / "crash_simple.native.c",
+        (
+            "-O0",
+            "-nostdlib",
+            "-ffreestanding",
+            "-fno-stack-protector",
+            "-fno-sanitize=all",
+        ),
+    )
+    yield compile_c(
+        PROGRAM_SOURCES / "div_zero.native.c",
+        (
+            "-g",
+            "-ggdb",
+            "-O0",
+            "-gdwarf-4",
+            "-fsanitize-trap=undefined",
+            "-Wno-division-by-zero",
+        ),
+    )
+    yield compile_c(
+        PROGRAM_SOURCES / "multiple_threads.native.c",
+        ("-g", "-O0"),
+        libraries=THREADS,
+    )
     yield compile_c(
         PROGRAM_SOURCES / "exithandlers.native.c",
         (*flags, "-w"),

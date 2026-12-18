@@ -56,10 +56,25 @@ class Step:
 
 @dataclasses.dataclass(frozen=True)
 class BuildSpec:
+    """Describe how to build a single binary.
+
+    A recipe can generate multiple BuildSpec instances, for example
+    one for each architecture or libc version.
+    """
+
     path: str
     "The output filename, relative to the group's build directory."
     source: Path
     steps: tuple[Step, ...]
+    """Commands run in order from the source directory.
+
+    For example, these steps compile SRC into OUT and then strip its debug symbols.
+
+        steps=(
+            Step((Tool.ZIG_CXX, "-g", "-std=c++20", "-o", OUT, SRC)),
+            Step((Tool.STRIP, "--strip-debug", OUT)),
+        )
+    """
     inputs: tuple[Path, ...] = ()
     "Other files the build reads (e.g. a libc), so that changing them rebuilds the output."
 
@@ -159,6 +174,19 @@ class Builder:
             return BuildResult(spec, BuildStatus.BUILT)
 
     def cache_key(self, spec: BuildSpec) -> str:
+        """Return the key saved in the output's .stamp file after a successful build.
+
+        The key includes each command, its explicit environment, and the source
+        path and contents. Hashing small sources catches edits that preserve
+        mtime and avoids rebuilding after a mere touch.
+
+        For tools and extra inputs, check only path, size and mtime to avoid
+        rereading large libraries for every binary. This misses changes to
+        those files that preserve both size and mtime.
+
+        Recipes run independently. List extra dependencies such as headers in
+        spec.inputs and make sure they exist before the build starts.
+        """
         digest = hashlib.sha256()
         for s in spec.steps:
             argv = [

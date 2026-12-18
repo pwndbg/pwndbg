@@ -82,6 +82,7 @@ def compile_c(
     strip: bool = False,
     inputs: tuple[Path, ...] = (),
 ) -> BuildSpec:
+    """Use the compiler's default libc for its native target unless the recipe overrides it."""
     steps = (
         Step(
             (
@@ -216,32 +217,3 @@ def default_specs(
                         f"{source.name} requires Linux x86-64 for NASM, got {system} {target_arch}"
                     )
                 yield compile_asm(source)
-
-
-def common_specs() -> Iterator[BuildSpec]:
-    yield compile_c(
-        PROGRAM_SOURCES / "crash_simple.native.c",
-        (
-            "-O0",
-            "-nostdlib",
-            "-ffreestanding",
-            "-fno-stack-protector",
-            "-fno-sanitize=all",
-        ),
-    )
-    yield compile_c(
-        PROGRAM_SOURCES / "div_zero.native.c",
-        (
-            "-g",
-            "-ggdb",
-            "-O0",
-            "-gdwarf-4",
-            "-fsanitize-trap=undefined",
-            "-Wno-division-by-zero",
-        ),
-    )
-    yield compile_c(
-        PROGRAM_SOURCES / "multiple_threads.native.c",
-        ("-g", "-O0"),
-        libraries=THREADS,
-    )

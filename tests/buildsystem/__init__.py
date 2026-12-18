@@ -26,7 +26,6 @@ from .recipes import CFLAGS
 from .recipes import COMPAT_ARCHES
 from .recipes import COMPAT_PROBE_TARGETS
 from .recipes import CompatArch
-from .recipes import common_specs
 from .recipes import compile_c
 from .recipes import default_specs
 
@@ -74,36 +73,41 @@ def host_specs() -> Iterator[BuildSpec]:
     flags = (*shlex.split(os.environ.get("CFLAGS", "")), *CFLAGS)
     # QEMU-only programs and optional jemalloc builds must never use the default C flags.
     excluded = {*QEMU_REFERENCES.values(), *JEMALLOC_SOURCES}
-    # A custom recipe replaces the default when both produce the same filename.
-    recipes = chain(
+    all_specs = chain(
         default_specs(flags, excluded, arch, system=system),
-        common_specs(),
         execution_specs(flags),
         memory_specs(flags),
         heap_specs(flags),
     )
-    specs = {spec.path: spec for spec in recipes}
+    # A custom recipe replaces the default when both produce the same filename.
+    specs_by_path = {spec.path: spec for spec in all_specs}
 
     # Other hosts can still use their machine name as a fixture suffix.
     arches = {"native", arch or machine}
     compat = COMPAT_ARCHES.get(arch) if arch else None
-    if system == "Linux" and compat and any(name.endswith(f".{compat}.out") for name in specs):
+    if (
+        system == "Linux"
+        and compat
+        and any(name.endswith(f".{compat}.out") for name in specs_by_path)
+    ):
         if _can_run_32bit(compat):
             arches.add(compat)
 
-    for spec in specs.values():
-        if Path(spec.path).stem.rpartition(".")[2] in arches:
+    for spec in specs_by_path.values():
+        # Host binaries use <name>.<arch>.out, e.g. tls.i386.out or gosample.native.out.
+        arch_suffix = Path(spec.path).stem.rpartition(".")[2]
+        if arch_suffix in arches:
             yield spec
     if system == "Linux" and arch in ("x86-64", "aarch64"):
         yield from libc_specs(flags, arch)
 
 
-RECIPES = {"host": host_specs, "qemu_user": qemu_user_specs}
+BUILD_GROUPS = {"host": host_specs, "qemu_user": qemu_user_specs}
 
 
 def build_binaries(group: str, jobs: int = DEFAULT_JOBS) -> bool:
     directory = BUILD_DIR / group
-    results = Builder(directory, jobs=jobs).build(RECIPES[group]())
+    results = Builder(directory, jobs=jobs).build(BUILD_GROUPS[group]())
     failures = [result for result in results if result.status == BuildStatus.FAILED]
     for failure in failures:
         print(failure.log)
@@ -113,7 +117,7 @@ def build_binaries(group: str, jobs: int = DEFAULT_JOBS) -> bool:
 
 
 def clean_binaries() -> None:
-    for group in RECIPES:
+    for group in BUILD_GROUPS:
         directory = BUILD_DIR / group
         print(f"[+] Cleaning generated test binaries in {directory}")
         for pattern in ("*.out", "*.o", "*.out.stamp", "*.out.failed"):

@@ -121,6 +121,11 @@ def heap_specs(flags: tuple[str, ...]) -> Iterator[BuildSpec]:
 
 
 def libc_specs(flags: tuple[str, ...], arch: LibcArch) -> Iterator[BuildSpec]:
+    """Yield recipes for heap tests that run against multiple libc versions.
+
+    Add a program to _glibc_specs or _musl_specs to test it across versions.
+    The build stages in Dockerfile.<libc>-test-libs define which versions to try.
+    """
     yield from _glibc_specs(flags, arch)
     yield from _musl_specs(flags, arch)
 
@@ -148,8 +153,10 @@ def _glibc_specs(flags: tuple[str, ...], arch: LibcArch) -> Iterator[BuildSpec]:
                 ("heap_malloc_chunk",),
             ),
         ):
+            library = lib / "libc.so.6"
             loader = lib / ld_name
-            if not loader.is_file():
+            # Skip this glibc variant unless both libc.so.6 and its matching loader are present.
+            if not library.is_file() or not loader.is_file():
                 continue
             for name in names:
                 yield compile_c(
@@ -164,7 +171,7 @@ def _glibc_specs(flags: tuple[str, ...], arch: LibcArch) -> Iterator[BuildSpec]:
                     ),
                     output=f"{name}.glibc-{version}{suffix}.out",
                     libraries=THREADS,
-                    inputs=(loader, lib / "libc.so.6"),
+                    inputs=(loader, library),
                 )
 
 
@@ -175,6 +182,7 @@ def _musl_specs(flags: tuple[str, ...], arch: LibcArch) -> Iterator[BuildSpec]:
             ("dynamic", lib / "libc.so", lib / MUSL_LOADERS[arch]),
             ("static", lib / "libc.a", None),
         ):
+            # Check each musl variant separately. Only dynamic binaries need a loader.
             if not library.is_file() or (loader is not None and not loader.is_file()):
                 continue
             if linkage == "static" and tuple(map(int, version.split("."))) < (1, 2, 1):
