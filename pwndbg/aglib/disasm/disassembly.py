@@ -1050,7 +1050,11 @@ def near(
     #
     # This helps with infinite loops and RET sleds.
 
-    while insns and len(insns) > 2 and insns[-3].address == insns[-2].address == insns[-1].address:
+    while (
+        insns
+        and len(insns) > index_of_current_instruction + 2
+        and insns[-3].address == insns[-2].address == insns[-1].address
+    ):
         del insns[-1]
 
     return (insns, index_of_current_instruction, index_of_last_linearly_disassembled_instruction)
