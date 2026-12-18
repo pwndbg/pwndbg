@@ -13,11 +13,17 @@ COVERAGE_ENV = "TESTSNEW_COVERAGE"
 
 @contextmanager
 def case_coverage() -> Iterator[None]:
-    if os.environ.get(COVERAGE_ENV) != "1":
+    # "coverage run" (including PyCharm) measures the outer pytest process.
+    # Its COVERAGE_FILE is inherited, but GDB embeds a fresh Python interpreter.
+    if os.environ.get(COVERAGE_ENV) != "1" and os.environ.get("COVERAGE_RUN") != "true":
         yield
         return
 
     import coverage
+
+    if coverage.Coverage.current() is not None:
+        yield
+        return
 
     cov = coverage.Coverage(config_file=str(paths.REPO_ROOT / "pyproject.toml"))
     try:

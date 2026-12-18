@@ -97,8 +97,14 @@ native_only = false
 implemented = false
 capabilities = ["bare_metal", "hw_breakpoints", "rtos_threads", "reset", "remote"]
 
-# CI tiers: `python -m testsnew --tier pr` runs every cell of the tier that
-# this host can run. A cell without `target` debugs the host's target.
+# Tiers run the configurations supported by this host. A cell without
+# `target` debugs the host's target.
+
+# Used by `pytest testsnew/tests` without any matrix options.
+[tiers.default]
+cells = [
+    { debugger = "gdb", profile = "process/direct" },
+]
 
 [tiers.pr]
 cells = [

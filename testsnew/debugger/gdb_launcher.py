@@ -18,8 +18,10 @@ import gdb
 import pytest
 
 from .. import debugger
+from ..harness import outcome
 from ..harness import paths
 from ..harness.coverage import case_coverage
+from ..harness.ide import attach_in_gdb
 from ..harness.model import current_cell
 from . import Controller
 from . import Debuggee
@@ -163,8 +165,6 @@ pytest_args = [
     str(paths.REPO_ROOT),
     "-p",
     "no:cacheprovider",
-    "-p",
-    "testsnew.harness.outcome",
     "-vv",
     "-s",
     "-rs",
@@ -173,8 +173,9 @@ pytest_args = [
 if os.environ.get("TESTSNEW_PDB") == "1":
     pytest_args.append("--pdb")
 
+attach_in_gdb()
 with case_coverage():
-    status = pytest.main(pytest_args)
+    status = pytest.main(pytest_args, plugins=[outcome])
 
 # os._exit: sys.exit would make GDB detach, and gdbinit may have replaced it anyway.
 sys.stdout.flush()

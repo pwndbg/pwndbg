@@ -149,14 +149,7 @@ class Cell:
 
 
 def current_cell() -> Cell:
-    """
-    The cell set by the test runner. Without one (e.g. plain `pytest` on the
-    host), the default cell: GDB, debugging native processes directly.
-    """
+    """The single cell selected by the parent runner for collection or execution."""
     from .profiles import load_profiles
 
-    profiles = load_profiles()
-    text = os.environ.get(CELL_ENV)
-    if text:
-        return Cell.from_json(text, profiles)
-    return Cell("gdb", host_target(), profiles["process/direct"])
+    return Cell.from_json(os.environ[CELL_ENV], load_profiles())

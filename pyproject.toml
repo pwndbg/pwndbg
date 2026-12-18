@@ -72,6 +72,7 @@ lint = [
 ]
 tests = [
     "pytest>=9.2.0,<10",
+    "pytest-xdist>=3.8.0,<4",
     "coverage[toml]>=7.5.0,<8",
 ]
 docs = [

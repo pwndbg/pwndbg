@@ -18,6 +18,7 @@ so both decide the same about skips and xfails.
 from __future__ import annotations
 
 import inspect
+import os
 from collections.abc import Iterable
 from collections.abc import Iterator
 
@@ -32,10 +33,17 @@ from testsnew.debugger import Controller
 from testsnew.debugger.kernel import kernel_guest as kernel_guest
 from testsnew.harness.model import Cell
 from testsnew.harness.model import Subject
-from testsnew.harness.model import current_cell
+from testsnew.harness.outcome import RESULT_ENV
+from testsnew.harness.paths import TESTS_DIR
+from testsnew.harness.pytest_plugin import CELLS
+from testsnew.harness.pytest_plugin import DebuggerItem
+from testsnew.harness.pytest_plugin import pytest_addoption as pytest_addoption
+from testsnew.harness.pytest_plugin import pytest_collection_finish as pytest_collection_finish
+from testsnew.harness.pytest_plugin import select_cells
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.stash[CELLS] = select_cells(config)
     for line in (
         "subject(name): what the test debugs: process (the default), kernel or firmware",
         "requires(*capabilities, arch=None, os=None): what the cell the test runs in must have",
@@ -87,32 +95,40 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
-    kernel_mark = metafunc.definition.get_closest_marker("kernels")
-    if kernel_mark is not None:
-        images = kernels.select(current_cell().target)
-        metafunc.parametrize("kernel", [pytest.param(image, id=image.case_id) for image in images])
-
-    mark = metafunc.definition.get_closest_marker("libcs")
-    if mark is None:
+    if "ctrl" not in metafunc.fixturenames:
         return
-    kind = mark.kwargs.get("kind", "glibc")
-    features = frozenset(mark.kwargs.get("features", ()))
-    variants = tuple(mark.kwargs.get("variants", ("debug",)))
-    params = []
-    for libc, why in libcs.select(
-        kind,
-        features,
-        variants,
-        current_cell().target,
-        include_system=mark.kwargs.get("include_system", True),
-        system_only=mark.kwargs.get("system_only", False),
-        versions=mark.kwargs.get("versions"),
-        linkages=tuple(mark.kwargs.get("linkages", ("dynamic",))),
-    ):
-        params.append(
-            pytest.param(libc, id=libc.id, marks=[pytest.mark.skip(reason=why)] if why else [])
+
+    # Pair catalog entries with their target instead of taking a Cartesian
+    # product. The debugger must generate the same node ID for its one cell.
+    cells = metafunc.config.stash[CELLS]
+    if metafunc.definition.get_closest_marker("kernels"):
+        metafunc.parametrize(
+            ("ctrl", "kernel"),
+            [
+                pytest.param(cell, image, id=f"{cell.name}-{image.case_id}")
+                for cell in cells
+                for image in kernels.select(cell.target)
+            ],
+            indirect=["ctrl"],
         )
-    metafunc.parametrize("libc", params)
+    elif mark := metafunc.definition.get_closest_marker("libcs"):
+        params = []
+        for cell in cells:
+            for libc, why in libcs.select(
+                mark.kwargs.get("kind", "glibc"),
+                frozenset(mark.kwargs.get("features", ())),
+                tuple(mark.kwargs.get("variants", ("debug",))),
+                cell.target,
+                include_system=mark.kwargs.get("include_system", True),
+                system_only=mark.kwargs.get("system_only", False),
+                versions=mark.kwargs.get("versions"),
+                linkages=tuple(mark.kwargs.get("linkages", ("dynamic",))),
+            ):
+                marks = [pytest.mark.skip(reason=why)] if why else []
+                params.append(pytest.param(cell, libc, id=f"{cell.name}-{libc.id}", marks=marks))
+        metafunc.parametrize(("ctrl", "libc"), params, indirect=["ctrl"])
+    else:
+        metafunc.parametrize("ctrl", cells, ids=[cell.name for cell in cells], indirect=True)
 
 
 def _as_set(value: str | Iterable[str] | None) -> set[str] | None:
@@ -159,11 +175,23 @@ def _matches(mark: pytest.Mark, cell: Cell) -> bool:
     return True
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    cell = current_cell()
+    dispatch = not config.option.collectonly and RESULT_ENV not in os.environ
     selected = []
     deselected = []
     for item in items:
+        if (
+            not item.path.is_relative_to(TESTS_DIR)
+            or not isinstance(item, pytest.Function)
+            or "ctrl" not in item.fixturenames
+        ):
+            selected.append(item)
+            continue
+        cell = item.callspec.params["ctrl"]
+        if not isinstance(cell, Cell):  # Empty parameter set.
+            deselected.append(item)
+            continue
         if mark := item.get_closest_marker("subject"):
             subject = Subject(mark.args[0])
         elif item.get_closest_marker("kernels") is not None:
@@ -173,11 +201,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if subject != cell.profile.subject:
             deselected.append(item)
             continue
-        selected.append(item)
         reason = _skip_reason(item, cell)
         if reason is not None:
             item.add_marker(pytest.mark.skip(reason=reason))
-            continue
         for mark in item.iter_markers("known_bug"):
             if not _matches(mark, cell):
                 continue
@@ -187,6 +213,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             else:
                 item.add_marker(pytest.mark.xfail(reason=f"known bug: {why}", strict=False))
             break
+        selected.append(DebuggerItem.for_function(item, cell) if dispatch else item)
+    items[:] = selected
     if deselected:
-        items[:] = selected
         config.hook.pytest_deselected(items=deselected)

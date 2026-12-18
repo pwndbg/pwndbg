@@ -70,32 +70,35 @@ class _Collector:
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         for item in session.items:
-            reason = _skip_reason(item)
-            builds: tuple[BuildSpec, ...] = ()
-            if reason is None:
-                builds = tuple(self._builds(item))
-            self.cases.append(Case(item.nodeid, reason, builds))
+            self.cases.append(case_for(item, self.cell))
 
-    def _builds(self, item: pytest.Item) -> Iterable[BuildSpec]:
-        if not isinstance(item, pytest.Function):
-            return
-        callspec = getattr(item, "callspec", None)
-        params = callspec.params if callspec is not None else {}
-        function = inspect.unwrap(item.obj)
-        if not isinstance(function, FunctionType):
-            return
-        dependencies = list(_references(function, params, set()))
-        for value in params.values():
-            dependencies.extend(_executables(value))
-        seen: set[str] = set()
-        for executable in dependencies:
-            resolved = executable.resolve(self.cell)
-            if resolved.unavailable_reason() is not None:
-                continue
-            spec = resolved.spec()
-            if spec.path not in seen:
-                seen.add(spec.path)
-                yield spec
+
+def case_for(item: pytest.Item, cell: Cell) -> Case:
+    """Resolve the selected item's build dependencies without running any fixtures."""
+    reason = _skip_reason(item)
+    return Case(item.nodeid, reason, tuple(_builds(item, cell)) if reason is None else ())
+
+
+def _builds(item: pytest.Item, cell: Cell) -> Iterable[BuildSpec]:
+    if not isinstance(item, pytest.Function):
+        return
+    callspec = getattr(item, "callspec", None)
+    params = callspec.params if callspec is not None else {}
+    function = inspect.unwrap(item.obj)
+    if not isinstance(function, FunctionType):
+        return
+    dependencies = list(_references(function, params, set()))
+    for value in params.values():
+        dependencies.extend(_executables(value))
+    seen: set[str] = set()
+    for executable in dependencies:
+        resolved = executable.resolve(cell)
+        if resolved.unavailable_reason() is not None:
+            continue
+        spec = resolved.spec()
+        if spec.path not in seen:
+            seen.add(spec.path)
+            yield spec
 
 
 def _executables(value: object) -> Iterable[Executable]:

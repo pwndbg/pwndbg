@@ -30,6 +30,7 @@ from . import probes
 from .collect import Case
 from .collect import collect
 from .coverage import COVERAGE_ENV
+from .ide import prepare_debugging
 from .model import CELL_ENV
 from .model import Cell
 from .model import Target
@@ -165,7 +166,13 @@ def run_cell(cell: Cell, args: argparse.Namespace) -> bool:
 
 
 def run_case(
-    cell: Cell, case: Case, timeout: float, pdb: bool, *, coverage: bool = False
+    cell: Cell,
+    case: Case,
+    timeout: float,
+    pdb: bool,
+    *,
+    coverage: bool = False,
+    runxfail: bool = False,
 ) -> Result:
     if case.skip_reason is not None:
         return Result("skipped", case.skip_reason)
@@ -181,6 +188,8 @@ def run_case(
             "PWNDBG_IN_TEST": "1",
             "COLUMNS": "80",
         }
+        # Selection, reporting and xdist options belong to the parent session.
+        env["PYTEST_ADDOPTS"] = "--runxfail" if runxfail else ""
         if cell.profile.name == "kernel/qemu":
             # Concurrent kernel versions may generate different structures with the same name.
             env["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
@@ -189,6 +198,7 @@ def run_case(
         if coverage:
             env[COVERAGE_ENV] = "1"
         argv = debugger_argv(cell.debugger)
+        debugging = prepare_debugging(cell.debugger, result_file)
         started = time.monotonic()
         process = subprocess.Popen(
             argv,
@@ -201,13 +211,13 @@ def run_case(
             start_new_session=not pdb,
         )
         try:
-            output, _ = process.communicate(timeout=None if pdb else timeout)
+            output, _ = process.communicate(timeout=None if pdb or debugging else timeout)
         except subprocess.TimeoutExpired:
             _kill_group(process)
             output, _ = process.communicate()
             return Result(
                 "timeout",
-                f"no result after {timeout:.0f}s",
+                f"no result after {timeout:g}s",
                 _tail(output),
                 time.monotonic() - started,
             )

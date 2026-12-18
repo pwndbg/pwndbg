@@ -1,6 +1,6 @@
 """
-The result of one test case, written as JSON by the debugger that ran it
-(loaded with `-p testsnew.harness.outcome`) and read by the test runner.
+The result of one test case, written as JSON by the debugger's pytest plugin
+and read by the test runner.
 """
 
 from __future__ import annotations

@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from .. import debugger
+from ..harness import outcome
 from ..harness import paths
 from ..harness.coverage import case_coverage
 from ..harness.model import current_cell
@@ -199,8 +200,6 @@ def main() -> int:
         str(paths.REPO_ROOT),
         "-p",
         "no:cacheprovider",
-        "-p",
-        "testsnew.harness.outcome",
         "-vv",
         "-s",
         "-rs",
@@ -209,7 +208,7 @@ def main() -> int:
     if os.environ.get("TESTSNEW_PDB") == "1":
         pytest_args.append("--pdb")
     with case_coverage():
-        return pytest.main(pytest_args)
+        return pytest.main(pytest_args, plugins=[outcome])
 
 
 if __name__ == "__main__":
