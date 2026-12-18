@@ -52,6 +52,7 @@ class Kallsyms:
 
         self.kernel_version = pwndbg.aglib.kernel.krelease()
         self.is_offsets = False
+        self.is_pc_relative = False
 
         self.rbase_offset = 0
 
@@ -72,9 +73,10 @@ class Kallsyms:
             self.markers = self.find_markers()
 
         self.num_syms = self.find_num_syms()
+        self.is_pc_relative = self.detect_pc_relative()
         self.offsets = self.find_offsets()
 
-        if self.is_offsets:
+        if self.is_offsets and not self.is_pc_relative:
             self.rbase_offset = self.find_relative_base()
 
         self.names = self.find_names()
@@ -246,7 +248,7 @@ class Kallsyms:
 
         return None
 
-    def find_num_syms(self):
+    def find_num_syms(self) -> int | None:
         """
         This function searches for the kallsyms_num_syms variable in the kernel memory
         starting at kallsyms_markers. The kallsyms_num_syms holds the number of kernel symbols
@@ -287,7 +289,29 @@ class Kallsyms:
             position = (position + 7) & ~7  # alignment
             return position
 
-    def find_offsets(self):
+    def detect_pc_relative(self) -> bool:
+        """
+        Newer kernel versions (since v7.0-rc1, commit a081b5789255) use a different
+        format for kallsyms (--pc-relative).
+
+        Before, the value of each kallsyms_offsets entry was added to kallsyms_relative_base
+        to get the symbol address (addr = kallsyms_relative_base + value). Now, the value of
+        each kallsyms_offsets entry is added to the address of the entry itself
+        (addr = &slot + value) (and kallsyms_relative_base does not exist anymore).
+        """
+        if self.is_uncompressed or self.token_index is None or self.kbase is None:
+            return False
+
+        start = self.token_index + 256 * 2
+        if start + 4 > len(self.kernel_ro_mem):
+            return False
+
+        # the first entry is _text == kbase
+        first_offset = int(unpack_from("<i", self.kernel_ro_mem, start)[0])
+        first_addr = (self.r_base + start + first_offset) & 0xFFFFFFFFFFFFFFFF
+        return bool(first_addr == self.kbase)
+
+    def find_offsets(self) -> int:
         """
         This function searches for the kallsyms_offsets/kallsyms_addresses table in the kernel memory
         starting at kallsyms_token_index. The offsets/addresses table containts offsets / addresses of each
@@ -305,8 +329,11 @@ class Kallsyms:
         forward_search = self.kernel_version >= (6, 4)
 
         if forward_search and not self.is_uncompressed:
-            position = self.token_index
             self.is_offsets = True
+            if self.is_pc_relative:
+                # kallsyms_offsets is right after the 256-entry token_index
+                return self.token_index + 256 * 2
+            position = self.token_index
         else:
             # kallsyms_offsets is at the top
             position = self.num_syms
@@ -337,7 +364,7 @@ class Kallsyms:
 
             position += 8
 
-    def find_relative_base(self):
+    def find_relative_base(self) -> int:
         """
         This function searches for the kallsyms_relative_base variable in the kernel memory.
         The relative base is used to calculate the actual virtual addresses of symbols from
@@ -346,22 +373,23 @@ class Kallsyms:
         in the kernel's read-only data section.
         """
         position = self.offsets
-        nsyms = u64(self.kernel_ro_mem[self.num_syms : self.num_syms + 8])
+        nsyms = self.read_num_syms()
 
         position = position + (nsyms * 4)
         position = (position + 7) & ~7
 
         return position
 
-    def find_names(self):
+    def read_num_syms(self) -> int:
+        return int(u32(self.kernel_ro_mem[self.num_syms : self.num_syms + 4]))
+
+    def find_names(self) -> int:
+        if self.is_pc_relative:
+            return self.num_syms + 4
         return self.num_syms + 8
 
-    def get_kernel_addresses(self):
-        kernel_addresses = []
-
-        rbase = u64(self.kernel_ro_mem[self.rbase_offset : self.rbase_offset + 8])
-        # TODO: nsyms is 4 bytes long not 8
-        nsyms = u64(self.kernel_ro_mem[self.num_syms : self.num_syms + 8])
+    def get_kernel_addresses(self) -> list[int]:
+        nsyms = self.read_num_syms()
         size_marker = "i" if self.is_offsets else "Q"
         kernel_addresses = list(
             unpack_from(f"<{nsyms}{size_marker}", self.kernel_ro_mem, self.offsets)
@@ -370,6 +398,13 @@ class Kallsyms:
         if not self.is_offsets:
             return kernel_addresses
 
+        if self.is_pc_relative:
+            for idx, offset in enumerate(kernel_addresses):
+                slot_vaddr = self.r_base + self.offsets + idx * 4
+                kernel_addresses[idx] = (slot_vaddr + offset) & 0xFFFFFFFFFFFFFFFF
+            return kernel_addresses
+
+        rbase = u64(self.kernel_ro_mem[self.rbase_offset : self.rbase_offset + 8])
         number_of_negative_items = len([offset for offset in kernel_addresses if offset < 0])
         abs_percpu = (len(kernel_addresses) == 0) or (
             number_of_negative_items / len(kernel_addresses) >= 0.5
@@ -388,15 +423,20 @@ class Kallsyms:
 
         return kernel_addresses
 
-    def parse_symbol_table(self):
+    def parse_symbol_table(self) -> None:
         tokens = self.get_token_table()
         symbol_names = []
         position = self.names
-        numsyms = u64(self.kernel_ro_mem[self.num_syms : self.num_syms + 8])
+        numsyms = self.read_num_syms()
 
         for _ in range(numsyms):
             length = self.kernel_ro_mem[position]
             position += 1
+
+            if self.is_pc_relative and (length & 0x80):
+                # (length > 0x7f) means it's a 2 byte ULEB128
+                length = (length & 0x7F) | (self.kernel_ro_mem[position] << 7)
+                position += 1
 
             symbol_name = ""
             for _ in range(length):
@@ -409,7 +449,7 @@ class Kallsyms:
         for addr, name in zip(self.kernel_addresses, symbol_names):
             self.kallsyms.append((name[1:], name[0], addr))
 
-    def get_token_table(self):
+    def get_token_table(self) -> list[str]:
         if not self.is_uncompressed:
             tokens = []
             position = self.token_table
@@ -467,7 +507,7 @@ class Kallsyms:
         self.end_of_kallsyms_names_uncompressed = position
         return True
 
-    def find_markers_uncompressed(self):
+    def find_markers_uncompressed(self) -> int | None:
         """
         This function searches for the kallsyms_markers structure in the kernel memory
         Original Source: https://github.com/marin-m/vmlinux-to-elf/blob/master/vmlinux_to_elf/kallsyms_finder.py
