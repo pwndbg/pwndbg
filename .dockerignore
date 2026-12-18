@@ -1,16 +1,11 @@
 # venv
 .venv/
 
-# ignore binaries that are potentially tainted by the host system
-# E.g. the binary could reference source code on the host system
-# this is a problem because inside docker we won't have access to
-# the host system
-tests/binaries/**/*.o
-tests/binaries/**/*.out
-tests/binaries/**/gosample.x*
-tests/binaries/**/div_zero_binary/core
-tests/binaries/**/div_zero_binary/binary
-!tests/binaries/**/*.go
+# Test binaries can reference paths on the host.
+tests/build/
+
+# Downloaded libc artifacts
+tests/fixtures/libcs/
 
 # ignore QEMU test images (could also be tainted)
 tests/library/qemu_system/kimages

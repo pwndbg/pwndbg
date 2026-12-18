@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-BINARY_PATH = "tests/binaries/host/reference-binary.native.out"
+BINARY_PATH = "tests/build/host/reference-binary.native.out"
 
 
 @pytest.mark.skipif(not os.path.exists(BINARY_PATH), reason="test binary not built")

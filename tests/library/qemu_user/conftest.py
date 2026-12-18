@@ -7,10 +7,9 @@ from __future__ import annotations
 import os
 import subprocess
 import time
-import typing
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
-from typing import Literal
 
 import gdb
 import pytest
@@ -18,33 +17,16 @@ import pytest
 from pwndbg.lib import tempfile
 from pwndbg.lib.compiler.zig import _get_executable
 
+if TYPE_CHECKING:
+    from ...buildsystem.qemu_recipes import QemuArch
+    from ...buildsystem.qemu_recipes import ZigFreestandingTarget
+
 _start_binary_called = False
 
 QEMU_PORT: str | None = None
 
-COMPILATION_TARGETS_TYPE = Literal[
-    "aarch64",
-    "aarch64_be",
-    "arm",
-    "riscv32",
-    "riscv64",
-    "loongarch64",
-    "powerpc32",
-    "powerpc64",
-    "powerpc64le",
-    "mips32",
-    "mipsel32",
-    "mips64el",
-    "s390x",
-    "sparc64",
-]
-
-COMPILATION_TARGETS: list[COMPILATION_TARGETS_TYPE] = list(
-    typing.get_args(COMPILATION_TARGETS_TYPE)
-)
-
 # Tuple contains (Zig target,extra_cli_args,qemu_suffix),
-COMPILE_AND_RUN_INFO: dict[COMPILATION_TARGETS_TYPE, tuple[str, tuple[str, ...], str]] = {
+COMPILE_AND_RUN_INFO: dict[QemuArch, tuple[ZigFreestandingTarget, tuple[str, ...], str]] = {
     "aarch64": ("aarch64-freestanding", (), "aarch64"),
     "aarch64_be": ("aarch64_be-freestanding", (), "aarch64_be"),
     "arm": ("arm-freestanding", (), "arm"),
@@ -145,10 +127,10 @@ def qemu_assembly_run():
 
     qemu: subprocess.Popen[Any] | None = None
 
-    def _start_binary(asm: str, arch: COMPILATION_TARGETS_TYPE):
+    def _start_binary(asm: str, arch: QemuArch):
         nonlocal qemu
 
-        if arch not in COMPILATION_TARGETS or arch not in COMPILE_AND_RUN_INFO:
+        if arch not in COMPILE_AND_RUN_INFO:
             raise Exception(f"Unknown compilation target: {arch}")
 
         zig_target, extra_cli_args, qemu_suffix = COMPILE_AND_RUN_INFO[arch]
@@ -226,10 +208,10 @@ def qemu_start_binary():
 
     ensure_qemu_port()
 
-    def _start_binary(path: str, arch: COMPILATION_TARGETS_TYPE):
+    def _start_binary(path: str, arch: QemuArch):
         nonlocal qemu
 
-        if arch not in COMPILATION_TARGETS or arch not in COMPILE_AND_RUN_INFO:
+        if arch not in COMPILE_AND_RUN_INFO:
             raise Exception(f"Unknown compilation target: {arch}")
 
         _, _, qemu_suffix = COMPILE_AND_RUN_INFO[arch]

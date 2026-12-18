@@ -27,10 +27,10 @@ from pwndbg.lib.arch import Platform
 def is_corefile() -> bool:
     """
     For example output use:
-        gdb ./tests/binaries/crash_simple.out -ex run -ex 'generate-core-file ./core' -ex 'quit'
+        gdb ./tests/build/host/crash_simple.native.out -ex run -ex 'generate-core-file ./core' -ex 'quit'
 
     And then use:
-        gdb ./tests/binaries/crash_simple.out -core ./core -ex 'info target'
+        gdb ./tests/build/host/crash_simple.native.out -core ./core -ex 'info target'
     And:
         gdb -core ./core
 

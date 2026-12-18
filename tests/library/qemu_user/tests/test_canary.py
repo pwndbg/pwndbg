@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import gdb
 import pytest
@@ -9,10 +10,13 @@ import pwndbg.aglib.memory
 import pwndbg.aglib.symbol
 import pwndbg.color
 
+if TYPE_CHECKING:
+    from ....buildsystem.qemu_recipes import QemuArch
+
 GUARD_32 = 0x11223300
 GUARD_64 = 0x1122334455667700
 
-CANARY_PROGRAMS = {
+CANARY_PROGRAMS: dict[QemuArch, tuple[int, str]] = {
     "arm": (
         GUARD_32,
         """
@@ -116,7 +120,7 @@ __stack_chk_guard:
 
 @pytest.mark.parametrize("arch", CANARY_PROGRAMS.keys())
 def test_canary_from_stack_chk_guard(
-    qemu_assembly_run: Callable[[str, str], None], arch: str
+    qemu_assembly_run: Callable[[str, QemuArch], None], arch: QemuArch
 ) -> None:
     guard, asm = CANARY_PROGRAMS[arch]
     qemu_assembly_run(asm, arch)

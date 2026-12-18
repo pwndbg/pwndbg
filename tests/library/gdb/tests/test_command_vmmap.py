@@ -23,8 +23,8 @@ def get_proc_maps():
     Mapped address spaces:
 
     Start Addr         End Addr           Size      Offset Perms  File
-    0x0000000001000000 0x0000000001001000 0x1000    0x0    r--p   /pwndbg/tests/binaries/host/crash_simple.native.out
-    0x0000000001001000 0x0000000001002000 0x1000    0x0    r-xp   /pwndbg/tests/binaries/host/crash_simple.native.out
+    0x0000000001000000 0x0000000001001000 0x1000    0x0    r--p   /pwndbg/tests/build/host/crash_simple.native.out
+    0x0000000001001000 0x0000000001002000 0x1000    0x0    r-xp   /pwndbg/tests/build/host/crash_simple.native.out
     0x00007ffff7ff7000 0x00007ffff7ffb000 0x4000    0x0    r--p   [vvar]
     0x00007ffff7ffb000 0x00007ffff7ffd000 0x2000    0x0    r--p   [vvar_vclock]
     0x00007ffff7ffd000 0x00007ffff7fff000 0x2000    0x0    r-xp   [vdso]
@@ -33,8 +33,8 @@ def get_proc_maps():
 
     Example `cat /proc/<pid>/maps`:
 
-    01000000-01001000 r--p 00000000 103:05 61869998          /pwndbg/tests/binaries/host/crash_simple.native.out
-    01001000-01002000 r-xp 00000000 103:05 61869998          /pwndbg/tests/binaries/host/crash_simple.native.out
+    01000000-01001000 r--p 00000000 103:05 61869998          /pwndbg/tests/build/host/crash_simple.native.out
+    01001000-01002000 r-xp 00000000 103:05 61869998          /pwndbg/tests/build/host/crash_simple.native.out
     7ffff7ff7000-7ffff7ffb000 r--p 00000000 00:00 0          [vvar]
     7ffff7ffb000-7ffff7ffd000 r--p 00000000 00:00 0          [vvar_vclock]
     7ffff7ffd000-7ffff7fff000 r-xp 00000000 00:00 0          [vdso]
@@ -63,7 +63,7 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
     """
     Example vmmap when debugging binary:
         LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA
-                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/binaries/host/crash_simple.out
+                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/build/host/crash_simple.out
             0x7ffff7ff7000     0x7ffff7ffb000 r--p     4000 0      [vvar]
             0x7ffff7ffb000     0x7ffff7ffd000 r--p     2000 0      [vvar_vclock]
             0x7ffff7ffd000     0x7ffff7fff000 r-xp     2000 0      [vdso]
@@ -72,7 +72,7 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
 
     The same vmmap when debugging coredump:
         LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA
-                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/binaries/host/crash_simple.out
+                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/build/host/crash_simple.out
             0x7ffff7ffd000     0x7ffff7fff000 r-xp     2000 0      [vdso]
             0x7ffffffde000     0x7ffffffff000 rwxp    21000 3158   [stack]
         0xffffffffff600000 0xffffffffff601000 r-xp     1000 24158  [vsyscall]
