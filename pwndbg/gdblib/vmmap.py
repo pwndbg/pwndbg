@@ -20,6 +20,7 @@ import pwndbg.aglib.qemu
 import pwndbg.gdblib.info
 import pwndbg.lib.cache
 import pwndbg.lib.memory
+from pwndbg.lib.arch import Platform
 
 
 @pwndbg.lib.cache.cache_until("objfile", "start")
@@ -57,6 +58,11 @@ def get_known_maps() -> tuple[pwndbg.lib.memory.Page, ...] | None:
 
     if is_corefile():
         return tuple(coredump_maps())
+
+    if pwndbg.aglib.arch.platform == Platform.DARWIN:
+        # There is no /proc on Darwin, but the native target implements
+        # `info proc mappings`.
+        return info_proc_maps()
 
     return proc_tid_maps()
 
@@ -189,7 +195,7 @@ def parse_info_proc_mappings_line(
         0x4c5000           0x4cb000     0x6000        0x0  rw-p
 
     The objfile column might be empty, and the permissions column is only present in GDB versions >= 12.1
-    https://github.com/bminor/binutils-gdb/commit/29ef4c0699e1b46d41ade00ae07a54f979ea21cc
+    https://sourceware.org/git/?p=binutils-gdb.git;a=commit;h=29ef4c0699e1b46d41ade00ae07a54f979ea21cc
 
     Args:
         line: A line from `info proc mappings`.

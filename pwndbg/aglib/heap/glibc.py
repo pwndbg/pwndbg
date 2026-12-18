@@ -2,20 +2,13 @@ from __future__ import annotations
 
 import copy
 import importlib
-import sys
 import types
-from collections import OrderedDict
-
-if sys.version_info >= (3, 11):
-    # Python 3.11, see https://docs.python.org/3/whatsnew/3.11.html#enum
-    from enum import ReprEnum as Enum
-else:
-    from enum import Enum
-
 import typing
+from collections import OrderedDict
 from collections import OrderedDict as OrderedDictType
 from collections.abc import Callable
 from contextlib import suppress
+from enum import ReprEnum as Enum
 from typing import Any
 
 import pwndbg
@@ -2145,6 +2138,11 @@ class GlibcHeap:
                 bool(self._get_heap_page()) or (self.can_be_resolved() and self.main_arena.top != 0)
             ) and (int(self.mp["sbrk_base"]) != 0)
 
+        # Since glibc 2.34 the flag is a bool, which other data may follow:
+        # reading it as an int would pick up those bytes too.
+        if pwndbg.libc.version() >= (2, 34):
+            return pwndbg.aglib.memory.u8(symbol_addr) != 0
+        # Before, an int: -1 until malloc starts initializing, 1 once it's done.
         return pwndbg.aglib.memory.s32(symbol_addr) > 0
 
 
