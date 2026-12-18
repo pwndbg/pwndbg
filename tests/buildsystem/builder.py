@@ -13,10 +13,12 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
+from collections.abc import Generator
 from collections.abc import Iterable
-from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+DEFAULT_JOBS = os.cpu_count() or 1
 
 
 class Tool(enum.Enum):
@@ -110,10 +112,13 @@ class BuildResult:
 
 class Builder:
     def __init__(
-        self, build_dir: Path, jobs: int | None = None, log: Callable[[str], None] = print
+        self,
+        build_dir: Path,
+        jobs: int = DEFAULT_JOBS,
+        log: Callable[[str], None] = print,
     ):
         self.build_dir = build_dir
-        self._jobs = jobs or os.cpu_count() or 1
+        self._jobs = jobs
         self._log = log
 
     def output(self, spec: BuildSpec) -> Path:
@@ -221,7 +226,7 @@ class Builder:
         return None
 
     @contextmanager
-    def _process_lock(self, spec: BuildSpec) -> Iterator[None]:
+    def _process_lock(self, spec: BuildSpec) -> Generator[None, None, None]:
         import fcntl
 
         locks = self.build_dir / ".locks"

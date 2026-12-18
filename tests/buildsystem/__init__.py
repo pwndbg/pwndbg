@@ -9,6 +9,7 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .builder import DEFAULT_JOBS
 from .builder import Builder
 from .builder import BuildSpec
 from .builder import BuildStatus
@@ -100,7 +101,7 @@ def host_specs() -> Iterator[BuildSpec]:
 RECIPES = {"host": host_specs, "qemu_user": qemu_user_specs}
 
 
-def build_binaries(group: str, jobs: int | None = None) -> bool:
+def build_binaries(group: str, jobs: int = DEFAULT_JOBS) -> bool:
     directory = BUILD_DIR / group
     results = Builder(directory, jobs=jobs).build(RECIPES[group]())
     failures = [result for result in results if result.status == BuildStatus.FAILED]
