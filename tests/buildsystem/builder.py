@@ -255,6 +255,12 @@ class Builder:
 
     @contextmanager
     def _process_lock(self, spec: BuildSpec) -> Generator[None, None, None]:
+        """Prevent concurrent test runners from building the same binary.
+
+        Docker CI runs multiple test suites in parallel, sharing the same
+        build directory. Lock each output independently so other runners
+        can reuse the result once the first build finishes.
+        """
         import fcntl
 
         locks = self.build_dir / ".locks"
