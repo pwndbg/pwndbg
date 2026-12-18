@@ -15,9 +15,9 @@ import time
 from enum import Enum
 from pathlib import Path
 
-from .binaries import build_binaries
-from .binaries import clean_binaries
-from .binaries.paths import BUILD_DIR
+from .buildsystem import build_binaries
+from .buildsystem import clean_binaries
+from .buildsystem.paths import BUILD_DIR
 from .host import TestHost
 from .host import TestResult
 from .host import TestStatus

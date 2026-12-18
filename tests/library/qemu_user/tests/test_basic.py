@@ -10,7 +10,7 @@ import pwndbg.commands.context
 from . import get_binary
 
 if TYPE_CHECKING:
-    from ....binaries.qemu_recipes import QemuArch
+    from ....buildsystem.qemu_recipes import QemuArch
 
 # The tests in this file execute for a long time - they can take 5-15 minutes to run, depending on the machine
 # They check for any crashes in the instruction enhancement code that may arise through

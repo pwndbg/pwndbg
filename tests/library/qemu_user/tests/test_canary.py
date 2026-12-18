@@ -11,7 +11,7 @@ import pwndbg.aglib.symbol
 import pwndbg.color
 
 if TYPE_CHECKING:
-    from ....binaries.qemu_recipes import QemuArch
+    from ....buildsystem.qemu_recipes import QemuArch
 
 GUARD_32 = 0x11223300
 GUARD_64 = 0x1122334455667700

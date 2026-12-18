@@ -18,8 +18,8 @@ from pwndbg.lib import tempfile
 from pwndbg.lib.compiler.zig import _get_executable
 
 if TYPE_CHECKING:
-    from ...binaries.qemu_recipes import QemuArch
-    from ...binaries.qemu_recipes import ZigFreestandingTarget
+    from ...buildsystem.qemu_recipes import QemuArch
+    from ...buildsystem.qemu_recipes import ZigFreestandingTarget
 
 _start_binary_called = False
 

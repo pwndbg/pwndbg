@@ -88,7 +88,7 @@ re_addr = r"0x[0-9a-fA-F]{1,12}"
 
 The [test helpers](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) use [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) to run the same test under GDB and LLDB. For these tests, `get_binary(name)` returns a `Path` under `tests/build/host/`. QEMU-user tests use binaries from `tests/build/qemu_user/`.
 
-Both groups share [program sources](https://github.com/pwndbg/pwndbg/tree/dev/tests/fixtures/programs). Reuse an existing program when possible. Put new sources in `tests/fixtures/programs/` and any custom build recipes in `tests/binaries/`. The runner builds the binaries automatically.
+Both groups share [program sources](https://github.com/pwndbg/pwndbg/tree/dev/tests/fixtures/programs). Reuse an existing program when possible. Put new sources in `tests/fixtures/programs/` and any custom build recipes in `tests/buildsystem/`. The runner builds the binaries automatically.
 
 Here is a test from the file.
 
