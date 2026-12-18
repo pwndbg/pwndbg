@@ -4,12 +4,10 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 EXITHANDLERS_BINARY = get_binary("exithandlers.native.out")
 
 
-@pwndbg_test
 async def test_command_exithandlers(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol

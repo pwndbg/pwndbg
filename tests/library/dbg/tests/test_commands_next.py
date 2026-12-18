@@ -6,7 +6,6 @@ from ....host import Controller
 from . import break_at_sym
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
@@ -23,7 +22,6 @@ NEXT_COMMANDS = (
 )
 
 
-@pwndbg_test
 async def test_command_nextproginstr(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.proc
@@ -60,7 +58,6 @@ async def test_command_nextproginstr(ctrl: Controller) -> None:
     assert out == "The pc is already at the binary objfile code. Not stepping.\n"
 
 
-@pwndbg_test
 async def test_command_nextproginstr_at_ret(ctrl: Controller) -> None:
     """
     Assuming we are currently at a "ret" instruction, nextproginstruction should still work
@@ -89,7 +86,6 @@ async def test_command_nextproginstr_at_ret(ctrl: Controller) -> None:
 
 
 @pytest.mark.parametrize("command", NEXT_COMMANDS)
-@pwndbg_test
 async def test_next_command_doesnt_freeze_crashed_binary(ctrl: Controller, command: str) -> None:
     import pwndbg.aglib
 
@@ -107,7 +103,6 @@ async def test_next_command_doesnt_freeze_crashed_binary(ctrl: Controller, comma
 LOOP_BINARY = get_binary("loop_instruction_ending_in_ret.x86-64.out")
 
 
-@pwndbg_test
 async def test_nextret_loop(ctrl: Controller) -> None:
     """
     Test nextret on a program that will encounter an loop
@@ -130,7 +125,6 @@ async def test_nextret_loop(ctrl: Controller) -> None:
     assert current_instruction.id == X86_INS_RET
 
 
-@pwndbg_test
 async def test_command_nextcall_symbol_regex(ctrl: Controller) -> None:
     import pwndbg.aglib.disasm.disassembly
     import pwndbg.aglib.symbol

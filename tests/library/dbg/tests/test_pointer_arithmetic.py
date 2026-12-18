@@ -5,10 +5,8 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 
-@pwndbg_test
 async def test_pointer_arithmetic_uses_pointee_size(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib.typeinfo
@@ -35,7 +33,6 @@ async def test_pointer_arithmetic_uses_pointee_size(ctrl: Controller) -> None:
             assert subtracted.type == pointer.type
 
 
-@pwndbg_test
 async def test_frame_function_symbol(ctrl: Controller) -> None:
     import pwndbg
 
@@ -49,7 +46,6 @@ async def test_frame_function_symbol(ctrl: Controller) -> None:
     assert int(symbol) == int(expected)
 
 
-@pwndbg_test
 async def test_frame_symbol_byte_offsets(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.dbg_mod import DebuggerType
