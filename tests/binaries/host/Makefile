@@ -72,9 +72,6 @@ CFLAGS         += -fcf-protection=none
 CFLAGS         += -fno-sanitize=all
 
 PWD=$(shell pwd)
-# Apparently we don't have this version? :(
-#GLIBC=/glibc_versions/2.29/tcache_x64
-GLIBC_2_33=$(PWD)/glibcs/2.33
 
 .PHONY : all clean
 
@@ -260,25 +257,6 @@ gosample.x86-64.out : gosample.native.go
 	@echo "[+] Building '$@'"
 	@GOARCH=amd64 $(GO) build -gcflags "-N -l" -o $@ $?
 	@# Not stripped on purpose
-
-heap_bugs.x86-64.out: heap_bugs.x86-64.c
-	@echo "[+] Building '$@'"
-	${ZIGCC} \
-	${CFLAGS} \
-	-Wno-int-to-pointer-cast -Wno-int-conversion -Wno-unused-variable \
-	-target x86_64-linux-gnu.2.33 \
-	-Wl,-rpath=${GLIBC_2_33}:\
-	-Wl,--dynamic-linker=${GLIBC_2_33}/ld-linux-x86-64.so.2 \
-	-o $@ $?
-
-# TODO/FIXME: We should probably force this to 2.29? a version with tcache?
-#heap_bins.out: heap_bins.c
-#	@echo "[+] Building '$@'"
-#	${ZIGCC} \
-#	-target x86_64-linux-gnu.2.33 \
-#	-Wl,-rpath=${GLIBC_2_33} \
-#	-Wl,--dynamic-linker=${GLIBC_2_33}/ld-linux-x86-64.so.2 \
-#	-g -O0 -o $@ $?
 
 # Note: we use -pthread -lpthread because we hit this bug on CI builds:
 # https://sourceware.org/bugzilla/show_bug.cgi?id=24548
