@@ -248,7 +248,7 @@ class Kallsyms:
 
         return None
 
-    def find_num_syms(self):
+    def find_num_syms(self) -> int | None:
         """
         This function searches for the kallsyms_num_syms variable in the kernel memory
         starting at kallsyms_markers. The kallsyms_num_syms holds the number of kernel symbols
@@ -311,7 +311,7 @@ class Kallsyms:
         first_addr = (self.r_base + start + first_offset) & 0xFFFFFFFFFFFFFFFF
         return bool(first_addr == self.kbase)
 
-    def find_offsets(self):
+    def find_offsets(self) -> int:
         """
         This function searches for the kallsyms_offsets/kallsyms_addresses table in the kernel memory
         starting at kallsyms_token_index. The offsets/addresses table containts offsets / addresses of each
@@ -364,7 +364,7 @@ class Kallsyms:
 
             position += 8
 
-    def find_relative_base(self):
+    def find_relative_base(self) -> int:
         """
         This function searches for the kallsyms_relative_base variable in the kernel memory.
         The relative base is used to calculate the actual virtual addresses of symbols from
@@ -383,12 +383,12 @@ class Kallsyms:
     def read_num_syms(self) -> int:
         return int(u32(self.kernel_ro_mem[self.num_syms : self.num_syms + 4]))
 
-    def find_names(self):
+    def find_names(self) -> int:
         if self.is_pc_relative:
             return self.num_syms + 4
         return self.num_syms + 8
 
-    def get_kernel_addresses(self):
+    def get_kernel_addresses(self) -> list[int]:
         nsyms = self.read_num_syms()
         size_marker = "i" if self.is_offsets else "Q"
         kernel_addresses = list(
@@ -423,7 +423,7 @@ class Kallsyms:
 
         return kernel_addresses
 
-    def parse_symbol_table(self):
+    def parse_symbol_table(self) -> None:
         tokens = self.get_token_table()
         symbol_names = []
         position = self.names
@@ -449,7 +449,7 @@ class Kallsyms:
         for addr, name in zip(self.kernel_addresses, symbol_names):
             self.kallsyms.append((name[1:], name[0], addr))
 
-    def get_token_table(self):
+    def get_token_table(self) -> list[str]:
         if not self.is_uncompressed:
             tokens = []
             position = self.token_table
@@ -507,7 +507,7 @@ class Kallsyms:
         self.end_of_kallsyms_names_uncompressed = position
         return True
 
-    def find_markers_uncompressed(self):
+    def find_markers_uncompressed(self) -> int | None:
         """
         This function searches for the kallsyms_markers structure in the kernel memory
         Original Source: https://github.com/marin-m/vmlinux-to-elf/blob/master/vmlinux_to_elf/kallsyms_finder.py
