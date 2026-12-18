@@ -62,7 +62,6 @@
 -  [tcache](glibc_heap/tcache.md) - Print a thread's tcache contents.
 -  [tcachebins](glibc_heap/tcachebins.md) - Print the contents of a tcache.
 -  [top-chunk](glibc_heap/top-chunk.md) - Print relevant information about an arena's top chunk.
--  [try-free](glibc_heap/try-free.md) - Check what would happen if free was called with given address.
 -  [unsortedbin](glibc_heap/unsortedbin.md) - Print the contents of an arena's unsortedbin.
 -  [vis-heap-chunks](glibc_heap/vis-heap-chunks.md) - Visualize chunks on a heap.
 
