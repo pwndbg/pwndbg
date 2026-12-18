@@ -23,7 +23,7 @@ echo "=== Building musl ${VERSION} ==="
 echo "[1/5] Downloading musl-${VERSION}..."
 TARBALL="/tmp/musl-${VERSION}.tar.gz"
 wget -q --https-only --retry-connrefused --retry-on-host-error --waitretry=15 --tries=5 --timeout=60 \
-    "https://musl.libc.org/releases/musl-${VERSION}.tar.gz" -O "${TARBALL}" || {
+    "https://sources.buildroot.net/musl/musl-${VERSION}.tar.gz" -O "${TARBALL}" || {
     echo "ERROR: downloading musl ${VERSION} failed"
     exit 4
 }
