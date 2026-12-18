@@ -129,7 +129,8 @@ class PageTableScan:
             if prev and prev == entry:
                 # be aware to not use continue
                 pass
-            elif entry == 0:
+            elif not entry & 1:  # check present bit
+                # not even a valid pointer (mitigation against "L1 Terminal Fault")
                 if curr_off is not None:
                     append((curr_off, curr_sz, curr_flags))
                     curr_off = None
@@ -210,6 +211,8 @@ class PageTableScan:
             levels[i].idx = idx
             levels[i].entry = entry
             levels[i].level = i + 1
+            if not entry & 1:  # check present bit
+                break
             offset_mask = (1 << shift) - 1
             resolved = (entry & self.PAGE_ENTRY_MASK, offset_mask)
             if self.should_stop_pagewalk(entry):
@@ -345,12 +348,13 @@ class Paging:
         for mapping in pwndbg.aglib.kernel.vmmap.kernel_vmmap_pages():
             # should be page aligned -- either from pt-dump or info mem
 
-            # only search in kernel mappings:
-            # https://www.kernel.org/doc/html/v5.3/arm64/memory.html
-            if not pwndbg.aglib.memory.is_kernel(mapping.vaddr):
+            # checking this before is_kernel() is a significant perf opt.
+            if address not in mapping:
                 continue
 
-            if address in mapping:
+            # only search in kernel mappings:
+            # https://www.kernel.org/doc/html/v5.3/arm64/memory.html
+            if pwndbg.aglib.memory.is_kernel(mapping.vaddr):
                 return mapping.vaddr
 
         return None

@@ -15,13 +15,11 @@ endif
 
 ifeq ($(HOST_ARCH),x86-64)
     LIBC_VER_ARCH_OK := yes
-    MUSL_DYNAMIC_OK  := yes
     GLIBC_LD_NAME    := ld-linux-x86-64.so.2
     MUSL_LD_NAME     := ld-musl-x86_64.so.1
     ZIG_LIBC_TARGET  := x86_64-linux-gnu
 else ifeq ($(HOST_ARCH),aarch64)
     LIBC_VER_ARCH_OK := yes
-    MUSL_DYNAMIC_OK  := no
     GLIBC_LD_NAME    := ld-linux-aarch64.so.1
     MUSL_LD_NAME     := ld-musl-aarch64.so.1
     ZIG_LIBC_TARGET  := aarch64-linux-gnu
@@ -148,12 +146,14 @@ MUSL_TEST_VERSIONS := $(shell sed -n 's/^FROM base-builder AS build-\([0-9][0-9.
 # Add a binary by creating <stem>.native.c and listing it here; add a version via a Dockerfile stage.
 MUSL_VERSION_BINARIES := heap_musl
 
-AVAILABLE_MUSL_VERSIONS := $(foreach ver,$(MUSL_TEST_VERSIONS),\
+MUSL_DYNAMIC_VERSIONS := $(foreach ver,$(MUSL_TEST_VERSIONS),\
+    $(if $(and $(wildcard $(PWD)/musls/$(ver)/lib/libc.so),\
+               $(wildcard $(PWD)/musls/$(ver)/lib/$(MUSL_LD_NAME))),$(ver)))
+MUSL_ARCHIVE_VERSIONS := $(foreach ver,$(MUSL_TEST_VERSIONS),\
     $(if $(wildcard $(PWD)/musls/$(ver)/lib/libc.a),$(ver)))
 
-
 MUSL_MALLOCNG_MIN := 1.2.1
-MUSL_STATIC_VERSIONS := $(shell printf '%s\n' $(AVAILABLE_MUSL_VERSIONS) | \
+MUSL_STATIC_VERSIONS := $(shell printf '%s\n' $(MUSL_ARCHIVE_VERSIONS) | \
     awk -F. -v min="$(MUSL_MALLOCNG_MIN)" 'BEGIN{split(min,m,".")} \
     ($$1>m[1])||($$1==m[1]&&$$2>m[2])||($$1==m[1]&&$$2==m[2]&&$$3>=m[3])')
 
@@ -179,7 +179,7 @@ $(1).musl-$(2)-dynamic.out: $(1).native.c $(PWD)/musls/$(2)/lib/libc.so $(PWD)/m
 	@echo "[+] Building '$$@' against musl $(2) (dynamic)"
 	$${ZIGCC} $${CFLAGS} -no-pie -fno-pie -nostdlibinc -nostdlib \
 	-isystem $$(PWD)/musls/$(2)/include \
-	-DMUSL_DYNAMIC_INTERP=\"$$(PWD)/musls/$(2)/lib/$(MUSL_LD_NAME)\" \
+	-Wl,--dynamic-linker=$$(PWD)/musls/$(2)/lib/$(MUSL_LD_NAME) \
 	-Wl,-rpath=$$(PWD)/musls/$(2)/lib \
 	-o $$@ \
 	$$(PWD)/musls/$(2)/lib/crt1.o $$(PWD)/musls/$(2)/lib/crti.o \
@@ -194,13 +194,11 @@ $(foreach bin,$(MUSL_VERSION_BINARIES),\
 ALL_MUSL_VERSION_TARGETS := $(foreach bin,$(MUSL_VERSION_BINARIES),\
     $(foreach ver,$(MUSL_STATIC_VERSIONS),$(bin).musl-$(ver)-static.out))
 
-ifeq ($(MUSL_DYNAMIC_OK),yes)
 $(foreach bin,$(MUSL_VERSION_BINARIES),\
-    $(foreach ver,$(AVAILABLE_MUSL_VERSIONS),\
+    $(foreach ver,$(MUSL_DYNAMIC_VERSIONS),\
         $(eval $(call MUSL_VERSION_DYNAMIC_TARGET,$(bin),$(ver)))))
 ALL_MUSL_VERSION_TARGETS += $(foreach bin,$(MUSL_VERSION_BINARIES),\
-    $(foreach ver,$(AVAILABLE_MUSL_VERSIONS),$(bin).musl-$(ver)-dynamic.out))
-endif
+    $(foreach ver,$(MUSL_DYNAMIC_VERSIONS),$(bin).musl-$(ver)-dynamic.out))
 else
 ALL_MUSL_VERSION_TARGETS :=
 endif
@@ -376,6 +374,13 @@ tls.x86-64.out: tls.x86-64.c
 	-o $@ $?
 
 tls.i386.out: tls.i386.c
+	@echo "[+] Building '$@'"
+	${ZIGCC} \
+	${CFLAGS} \
+	-target x86-linux-gnu \
+	-o $@ $?
+
+segment_bases.i386.out: segment_bases.i386.c
 	@echo "[+] Building '$@'"
 	${ZIGCC} \
 	${CFLAGS} \

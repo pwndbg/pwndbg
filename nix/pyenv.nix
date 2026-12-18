@@ -46,8 +46,8 @@ let
     "requests"
     "six"
     "sortedcontainers"
-    "python-dateutil"
     "tabulate"
+    "tzdata"
     "wcwidth"
     "ropgadget"
     "zstandard"
@@ -113,9 +113,10 @@ let
     "iniconfig"
     # decomp2dbg deps
     "decomp2dbg"
-    "filelock"
-    "platformdirs"
     # end of decomp2dbg deps
+  ];
+  pkgsNeedHatchlingFancyReadme = [
+    "python-dateutil"
   ];
   pkgsNeedPoetry = [
     "pt"
@@ -142,9 +143,34 @@ let
     (genPkgsNeeded pkgsNeedSetuptools [ "setuptools" ] final prev)
     // (genPkgsNeeded pkgsNeedFlitcore [ "flit-core" ] final prev)
     // (genPkgsNeeded pkgsNeedHatchling [ "hatchling" "hatch-vcs" ] final prev)
+    // (genPkgsNeeded pkgsNeedHatchlingFancyReadme [
+      "hatchling"
+      "hatch-vcs"
+      "hatch-fancy-pypi-readme"
+    ] final prev)
     // (genPkgsNeeded pkgsNeedPoetry [ "poetry-core" ] final prev);
 
   dummy = pkgs.runCommand "dummy" { } "mkdir $out";
+
+  withPythonSbom =
+    final: package:
+    let
+      buildPython = pkgs.buildPackages."python${lib.replaceStrings [ "." ] [ "" ] python3.pythonVersion}";
+      # build-system-pkgs does not package this Hatch hook.
+      sbomPythonPath = buildPython.pkgs.makePythonPath [ buildPython.pkgs.python-sbom ];
+    in
+    package.overrideAttrs (old: {
+      nativeBuildInputs =
+        old.nativeBuildInputs
+        ++ final.resolveBuildSystem {
+          hatchling = [ ];
+          hatch-vcs = [ ];
+          hatch-fancy-pypi-readme = [ ];
+        };
+      preBuild = (old.preBuild or "") + ''
+        export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
+      '';
+    });
 
   pyprojectOverrides2 = final: prev: {
     # paramiko is only used in pwntools for pwnlib.tubes.ssh
@@ -156,6 +182,9 @@ let
     ziglang = prev.ziglang.override {
       sourcePreference = "wheel";
     };
+
+    filelock = withPythonSbom final prev.filelock;
+    platformdirs = withPythonSbom final prev.platformdirs;
 
     psutil = pkgs.callPackage (
       {
@@ -302,8 +331,7 @@ let
       {
         python3,
         cmake,
-        jdk_headless,
-        ant,
+        stdenv,
       }:
       prev.jpype1.overrideAttrs (
         old:
@@ -314,15 +342,28 @@ let
               python3
             ];
         }
-        // lib.optionalAttrs ((isBuildSource old) && old.version == "1.7.1") {
+        # jpype1 >= 1.8 ships org.jpype.jar in the sdist and builds with a bundled jni.h,
+        # so only cmake + scikit-build-core are needed (no JDK/ant).
+        // lib.optionalAttrs ((isBuildSource old) && lib.versionAtLeast old.version "1.8") {
           nativeBuildInputs =
             old.nativeBuildInputs
             ++ [
               cmake
-              jdk_headless
-              ant
             ]
             ++ final.resolveBuildSystem { scikit-build-core = [ ]; };
+        }
+        # Fixes for cross builds:
+        # - scikit-build-core passes the include dir of the build-platform interpreter to CMake
+        #   (e.g. "LONG_BIT definition appears wrong" on 32-bit targets),
+        # - the post-build linkage check calls an unprefixed `readelf`.
+        // lib.optionalAttrs ((isBuildSource old) && isCross) {
+          env = (old.env or { }) // {
+            CMAKE_ARGS = "-DPython3_INCLUDE_DIR=${python3}/include/${python3.libPrefix}";
+          };
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace native/CMakeLists.txt \
+              --replace-fail 'readelf -d' '${stdenv.cc.targetPrefix}readelf -d'
+          '';
         }
       )
     ) { };

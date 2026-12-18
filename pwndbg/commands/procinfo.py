@@ -291,10 +291,11 @@ class Process:
             # capability sets
             if k in ["capeff", "capinh", "capprm", "capbnd"]:
                 orig: int = v
-                v = []
+                caps: list[str] = []
                 for i in range(max(capabilities) + 1):
                     if (orig >> i) & 1 == 1:
-                        v.append(capabilities[i])
+                        caps.append(capabilities[i])
+                v = caps
 
             status[k] = v
             setattr(self, k, v)

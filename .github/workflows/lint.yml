@@ -34,7 +34,7 @@ jobs:
       matrix:
         # We perform lint on the lowest ubuntu version we support to allow mypy
         # to catch backwards-incompatibility bugs (when vermin fails to, like #3557).
-        os: [ubuntu-22.04]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -47,7 +47,7 @@ jobs:
           key: ${{ matrix.os }}-cache-pip
 
       - name: Install latest uv
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "latest"
 
@@ -94,7 +94,7 @@ jobs:
           echo "PR mypy (--strict --strict-optional) errors: $PR_ERRORS"
 
           # Count `mypy --strict --strict-optional` errors on dev branch.
-          git fetch origin dev
+          git fetch --no-tags --depth=1 origin dev
           git checkout origin/dev
           uv run --group dev --group lint --group tests --all-extras mypy --strict --strict-optional $LINT_FILES > mypy_dev.txt 2>&1
           DEV_ERRORS=$(grep -c "error:" mypy_dev.txt || true)
