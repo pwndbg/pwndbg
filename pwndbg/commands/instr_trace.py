@@ -94,6 +94,7 @@ def instr_trace(trace_file: str, end_address: int, format: str) -> None:
             await _step_and_log(
                 ec, file_handle=f, vmmap_object=vmmap_object, end_address=end_address, format=format
             )
+            print(message.info("instr-trace: Complete."))
 
     try:
         print(
@@ -102,6 +103,5 @@ def instr_trace(trace_file: str, end_address: int, format: str) -> None:
             )
         )
         pwndbg.dbg.selected_inferior().dispatch_execution_controller(dump_trace_log)
-        print(message.info("instr-trace: Complete."))
     except pwndbg.dbg_mod.Error as e:
         print(message.error(f"instr-trace Error: {e}"))
