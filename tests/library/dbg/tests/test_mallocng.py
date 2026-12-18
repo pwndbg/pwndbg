@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,6 +12,9 @@ from . import get_binary
 from . import launch_to
 from . import musl_test_versions
 from . import pwndbg_test
+
+if TYPE_CHECKING:
+    from pwndbg.dbg_mod import MemoryMap
 
 HEAP_MALLOCNG_DYN = get_binary("heap_musl_dyn.native.out")
 HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
@@ -43,16 +47,34 @@ _MALLOCNG_IDS = [_mallocng_id(b) for b in _MALLOCNG_BINARIES]
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 
 
-@pwndbg_test
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
-async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
-    from pwndbg import color
+async def _launch_and_record_mappings(ctrl: Controller, binary: Path) -> MemoryMap:
+    import pwndbg.aglib.vmmap
 
     # Disable debuginfod to avoid musl debug info triggering GDB frame tracking errors.
     await ctrl.disable_debuginfod()
-    await launch_to(ctrl, binary, "break_here")
-    # Get out of the break_here() function.
+    await launch_to(ctrl, binary, "main")
+    # The loader can donate anonymous pages too. Save the map before the
+    # fixture allocates its buffers so we can identify new mappings.
+    initial = pwndbg.aglib.vmmap.get_memory_map()
+    break_at_sym("break_here")
+    await ctrl.cont()
     await ctrl.finish()
+    return initial
+
+
+@pwndbg_test
+@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
+    import pwndbg
+    from pwndbg import color
+
+    initial = await _launch_and_record_mappings(ctrl, binary)
+    frame = pwndbg.dbg.selected_frame()
+    assert frame is not None
+    buffer2 = int(frame.evaluate_expression("buffer2"))
+    buffer4 = int(frame.evaluate_expression("buffer4"))
+    buffer2_donated = initial.lookup_page(buffer2) is not None
+    buffer4_donated = initial.lookup_page(buffer4) is not None
 
     # == Check generic command output ==
 
@@ -119,7 +141,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
 
     # Check offset
     assert "offset" in buffer2_out[offset_idx] and " 0x6 (0x60) " in buffer2_out[offset_idx]
-    if "static" in binary.name:
+    if not buffer4_donated:
         # Because it's cyclic
         assert "offset" in buffer4_out[offset_idx] and " 0x1 (0x10) " in buffer4_out[offset_idx]
     else:
@@ -135,7 +157,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
     assert "use ftr reserved" in buffer2_out[hdr_res_idx + 1]
     assert "use ftr reserved" in buffer4_out[hdr_res_idx + 1]
     assert "ftr reserved" in buffer2_out[ftr_res_idx] and " 0xc " in buffer2_out[ftr_res_idx]
-    if "static" in binary.name:
+    if not buffer4_donated:
         assert "ftr reserved" in buffer4_out[ftr_res_idx] and " 0x7b " in buffer4_out[ftr_res_idx]
     else:
         assert "ftr reserved" in buffer4_out[ftr_res_idx] and " 0x8b " in buffer4_out[ftr_res_idx]
@@ -145,7 +167,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
         "cyclic offset" in buffer2_out[cyclic_idx]
         and " NA (not cyclic) " in buffer2_out[cyclic_idx]
     )
-    if "static" in binary.name:
+    if not buffer4_donated:
         assert (
             "cyclic offset" in buffer4_out[cyclic_idx] and " 0x1 (0x10) " in buffer4_out[cyclic_idx]
         )
@@ -156,7 +178,6 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
         )
 
     # == Check command on free slots ==
-    break_at_sym("break_here")
     await ctrl.cont()
     await ctrl.cont()
     await ctrl.finish()
@@ -180,7 +201,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
     # Now buffer3 got free()'d and so did the group which contained buffer{1,2,3} so we cannot
     # recover information about buffer2 (it essentially doesn't exist anymore).
     buffer2_out = color.strip(await ctrl.execute_and_capture("ng slotu buffer2"))
-    if "static" not in binary.name:
+    if buffer2_donated:
         assert (
             "Could not load valid meta from local information, searching the heap.." in buffer2_out
         )
@@ -224,9 +245,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
 async def test_mallocng_group(ctrl: Controller, binary: Path):
     from pwndbg import color
 
-    await ctrl.disable_debuginfod()
-    await launch_to(ctrl, binary, "break_here")
-    await ctrl.finish()
+    initial = await _launch_and_record_mappings(ctrl, binary)
 
     # Fetch the group where buffer1 is in.
 
@@ -289,10 +308,10 @@ async def test_mallocng_group(ctrl: Controller, binary: Path):
             await ctrl.execute_and_capture(f"ng group {cur_group_addr}")
         ).splitlines()
 
-    if "static" in binary.name:
-        assert "mmap()" in cur_group_out[pgline_idx]
-    else:
+    if initial.lookup_page(cur_group_addr) is not None:
         assert "donated by ld" in cur_group_out[pgline_idx]
+    else:
+        assert "mmap()" in cur_group_out[pgline_idx]
 
 
 @pwndbg_test
