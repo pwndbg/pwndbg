@@ -90,7 +90,7 @@ def instr_trace(trace_file: str, end_address: int, format: str) -> None:
     vmmap_object = pwndbg.aglib.vmmap.get_memory_map()
 
     async def dump_trace_log(ec: pwndbg.dbg_mod.ExecutionController) -> None:
-        with open(trace_file, "w+") as f:
+        with open(trace_file, "w+", buffering=1) as f:
             await _step_and_log(
                 ec, file_handle=f, vmmap_object=vmmap_object, end_address=end_address, format=format
             )
