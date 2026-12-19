@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from ....buildsystem import bins
+from ....buildsystem import versioned_libc_specs
 from ....host import Controller
 from . import break_at_sym
 from . import launch_to
@@ -25,10 +26,12 @@ def _mallocng_params() -> pytest.MarkDecorator:
         if tuple(int(p) for p in ver.split(".")) < (1, 2, 1):
             continue
         for linkage in ("dynamic", "static"):
-            binaries.append((f"{ver}-{linkage}", bins.heap_musl(ver, linkage)))
+            binary = bins.heap_musl(ver, linkage)
+            if binary.name in versioned_libc_specs():
+                binaries.append((f"{ver}-{linkage}", binary))
 
     return pytest.mark.parametrize(
-        "binary", [pytest.param(binary, id=ident) for ident, binary in binaries if binary.exists()]
+        "binary", [pytest.param(binary, id=ident) for ident, binary in binaries]
     )
 
 

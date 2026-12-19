@@ -21,6 +21,7 @@ from collections.abc import Iterator
 import pytest
 
 from ....buildsystem import bins
+from ....host import ensure_binary
 from .utils import run_gdb_with_script
 
 GDBSERVER = shutil.which("gdbserver")
@@ -28,6 +29,7 @@ GDBSERVER = shutil.which("gdbserver")
 
 @pytest.fixture
 def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
+    ensure_binary(bins.reference_binary_pipe_fork)
     process = subprocess.Popen(
         [GDBSERVER, "127.0.0.1:0", bins.reference_binary_pipe_fork],
         stdout=subprocess.DEVNULL,
