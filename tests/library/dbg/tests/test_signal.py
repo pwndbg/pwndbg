@@ -4,12 +4,10 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 PKU_BINARY = get_binary("pku.x86-64.out")
 
 
-@pwndbg_test
 async def test_pku(ctrl: Controller) -> None:
     """
     Test that PKU-related memory access violations are properly reported.

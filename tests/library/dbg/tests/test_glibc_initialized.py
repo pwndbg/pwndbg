@@ -9,7 +9,6 @@ from ....host import Controller
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
-from . import pwndbg_test
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux glibc fixtures")
 
@@ -21,7 +20,6 @@ _BINARIES = [
 
 
 @glibc_version_params(_BINARIES, with_version=True)
-@pwndbg_test
 async def test_glibc_initialized_flag(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc

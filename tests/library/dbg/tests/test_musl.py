@@ -3,13 +3,11 @@ from __future__ import annotations
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 MUSL_DYNAMIC = get_binary("heap_musl_dyn.native.out")
 MUSL_STATIC = get_binary("heap_musl_static_stripped.native.out")
 
 
-@pwndbg_test
 async def test_musl_dynamic_detection(ctrl: Controller) -> None:
     import pwndbg.libc
 
@@ -33,7 +31,6 @@ async def test_musl_dynamic_detection(ctrl: Controller) -> None:
     assert not pwndbg.libc.has_debug_info()
 
 
-@pwndbg_test
 async def test_musl_static_detection(ctrl: Controller) -> None:
     import pwndbg.libc
 

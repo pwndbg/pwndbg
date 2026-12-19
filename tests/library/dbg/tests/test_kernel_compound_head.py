@@ -5,11 +5,9 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 
 @pytest.mark.parametrize("page_index,head_index", [(0, 0), (1, 0), (2, 0), (4, 4)])
-@pwndbg_test
 async def test_kernel_compound_head(ctrl: Controller, page_index: int, head_index: int) -> None:
     import pwndbg
     from pwndbg.aglib.kernel.macros import compound_head
