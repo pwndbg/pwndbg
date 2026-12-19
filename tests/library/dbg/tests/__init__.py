@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
 import pytest
 
 from ....host import Controller
-
-BINARIES_PATH = os.environ.get("TEST_BINARIES_ROOT", "/")
-
-
-def get_binary(name: str) -> Path:
-    return Path(BINARIES_PATH) / name
+from ... import get_binary as get_binary
 
 
 def _dockerfile_versions(libc: str) -> list[str]:

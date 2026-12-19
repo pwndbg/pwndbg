@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import gdb
 import pytest
+
+from ....host import Controller
 
 NEXT_COMMANDS = (
     "pc",
@@ -16,6 +17,6 @@ NEXT_COMMANDS = (
 
 
 @pytest.mark.parametrize("command", NEXT_COMMANDS)
-def test_next_commands_binary_not_running(command):
-    out = gdb.execute(command, to_string=True)
+async def test_next_commands_binary_not_running(ctrl: Controller, command: str) -> None:
+    out = await ctrl.execute_and_capture(command)
     assert out == f"{command}: The program is not being run.\n"
