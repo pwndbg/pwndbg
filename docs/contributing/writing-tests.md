@@ -58,42 +58,46 @@ options:
 ```
 ## Writing tests
 
-Write shared GDB and LLDB tests as `async def test_…` functions in `tests/library/dbg/tests/`. The [pytest hook](https://github.com/pwndbg/pwndbg/blob/dev/tests/library/dbg/conftest.py) runs each async test in an isolated debugger session. Add a `ctrl: Controller` parameter when you need to control the debugger. You can also request regular pytest fixtures such as `tmp_path`.
+Each test is a Python function that runs inside of an isolated debugger session which is dispatched through the [`@pwndbg_test`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) decorator. The cross-arch-user QEMU tests are passed an appropriate starting function using [`pytest`](https://docs.pytest.org/en/latest/) [`fixtures`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/conftest.py). Each test runs some commands and uses Python `assert` statements to verify correctness. We can access Pwndbg library code like `pwndbg.aglib.regs.sp`, execute common debugger actions through the test control API like `await ctrl.cont()`, or use the same to execute Pwndbg commands e.g. `await ctrl.execute_and_capture("telescope")`. Do not `ctrl.execute()` debugger-specific commands! - add a new function to the `Controller` in [`tests/host/__init__.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) if you need it.
 
-Use `await ctrl.cont()` to resume execution and `await ctrl.execute_and_capture("telescope")` to capture Pwndbg command output. Check results with Python assertions. If a test needs a debugger-specific command, add a method to [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) so the test works with both debuggers.
+If sensible, prefer to make less big test functions rather than many smaller test functions. This makes the tests run faster because less debugger instances need to be spun up.
 
-The cross-arch-user QEMU tests use [pytest fixtures](https://github.com/pwndbg/pwndbg/blob/dev/tests/library/qemu_user/conftest.py) to start the target.
-
-Group related assertions in one test when they can share a debugger session. Starting a new debugger for each assertion slows down the suite.
-
-This example is adapted from [`tests/library/dbg/tests/test_mallocng.py`](https://github.com/pwndbg/pwndbg/blob/dev/tests/library/dbg/tests/test_mallocng.py).
+We can take a look at [`tests/library/dbg/tests/test_mallocng.py`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/test_mallocng.py)
+as an example test file.
 
 ```python
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
 from ....host import Controller
+from . import break_at_sym
 from . import get_binary
 from . import launch_to
+from . import pwndbg_test
 
 HEAP_MALLOCNG_DYN = get_binary("heap_musl_dyn.native.out")
 HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
+
+# Userland only
+re_addr = r"0x[0-9a-fA-F]{1,12}"
 ```
 
 The [test helpers](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/dbg/tests/__init__.py) use [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) to run the same test under GDB and LLDB. For these tests, `get_binary(name)` returns a `Path` under `tests/build/host/`. QEMU-user tests use binaries from `tests/build/qemu_user/`.
 
 Both groups share [program sources](https://github.com/pwndbg/pwndbg/tree/dev/tests/fixtures/programs). Reuse an existing program when possible. Put new sources in `tests/fixtures/programs/` and any custom build recipes in `tests/buildsystem/`. The runner builds the binaries automatically.
 
-Use `@pytest.mark.parametrize` to run the same test with both binaries.
+Here is a test from the file.
 
 ```python
+@pwndbg_test
 @pytest.mark.parametrize(
     "binary", [HEAP_MALLOCNG_DYN, HEAP_MALLOCNG_STATIC], ids=["dynamic", "static"]
 )
-async def test_mallocng_slot_start(ctrl: Controller, binary: Path) -> None:
+async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
     import pwndbg.color as color
 
     await ctrl.disable_debuginfod()
@@ -118,7 +122,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path) -> None:
         assert slotu_buffer5_out != slots_buffer5_out
 ```
 
-Keep Pwndbg imports inside the test function so collection works before Pwndbg is loaded. In this example, `launch_to` runs the binary until `break_here`, then `ctrl.finish()` returns to `main`. The assertions check the output of `ctrl.execute_and_capture`.
+`pytest` will run any function that starts with `test_` as a new test. We decorate our test function with `@pwndbg_test` as explained before. Furthermore, as we want to run this specific function both for the dynamically compiled binary and the statically compiled binary, we decorate it with `@pytest.mark.parametrize` as well. We put all pwndbg imports inside the function itself - putting them at the top of the test file is currently not supported. We use `launch_to` to run the binary until our `break_here` function, and then exit from that helper function back to main with `ctrl.finish()`. Finally, we assert on the output of `ctrl.execute_and_capture` to check whether the output of our command is as expected.
 
 Here is what [`heap_musl.native.c`](https://github.com/pwndbg/pwndbg/blob/dev/tests/fixtures/programs/heap_musl.native.c) looks like:
 
