@@ -5,12 +5,14 @@ import platform
 import shlex
 import subprocess
 from collections.abc import Iterator
+from functools import cache
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .builder import DEFAULT_JOBS
 from .builder import Builder
+from .builder import BuildResult
 from .builder import BuildSpec
 from .builder import BuildStatus
 from .execution_recipes import execution_specs
@@ -65,22 +67,36 @@ def _can_run_32bit(arch: CompatArch) -> bool:
         return False
 
 
-def host_specs() -> Iterator[BuildSpec]:
+def _host_flags() -> tuple[str, ...]:
+    return (*shlex.split(os.environ.get("CFLAGS", "")), *CFLAGS)
+
+
+@cache
+def versioned_libc_specs() -> dict[str, BuildSpec]:
+    """Index available libc builds from their inputs, even on a clean checkout."""
+    arch = HOST_ARCHES.get(platform.machine())
+    if platform.system() != "Linux" or arch not in ("x86-64", "aarch64"):
+        return {}
+    return {spec.path: spec for spec in libc_specs(_host_flags(), arch)}
+
+
+def host_specs(*, only: str | None = None) -> Iterator[BuildSpec]:
+    """Resolve all host recipes or just one output, including any required probes."""
     machine = platform.machine()
     arch = HOST_ARCHES.get(machine)
     system = platform.system()
 
-    flags = (*shlex.split(os.environ.get("CFLAGS", "")), *CFLAGS)
+    flags = _host_flags()
     # QEMU-only programs and optional jemalloc builds must never use the default C flags.
     excluded = {*QEMU_REFERENCES.values(), *JEMALLOC_SOURCES}
     all_specs = chain(
-        default_specs(flags, excluded, arch, system=system),
+        default_specs(flags, excluded, arch, system=system, only=only),
         execution_specs(flags),
         memory_specs(flags),
-        heap_specs(flags),
+        heap_specs(flags, only=only),
     )
     # A custom recipe replaces the default when both produce the same filename.
-    specs_by_path = {spec.path: spec for spec in all_specs}
+    specs_by_path = {spec.path: spec for spec in all_specs if only is None or spec.path == only}
 
     # Other hosts can still use their machine name as a fixture suffix.
     arches = {"native", arch or machine}
@@ -98,11 +114,29 @@ def host_specs() -> Iterator[BuildSpec]:
         arch_suffix = Path(spec.path).stem.rpartition(".")[2]
         if arch_suffix in arches:
             yield spec
-    if system == "Linux" and arch in ("x86-64", "aarch64"):
-        yield from libc_specs(flags, arch)
+
+    if only is None:
+        yield from versioned_libc_specs().values()
+    elif not specs_by_path:
+        versioned = versioned_libc_specs().get(only)
+        if versioned is not None:
+            yield versioned
 
 
 BUILD_GROUPS = {"host": host_specs, "qemu_user": qemu_user_specs}
+
+
+def build_binary(binary: Path) -> BuildResult | None:
+    """Build one catalog entry, returning None when the host has no matching recipe."""
+    if binary.parent == BUILD_DIR / "host":
+        spec = next(host_specs(only=binary.name), None)
+    elif binary.parent == BUILD_DIR / "qemu_user":
+        spec = next((s for s in qemu_user_specs() if s.path == binary.name), None)
+    else:
+        raise ValueError(f"Unknown test binary directory: {binary.parent}")
+    if spec is None:
+        return None
+    return Builder(binary.parent).build_one(spec)
 
 
 def build_binaries(group: str, jobs: int = DEFAULT_JOBS) -> bool:

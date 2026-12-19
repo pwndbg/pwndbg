@@ -192,11 +192,18 @@ def compile_asm(source: Path) -> BuildSpec:
 
 
 def default_specs(
-    flags: tuple[str, ...], excluded: set[str], arch: Arch | None, *, system: str
+    flags: tuple[str, ...],
+    excluded: set[str],
+    arch: Arch | None,
+    *,
+    system: str,
+    only: str | None = None,
 ) -> Iterator[BuildSpec]:
     compat = COMPAT_ARCHES.get(arch) if arch else None
     host_arch = arch or platform.machine()
     for source in sorted(PROGRAM_SOURCES.iterdir()):
+        if only is not None and source.with_suffix(".out").name != only:
+            continue
         if source.name.startswith(".") or source.name in excluded or not source.is_file():
             continue
         suffix = source.stem.rpartition(".")[2]

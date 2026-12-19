@@ -18,6 +18,7 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
     from pwndbg.dbg_mod.lldb.repl import PwndbgController
 
     from ...host import Controller
+    from ...host import ensure_binary
 
     assert isinstance(ctrl, PwndbgController)
 
@@ -28,8 +29,7 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
             self.pc = pc
 
         async def load_binary(self, binary: Path) -> None:
-            if not binary.exists():
-                pytest.skip(f"{binary.name} does not exist. Platform not supported.")
+            ensure_binary(binary)
             await self.pc.execute(f"target create {shlex.quote(str(binary))}")
 
         async def launch(
@@ -108,7 +108,6 @@ def run(pytest_args: list[str], pytest_plugins: list[Any] | None) -> int:
     host.start = _start
 
     # Run Pytest.
-    import pytest
 
     return pytest.main(pytest_args, plugins=pytest_plugins)
 

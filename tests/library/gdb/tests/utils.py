@@ -6,6 +6,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from ....host import ensure_binary
+
 gdb_bin_path = os.environ.get("GDB_BIN_PATH", "pwndbg")
 
 
@@ -29,6 +31,8 @@ def run_gdb_with_script(
     for cmd in pybefore:
         command += ["--init-eval-command", cmd]
 
+    if isinstance(binary, Path):
+        ensure_binary(binary)
     if binary:
         command += [str(binary)]
 

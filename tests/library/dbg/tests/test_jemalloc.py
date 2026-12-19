@@ -8,10 +8,6 @@ from ....buildsystem import bins
 from ....host import Controller
 from . import launch_to
 
-pytestmark = pytest.mark.skipif(
-    not (bins.heap_jemalloc_extent_info.exists() and bins.heap_jemalloc_heap.exists()),
-    reason="jemalloc test binaries not built (needs a static jemalloc library)",
-)
 # Relax address regex to accept different virtual address layouts (ASLR / jemalloc mappings).
 # Old pattern assumed addresses starting with 0x7ffff and a limited digit count which fails on some hosts.
 re_match_valid_address = r"0x[0-9a-fA-F]{6,16}"

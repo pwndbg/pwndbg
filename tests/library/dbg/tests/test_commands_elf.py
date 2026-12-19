@@ -38,7 +38,7 @@ async def test_command_plt(ctrl: Controller, binary: Path, is_pie: bool) -> None
         # like `plt`.
         import gdb
 
-        gdb.execute(f"file {binary}")
+        await ctrl.load_binary(binary)
 
         out = gdb.execute("plt -a", to_string=True).splitlines()
 

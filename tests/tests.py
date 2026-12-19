@@ -15,7 +15,6 @@ import time
 from enum import Enum
 from pathlib import Path
 
-from .buildsystem import build_binaries
 from .buildsystem import clean_binaries
 from .host import TestHost
 from .host import TestResult
@@ -39,15 +38,6 @@ def main() -> None:
     if args.pdb:
         print("Will run tests in serial and with Python debugger")
         args.serial = True
-
-    # Build the binaries for the test group.
-    #
-    # As the nix store is read-only, we always use the local Pwndbg root for
-    # building tests, even if the user has requested a nix-compatible test.
-    #
-    # Ideally, however, we would build the test targets as part of `nix verify`.
-    if not build_binaries(args.group.binary_group()):
-        sys.exit(1)
 
     if not args.driver.can_run(args.group):
         print(
@@ -243,9 +233,6 @@ class Group(Enum):
                 return Path("tests/library/qemu_user/")
             case other:
                 raise AssertionError(f"group {other} is unaccounted for")
-
-    def binary_group(self) -> str:
-        return "qemu_user" if self == Group.CROSS_ARCH_USER else "host"
 
 
 class Driver(Enum):

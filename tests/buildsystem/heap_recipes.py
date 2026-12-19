@@ -70,7 +70,7 @@ def _jemalloc_flags() -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     return None
 
 
-def heap_specs(flags: tuple[str, ...]) -> Iterator[BuildSpec]:
+def heap_specs(flags: tuple[str, ...], *, only: str | None = None) -> Iterator[BuildSpec]:
     yield compile_c(
         PROGRAM_SOURCES / "heap_find_fake_fast.native.c",
         (*flags, "-w"),
@@ -97,7 +97,8 @@ def heap_specs(flags: tuple[str, ...]) -> Iterator[BuildSpec]:
             output=heap_name,
         )
 
-    jemalloc = _jemalloc_flags()
+    # Both optional toolchain checks compile a probe. Only run the relevant one.
+    jemalloc = _jemalloc_flags() if only is None or only.startswith("heap_jemalloc_") else None
     if jemalloc is not None:
         for name in JEMALLOC_SOURCES:
             yield compile_c(
@@ -105,7 +106,7 @@ def heap_specs(flags: tuple[str, ...]) -> Iterator[BuildSpec]:
                 ("-g", "-O0", "-Wno-nonnull", "-Wno-unused-result", *jemalloc[0]),
                 libraries=jemalloc[1],
             )
-    if _can_link((Tool.MUSL_CC.value,)):
+    if (only is None or only.startswith("heap_musl_")) and _can_link((Tool.MUSL_CC.value,)):
         for name, static, strip in (
             ("dyn", (), False),
             ("static", ("-static",), False),

@@ -33,8 +33,7 @@ class _GDBController(host.Controller):
         self._gdb_execute("context")
 
     async def load_binary(self, binary: Path) -> None:
-        if not binary.exists():
-            pytest.skip(f"{binary.name} does not exist. Platform not supported.")
+        host.ensure_binary(binary)
         self._gdb_execute(f"file {shlex.quote(str(binary))}")
 
     async def launch(
