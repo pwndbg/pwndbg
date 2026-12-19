@@ -7,12 +7,10 @@ import pytest
 from ....host import Controller
 from . import get_binary
 from . import launch_to
-from . import pwndbg_test
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux x86 TLS fixtures")
 
 
-@pwndbg_test
 async def test_segment_bases_i386(ctrl: Controller) -> None:
     import pwndbg.aglib
 
@@ -43,7 +41,6 @@ async def test_segment_bases_i386(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.gsbase == expected_gs_base
 
 
-@pwndbg_test
 async def test_segment_bases_x86_64(ctrl: Controller) -> None:
     import pwndbg.aglib
 

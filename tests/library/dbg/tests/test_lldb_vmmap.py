@@ -6,10 +6,8 @@ import pytest
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 
-@pwndbg_test
 async def test_memory_map_coalesces_trailing_regions(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib

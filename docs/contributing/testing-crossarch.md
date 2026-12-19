@@ -6,9 +6,9 @@ Sometimes you want to test or play around with architectures that are not your n
 
 If you just want to test a userspace binary on a different architecture, but are fine with GDB running on your host architecture, your best bet is qemu-user.
 
-Say for instance, you would like to debug the `tests/library/dbg/tests/test_command_telescope.py` test on aarch64. First we need to compile `tests/binaries/host/telescope_binary.native.c` for aarch64. The easiest way to do this is with zig:
+To debug `tests/library/dbg/tests/test_command_telescope.py` on AArch64, first compile its test program with Zig.
 ```{.bash .copy}
-zig cc tests/binaries/host/telescope_binary.native.c \
+zig cc tests/fixtures/programs/telescope_binary.native.c \
     --target=aarch64-linux-musl -static \
     -o ./tele-aarch64 
 ```

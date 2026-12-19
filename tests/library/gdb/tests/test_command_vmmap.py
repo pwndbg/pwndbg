@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import tempfile
+from pathlib import Path
 
-import gdb
 import pytest
 
-import pwndbg.aglib.proc
-
+from ....host import Controller
 from . import get_binary
 
 GAPS_MAP_BINARY = get_binary("mmap_gaps.native.out")
@@ -14,7 +12,7 @@ CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
 BINARY_ISSUE_1565 = get_binary("issue_1565.native.out")
 
 
-def get_proc_maps():
+def get_proc_maps() -> list[list[str]]:
     """
     Example info proc mappings:
 
@@ -23,8 +21,8 @@ def get_proc_maps():
     Mapped address spaces:
 
     Start Addr         End Addr           Size      Offset Perms  File
-    0x0000000001000000 0x0000000001001000 0x1000    0x0    r--p   /pwndbg/tests/binaries/host/crash_simple.native.out
-    0x0000000001001000 0x0000000001002000 0x1000    0x0    r-xp   /pwndbg/tests/binaries/host/crash_simple.native.out
+    0x0000000001000000 0x0000000001001000 0x1000    0x0    r--p   /pwndbg/tests/build/host/crash_simple.native.out
+    0x0000000001001000 0x0000000001002000 0x1000    0x0    r-xp   /pwndbg/tests/build/host/crash_simple.native.out
     0x00007ffff7ff7000 0x00007ffff7ffb000 0x4000    0x0    r--p   [vvar]
     0x00007ffff7ffb000 0x00007ffff7ffd000 0x2000    0x0    r--p   [vvar_vclock]
     0x00007ffff7ffd000 0x00007ffff7fff000 0x2000    0x0    r-xp   [vdso]
@@ -33,21 +31,23 @@ def get_proc_maps():
 
     Example `cat /proc/<pid>/maps`:
 
-    01000000-01001000 r--p 00000000 103:05 61869998          /pwndbg/tests/binaries/host/crash_simple.native.out
-    01001000-01002000 r-xp 00000000 103:05 61869998          /pwndbg/tests/binaries/host/crash_simple.native.out
+    01000000-01001000 r--p 00000000 103:05 61869998          /pwndbg/tests/build/host/crash_simple.native.out
+    01001000-01002000 r-xp 00000000 103:05 61869998          /pwndbg/tests/build/host/crash_simple.native.out
     7ffff7ff7000-7ffff7ffb000 r--p 00000000 00:00 0          [vvar]
     7ffff7ffb000-7ffff7ffd000 r--p 00000000 00:00 0          [vvar_vclock]
     7ffff7ffd000-7ffff7fff000 r-xp 00000000 00:00 0          [vdso]
     7ffffffde000-7ffffffff000 rw-p 00000000 00:00 0          [stack]
     ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0  [vsyscall]
     """
+    import pwndbg.aglib.proc
+
     maps = []
 
     # Note: info proc mappings may not have permissions information,
     # so we get it here and fill from `perms`
     with open(f"/proc/{pwndbg.aglib.proc.pid()}/maps") as f:
         for line in f.read().splitlines():
-            addrs, perms, offset, _inode, size, objfile = line.split(maxsplit=6)
+            addrs, perms, offset, _dev, _inode, objfile = line.split(maxsplit=5)
             start, end = (int(v, 16) for v in addrs.split("-"))
             offset = offset.lstrip("0") or "0"
             size = end - start
@@ -59,11 +59,13 @@ def get_proc_maps():
 
 
 @pytest.mark.parametrize("unload_file", (False, True))
-def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_file):
+async def test_command_vmmap_on_coredump_on_crash_simple_binary(
+    ctrl: Controller, unload_file: bool, tmp_path: Path
+) -> None:
     """
     Example vmmap when debugging binary:
         LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA
-                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/binaries/host/crash_simple.out
+                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/build/host/crash_simple.out
             0x7ffff7ff7000     0x7ffff7ffb000 r--p     4000 0      [vvar]
             0x7ffff7ffb000     0x7ffff7ffd000 r--p     2000 0      [vvar_vclock]
             0x7ffff7ffd000     0x7ffff7fff000 r-xp     2000 0      [vdso]
@@ -72,7 +74,7 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
 
     The same vmmap when debugging coredump:
         LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA
-                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/binaries/host/crash_simple.out
+                  0x400000           0x401000 r-xp     1000 0      /opt/pwndbg/tests/build/host/crash_simple.out
             0x7ffff7ffd000     0x7ffff7fff000 r-xp     2000 0      [vdso]
             0x7ffffffde000     0x7ffffffff000 rwxp    21000 3158   [stack]
         0xffffffffff600000 0xffffffffff601000 r-xp     1000 24158  [vsyscall]
@@ -89,10 +91,11 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
     # Although these may exist at runtime, they won't show up in the coredump
     MAPPINGS_NOT_IN_CORE_DUMP = ["[vvar]", "[vvar_vclock]"]
 
-    start_binary(CRASH_SIMPLE_BINARY)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(CRASH_SIMPLE_BINARY)
 
     # Trigger binary crash
-    gdb.execute("continue")
+    await ctrl.cont()
 
     expected_maps = get_proc_maps()
 
@@ -100,8 +103,8 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
         1 for line in expected_maps if line[-1] in MAPPINGS_NOT_IN_CORE_DUMP
     )
 
-    gdb.execute("set vmmap-prefer-relpaths off")
-    vmmaps = gdb.execute("vmmap", to_string=True).splitlines()
+    await ctrl.execute("set vmmap-prefer-relpaths off")
+    vmmaps = (await ctrl.execute_and_capture("vmmap")).splitlines()
 
     # Basic asserts
     assert len(vmmaps) == len(expected_maps) + 2  # +2 for header and legend
@@ -114,26 +117,27 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
     assert vmmaps == expected_maps
 
     # Now, generate core file, so we can then test coredump vmmap
-    core = tempfile.mktemp()
-    gdb.execute(f"generate-core-file {core}")
+    core = tmp_path / "crash.core"
+    await ctrl.execute(f"generate-core-file {core}")
 
     # The test should work fine even if we unload the original binary
     if unload_file:
-        gdb.execute("file")
+        await ctrl.execute("file")
 
     #### TEST COREDUMP VMMAP
     # Now, let's load the generated core file
-    gdb.execute(f"core-file {core}")
+    await ctrl.execute(f"core-file {core}")
 
     old_len_vmmaps = len(vmmaps)
-    vmmaps = gdb.execute("vmmap", to_string=True).splitlines()
+    vmmaps = (await ctrl.execute_and_capture("vmmap")).splitlines()
 
     # Note: we will now see one less vmmap page as [vvar] will be missing
     assert vmmaps[0] == "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA"
     vmmaps = [i.split() for i in vmmaps[2:]]
 
-    has_proc_maps = "warning: unable to find mappings in core file" not in gdb.execute(
-        "info proc mappings", to_string=True
+    has_proc_maps = (
+        "warning: unable to find mappings in core file"
+        not in await ctrl.execute_and_capture("info proc mappings")
     )
 
     if has_proc_maps:
@@ -142,7 +146,7 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
         # E.g. on Debian 10 with GDB 8.2.1 the core dump does not contain mappings info
         # (note: we don't support Debian 10 anymore, so this code may be removed in the future)
         assert len(vmmaps) == old_len_vmmaps - (count_of_non_coredump_mappings + 1)
-        binary_map = next(i for i in expected_maps if CRASH_SIMPLE_BINARY in i[-1])
+        binary_map = next(i for i in expected_maps if str(CRASH_SIMPLE_BINARY) in i[-1])
         expected_maps.remove(binary_map)
 
     # Remove mappings that aren't in the coredump
@@ -150,7 +154,7 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
         mapping for mapping in expected_maps if mapping[-1] not in MAPPINGS_NOT_IN_CORE_DUMP
     ]
 
-    def assert_maps():
+    def assert_maps() -> None:
         for vmmap, expected_map in zip(vmmaps, expected_maps):
             # On different Ubuntu versions, we end up with different results
             # Ubuntu 18.04*: vmmap.objfile for binary vmmap has binary file path
@@ -182,15 +186,15 @@ def test_command_vmmap_on_coredump_on_crash_simple_binary(start_binary, unload_f
     # Now also make sure that everything works fine if we remove
     # file symbols information from GDB; during writing this test
     # a bug with this popped out, so I am double checking it here
-    gdb.execute("file")
+    await ctrl.execute("file")
 
-    vmmaps1: list[str] = gdb.execute("vmmap", to_string=True).splitlines()
+    vmmaps1: list[str] = (await ctrl.execute_and_capture("vmmap")).splitlines()
     vmmaps = [i.split() for i in vmmaps1[2:]]
 
     assert_maps()
 
 
-def test_vmmap_issue_1565(start_binary):
+async def test_vmmap_issue_1565(ctrl: Controller) -> None:
     """
     https://github.com/pwndbg/pwndbg/issues/1565
 
@@ -201,21 +205,22 @@ def test_vmmap_issue_1565(start_binary):
     In a normal GDB session this is reported as:
         Exception occurred: context: maximum recursion depth exceeded while calling a Python object (<class 'RecursionError'>)
     """
-    gdb.execute(f"file {BINARY_ISSUE_1565}")
-    gdb.execute("break thread_function")
-    gdb.execute("run")
-    gdb.execute("next")
-    gdb.execute("context")
+    await ctrl.load_binary(BINARY_ISSUE_1565)
+    await ctrl.execute("break thread_function")
+    await ctrl.execute("run")
+    await ctrl.execute("next")
+    await ctrl.execute("context")
 
 
-def test_vmmap_gaps_option(start_binary):
-    start_binary(GAPS_MAP_BINARY)
+async def test_vmmap_gaps_option(ctrl: Controller) -> None:
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(GAPS_MAP_BINARY)
 
-    gdb.execute("break break_here")
-    gdb.execute("continue")
+    await ctrl.execute("break break_here")
+    await ctrl.cont()
 
     # Test vmmap with gap option
-    vmmaps = gdb.execute("vmmap --gaps", to_string=True).splitlines()
+    vmmaps = (await ctrl.execute_and_capture("vmmap --gaps")).splitlines()
     seen_gap = False
     seen_adjacent = False
     seen_guard = False

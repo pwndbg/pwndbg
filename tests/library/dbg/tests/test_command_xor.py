@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
-@pwndbg_test
 async def test_command_xor_with_dbg_execute(ctrl: Controller) -> None:
     """
     Tests simple xoring
@@ -25,7 +23,6 @@ async def test_command_xor_with_dbg_execute(ctrl: Controller) -> None:
     assert after == b"AAAAaaaa"
 
 
-@pwndbg_test
 async def test_command_xor_with_int(ctrl: Controller) -> None:
     """
     Tests simple xoring
@@ -43,7 +40,6 @@ async def test_command_xor_with_int(ctrl: Controller) -> None:
     assert after == b"AAAAaaaa"
 
 
-@pwndbg_test
 async def test_command_xor_with_hex(ctrl: Controller) -> None:
     """
     Tests simple xoring
@@ -63,7 +59,6 @@ async def test_command_xor_with_hex(ctrl: Controller) -> None:
     assert after == b"AAAAaaaa"
 
 
-@pwndbg_test
 async def test_command_memfrob(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory

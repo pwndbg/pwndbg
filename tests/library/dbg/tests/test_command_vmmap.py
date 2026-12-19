@@ -4,7 +4,6 @@ import re
 
 from ....host import Controller
 from . import get_binary
-from . import pwndbg_test
 
 SMALL_BINARY = get_binary("crash_simple.native.out")
 
@@ -16,7 +15,6 @@ def _starts(output: str) -> list[int]:
     ]
 
 
-@pwndbg_test
 async def test_vmmap_lines_after_includes_last_mapping(ctrl: Controller) -> None:
     await ctrl.launch(SMALL_BINARY)
 
@@ -27,7 +25,6 @@ async def test_vmmap_lines_after_includes_last_mapping(ctrl: Controller) -> None
     assert _starts(out) == starts[-2:]
 
 
-@pwndbg_test
 async def test_vmmap_address_zero_is_a_filter(ctrl: Controller) -> None:
     await ctrl.launch(SMALL_BINARY)
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 
 from . import get_binary
 from .utils import run_gdb_with_script
@@ -17,12 +18,12 @@ HELLO = [
 BINARY = get_binary("div_zero.native.out")
 
 
-def test_loads_pure_gdb_without_crashing():
+def test_loads_pure_gdb_without_crashing() -> None:
     output = run_gdb_with_script().splitlines()
     assert output == HELLO
 
 
-def test_loads_binary_without_crashing():
+def test_loads_binary_without_crashing() -> None:
     output = run_gdb_with_script(binary=BINARY).splitlines()
 
     for h in HELLO:
@@ -31,7 +32,7 @@ def test_loads_binary_without_crashing():
     assert any("pwndbg: loaded" in line for line in output)
 
 
-def test_loads_core_without_crashing(tmp_path):
+def test_loads_core_without_crashing(tmp_path: Path) -> None:
     # Generate the corefile if it doesn't already exist
     CORE = str(tmp_path / "corefile.core")
     assert os.path.isfile(CORE) is False
@@ -70,7 +71,7 @@ def test_loads_core_without_crashing(tmp_path):
     assert any(crash_address_line.match(line) for line in output)
 
 
-def test_entry_no_file_loaded():
+def test_entry_no_file_loaded() -> None:
     # This test is just to demonstrate that if gdb fails, all we have left is its stdout/err
     output = run_gdb_with_script(binary="not_existing_binary", pyafter="entry").splitlines()
 

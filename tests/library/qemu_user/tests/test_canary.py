@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-
-import gdb
 import pytest
 
-import pwndbg.aglib.memory
-import pwndbg.aglib.symbol
-import pwndbg.color
+from ....buildsystem.qemu_recipes import QemuArch
+from ....host import Controller
+from .. import QemuLauncher
 
 GUARD_32 = 0x11223300
 GUARD_64 = 0x1122334455667700
 
-CANARY_PROGRAMS = {
+CANARY_PROGRAMS: dict[QemuArch, tuple[int, str]] = {
     "arm": (
         GUARD_32,
         """
@@ -115,20 +112,24 @@ __stack_chk_guard:
 
 
 @pytest.mark.parametrize("arch", CANARY_PROGRAMS.keys())
-def test_canary_from_stack_chk_guard(
-    qemu_assembly_run: Callable[[str, str], None], arch: str
+async def test_canary_from_stack_chk_guard(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
 ) -> None:
-    guard, asm = CANARY_PROGRAMS[arch]
-    qemu_assembly_run(asm, arch)
+    import pwndbg.aglib.memory
+    import pwndbg.aglib.symbol
+    import pwndbg.color
 
-    gdb.execute("b check")
-    gdb.execute("c")
+    guard, asm = CANARY_PROGRAMS[arch]
+    await qemu_assembly_run(ctrl, asm, arch)
+
+    await ctrl.execute("b check")
+    await ctrl.execute("c")
 
     guard_addr = pwndbg.aglib.symbol.lookup_symbol_addr("__stack_chk_guard")
     assert guard_addr is not None
     assert pwndbg.aglib.memory.read_pointer_width(guard_addr) == guard
 
-    out = pwndbg.color.strip(gdb.execute("canary", to_string=True))
+    out = pwndbg.color.strip(await ctrl.execute_and_capture("canary"))
     assert f"__stack_chk_guard @ {guard_addr:#x}" in out
     assert f"Canary     = {guard:#x}" in out
     assert "Found valid canary" in out

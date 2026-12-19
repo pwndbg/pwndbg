@@ -3,12 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import gdb
-
-import pwndbg
-import pwndbg.aglib.dt
-import pwndbg.aglib.structures
-
+from ....host import Controller
 from . import get_binary
 
 REFERENCE_BINARY = get_binary("reference-binary.native.out")
@@ -16,6 +11,8 @@ REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 # Might be useful for future expansion of the test case
 def create_struct_file(name: str, source: str) -> Path:
+    import pwndbg.aglib.structures
+
     path = pwndbg.aglib.structures.get_struct_path(name)
     with open(path, "w") as f:
         f.write(source)
@@ -23,6 +20,8 @@ def create_struct_file(name: str, source: str) -> Path:
 
 
 def check_type_doesnt_exist(name: str) -> None:
+    import pwndbg.aglib.dt
+
     try:
         pwndbg.aglib.dt.dt(name)
     except Exception as exception:
@@ -30,8 +29,12 @@ def check_type_doesnt_exist(name: str) -> None:
         assert isinstance(exception, AttributeError)
 
 
-def test_cymbol(start_binary) -> None:
-    start_binary(REFERENCE_BINARY)
+async def test_cymbol(ctrl: Controller) -> None:
+    import pwndbg.aglib.dt
+    import pwndbg.aglib.structures
+
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(REFERENCE_BINARY)
 
     example_struct_body = """
         typedef struct example_struct {
@@ -51,7 +54,7 @@ def test_cymbol(start_binary) -> None:
     assert pwndbg.aglib.structures.compile_structure(example_struct)[1].is_success()
 
     # Test whether load_custom_structure() works properly
-    gdb.execute("cymbol load example")
+    await ctrl.execute("cymbol load example")
     # Test whether the symbol is loaded on the lookup loaded_symbols dict.
     assert pwndbg.aglib.structures.loaded_structures.get("example") is not None
     # Test whether the returned type is what we expect (on x86-64).
@@ -71,15 +74,19 @@ def test_cymbol(start_binary) -> None:
     check_type_doesnt_exist("example_t")
 
     # Load the type again for the next test case.
-    gdb.execute("cymbol load example")
+    await ctrl.execute("cymbol load example")
 
     # Test whether remove_custom_structure() works properly.
-    gdb.execute("cymbol remove example")
+    await ctrl.execute("cymbol remove example")
     check_type_doesnt_exist("example_t")
 
 
-def test_cymbol_header_file(start_binary) -> None:
-    start_binary(REFERENCE_BINARY)
+async def test_cymbol_header_file(ctrl: Controller) -> None:
+    import pwndbg.aglib.dt
+    import pwndbg.aglib.structures
+
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(REFERENCE_BINARY)
 
     # Define the content of the header file
     header_content: str = """
@@ -108,7 +115,7 @@ def test_cymbol_header_file(start_binary) -> None:
     # Test adding structures from the header file
     struct_name: str = "example_t"
 
-    gdb.execute(f"cymbol file {header_file_path} --name {struct_name}")
+    await ctrl.execute(f"cymbol file {header_file_path} --name {struct_name}")
     # Verify each structure has been loaded correctly
     assert pwndbg.aglib.structures.loaded_structures.get(struct_name) is not None
 
@@ -142,10 +149,10 @@ def test_cymbol_header_file(start_binary) -> None:
     check_type_doesnt_exist(struct_name)
 
     # Load the symbol again for the next test case.
-    gdb.execute(f"cymbol load {struct_name}")
+    await ctrl.execute(f"cymbol load {struct_name}")
 
     # Test whether remove_custom_structure() works properly.
-    gdb.execute(f"cymbol remove {struct_name}")
+    await ctrl.execute(f"cymbol remove {struct_name}")
     check_type_doesnt_exist("example_t")
     # Clean up temp files
     os.remove(header_file_path)

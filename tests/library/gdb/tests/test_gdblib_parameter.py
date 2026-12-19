@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import gdb
+from typing import Any
+
 import pytest
 
-import pwndbg
-import pwndbg.lib.config
+from ....host import Controller
 
 
 @pytest.mark.parametrize(
@@ -14,15 +14,15 @@ import pwndbg.lib.config
         ("bool", True, "on", {}),
         ("bool", False, "off", {}),
         ("string", "some-string-val", "some-string-val", {}),
-        ("auto-bool", None, "auto", {"param_class": pwndbg.lib.config.PARAM_AUTO_BOOLEAN}),
-        ("unlimited-uint", 0, "unlimited", {"param_class": pwndbg.lib.config.PARAM_UINTEGER}),
-        ("unlimited-int", 0, "unlimited", {"param_class": pwndbg.lib.config.PARAM_INTEGER}),
+        ("auto-bool", None, "auto", {"param_class": "PARAM_AUTO_BOOLEAN"}),
+        ("unlimited-uint", 0, "unlimited", {"param_class": "PARAM_UINTEGER"}),
+        ("unlimited-int", 0, "unlimited", {"param_class": "PARAM_INTEGER"}),
         (
             "enum",
             "enum1",
             "enum1",
             {
-                "param_class": pwndbg.lib.config.PARAM_ENUM,
+                "param_class": "PARAM_ENUM",
                 "enum_sequence": ["enum1", "enum2", "enum3"],
             },
         ),
@@ -31,33 +31,33 @@ import pwndbg.lib.config
             "zuint",
             0,
             "0",
-            {
-                "param_class": (
-                    pwndbg.lib.config.PARAM_ZUINTEGER
-                    if hasattr(gdb, "PARAM_ZUINTEGER")
-                    else "PARAM_ZUINTEGER"
-                )
-            },
+            {"param_class": "PARAM_ZUINTEGER"},
         ),
         (
             "unlimited-zuint",
             -1,
             "unlimited",
-            {
-                "param_class": (
-                    pwndbg.lib.config.PARAM_ZUINTEGER_UNLIMITED
-                    if hasattr(gdb, "PARAM_ZUINTEGER_UNLIMITED")
-                    else "PARAM_ZUINTEGER_UNLIMITED"
-                )
-            },
+            {"param_class": "PARAM_ZUINTEGER_UNLIMITED"},
         ),
     ),
 )
-def test_gdb_parameter_default_value_works(start_binary, params):
-    if not params:
-        pytest.skip("Current GDB version does not support this testcase")
+async def test_gdb_parameter_default_value_works(
+    ctrl: Controller, params: tuple[str, int | bool | str | None, str, dict[str, Any]]
+) -> None:
+    import gdb
 
-    name_suffix, default_value, displayed_value, optional_kwargs = params
+    import pwndbg
+    import pwndbg.lib.config
+
+    name_suffix, default_value, displayed_value, metadata = params
+    optional_kwargs = metadata.copy()
+    param_class_name = optional_kwargs.get("param_class")
+    if param_class_name is not None:
+        # GDB < 9 needs the original string fallback for these two classes.
+        if param_class_name not in ("PARAM_ZUINTEGER", "PARAM_ZUINTEGER_UNLIMITED") or hasattr(
+            gdb, param_class_name
+        ):
+            optional_kwargs["param_class"] = getattr(pwndbg.lib.config, param_class_name)
 
     param_name = f"test-param-{name_suffix}"
     help_docstring = f"Help docstring for {param_name}"
@@ -78,7 +78,7 @@ def test_gdb_parameter_default_value_works(start_binary, params):
 
         gdblib_config_mod.Parameter(param)
 
-    out = gdb.execute(f"show {param_name}", to_string=True)
+    out = await ctrl.execute_and_capture(f"show {param_name}")
     assert (
         out
         == f"{set_show_doc.capitalize()} is {displayed_value!r}. See `help set {param_name}` for more information.\n"
@@ -99,10 +99,10 @@ def test_gdb_parameter_default_value_works(start_binary, params):
 
     # help_docstring is modified inside the Parameter constructor
 
-    out = gdb.execute(f"help show {param_name}", to_string=True)
+    out = await ctrl.execute_and_capture(f"help show {param_name}")
     assert out == f"Show {set_show_doc}.\n{param.help_docstring}\n"
     assert (
-        gdb.execute(f"help set {param_name}", to_string=True)
+        await ctrl.execute_and_capture(f"help set {param_name}")
         == f"Set {set_show_doc}.\n{param.help_docstring}\n"
     )
 

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import gdb
+from ....host import Controller
 
 
-def test_cannot_run_mprotect_when_not_running(start_binary):
+async def test_cannot_run_mprotect_when_not_running(ctrl: Controller) -> None:
     # expect error message
-    assert "mprotect: The program is not being run.\n" == gdb.execute(
-        "mprotect 0x0 0x1000 PROT_EXEC|PROT_READ|PROT_WRITE", to_string=True
+    assert "mprotect: The program is not being run.\n" == await ctrl.execute_and_capture(
+        "mprotect 0x0 0x1000 PROT_EXEC|PROT_READ|PROT_WRITE"
     )
