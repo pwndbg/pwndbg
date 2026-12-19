@@ -4,12 +4,13 @@ import codecs
 import os
 import re
 import subprocess
+from pathlib import Path
 
 gdb_bin_path = os.environ.get("GDB_BIN_PATH", "pwndbg")
 
 
 def run_gdb_with_script(
-    binary: str = "",
+    binary: str | Path = "",
     core: str = "",
     stdin_input: bytes | None = None,
     pybefore: str | list[str] | None = None,
@@ -29,7 +30,7 @@ def run_gdb_with_script(
         command += ["--init-eval-command", cmd]
 
     if binary:
-        command += [binary]
+        command += [str(binary)]
 
     if core:
         command += ["--core", core]

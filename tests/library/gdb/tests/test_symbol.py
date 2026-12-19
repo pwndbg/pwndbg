@@ -1,33 +1,34 @@
 from __future__ import annotations
 
-import gdb
-
-import pwndbg
-
+from ....host import Controller
 from . import get_binary
 
 WEIRD_SYMBOLS_BINARY = get_binary("weird_symbols.native.out")
 
 
-def test_symbol_duplicated_symbols_issue_1610():
+async def test_symbol_duplicated_symbols_issue_1610(ctrl: Controller) -> None:
     """
     Test for the bug from https://github.com/pwndbg/pwndbg/issues/1610
     """
-    gdb.execute(f"file {WEIRD_SYMBOLS_BINARY}")
+    import gdb
+
+    import pwndbg
+
+    await ctrl.load_binary(WEIRD_SYMBOLS_BINARY)
 
     main_addr = int(gdb.parse_and_eval("(unsigned long long)main"))
 
     # Sanity checks
-    assert gdb.execute("info symbol main", to_string=True) == "main in section .text\n"
+    assert await ctrl.execute_and_capture("info symbol main") == "main in section .text\n"
     assert pwndbg.dbg.selected_inferior().symbol_name_at_address(main_addr) == "main"
 
     # This causes some confusion, see below :)
     # Note: {addr} argument is needed for old GDB (e.g. on Ubuntu 18.04)
-    addr = _get_section_addr(".text")
-    gdb.execute(f"add-symbol-file {WEIRD_SYMBOLS_BINARY} {addr}")
+    addr = await _get_section_addr(ctrl, ".text")
+    await ctrl.execute(f"add-symbol-file {WEIRD_SYMBOLS_BINARY} {addr}")
 
     # Sanity check - yeah, there are two symbols
-    out = gdb.execute("info symbol main", to_string=True).split("\n")
+    out = (await ctrl.execute_and_capture("info symbol main")).split("\n")
 
     assert len(out) == 3
 
@@ -45,7 +46,7 @@ def test_symbol_duplicated_symbols_issue_1610():
     assert pwndbg.dbg.selected_inferior().symbol_name_at_address(main_addr) == "main"
 
 
-def _get_section_addr(sect):
-    result = gdb.execute("maintenance info sections", to_string=True).split("\n")
+async def _get_section_addr(ctrl: Controller, sect: str) -> int:
+    result = (await ctrl.execute_and_capture("maintenance info sections")).split("\n")
     text_line = next(line for line in result if f": {sect} " in line)
     return int("0x" + text_line.split("->")[0].split("0x")[1], 16)

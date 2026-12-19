@@ -4,7 +4,7 @@ import sys
 from contextlib import suppress
 
 
-def test_readline_import_error():
+def test_readline_import_error() -> None:
     """
     Importing CPython readline breaks GDB's use of GNU readline.
     This breaks GDB tab autocomplete.
