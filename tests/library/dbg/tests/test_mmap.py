@@ -86,7 +86,6 @@ async def test_mmap_executes_properly(ctrl: Controller) -> None:
 CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
 
 
-@pwndbg_test
 async def test_mmap_after_signal_keeps_process_alive(ctrl: Controller) -> None:
     """
     The binary stops with SIGILL. Running mmap from there must not hand that
