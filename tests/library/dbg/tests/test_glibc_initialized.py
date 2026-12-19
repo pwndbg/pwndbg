@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_version_binaries
 from . import glibc_version_params
@@ -14,7 +15,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux glib
 
 _BINARIES = [
     (version, binary)
-    for version, binary in glibc_version_binaries("heap_malloc_chunk", include_system=False)
+    for version, binary in glibc_version_binaries(bins.heap_malloc_chunk, include_system=False)
     if (2, 34) <= tuple(int(part) for part in version.split(".")) < (2, 42)
 ]
 

@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-BINARY = get_binary("reference-binary.native.out")
 
 
 async def run_tests(
@@ -42,7 +40,7 @@ async def test_hexdump(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib
 
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     pwndbg.config.hexdump_group_width.value = -1
 
     pwndbg.config.hexdump_byte_separator.value = ""
@@ -73,7 +71,7 @@ async def test_hexdump_collapse_lines(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
 
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     sp = pwndbg.aglib.regs.sp
     assert sp is not None
 
@@ -115,7 +113,7 @@ async def test_hexdump_saved_address_and_offset(ctrl: Controller) -> None:
 
     # TODO There is no way to verify repetition: the last_address and offset are reset
     # before each command
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     sp = pwndbg.aglib.regs.sp
     assert sp is not None
 
@@ -141,7 +139,7 @@ async def test_hexdump_limit_check(ctrl: Controller):
     import pwndbg.aglib
     from pwndbg.dbg_mod import DebuggerError
 
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     sp = pwndbg.aglib.regs.sp
 
     # Default limit is 10 MB

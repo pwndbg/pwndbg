@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_command_ignore_no_breakpoint_set(ctrl: Controller) -> None:
@@ -12,7 +10,7 @@ async def test_command_ignore_no_breakpoint_set(ctrl: Controller) -> None:
 
 
 async def test_command_ignore_no_breakpoint_set_remove(ctrl: Controller) -> None:
-    await ctrl.load_binary(REFERENCE_BINARY)
+    await ctrl.load_binary(bins.reference_binary)
     await ctrl.execute("break break_here")
     await ctrl.execute("delete 1")
     out = await ctrl.execute_and_capture("ignore 1001")
@@ -21,7 +19,7 @@ async def test_command_ignore_no_breakpoint_set_remove(ctrl: Controller) -> None
 
 async def test_command_ignore_no_breakpoint_found(ctrl: Controller) -> None:
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     await ctrl.execute("break main")
     out = await ctrl.execute_and_capture("ignore 2 1001")
@@ -31,7 +29,7 @@ async def test_command_ignore_no_breakpoint_found(ctrl: Controller) -> None:
 async def test_command_ignore_breakpoint_last_found_one(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
 
-    await ctrl.load_binary(REFERENCE_BINARY)
+    await ctrl.load_binary(bins.reference_binary)
     await ctrl.execute("break break_here")
 
     out = await ctrl.execute_and_capture("ignore 1")
@@ -45,7 +43,7 @@ async def test_command_ignore_breakpoint_last_found_one(ctrl: Controller) -> Non
 
 
 async def test_command_ignore_breakpoint_last_found_two(ctrl: Controller) -> None:
-    await ctrl.load_binary(REFERENCE_BINARY)
+    await ctrl.load_binary(bins.reference_binary)
     await ctrl.execute("break break_here")
     await ctrl.execute("break main")
 
@@ -54,7 +52,7 @@ async def test_command_ignore_breakpoint_last_found_two(ctrl: Controller) -> Non
 
 
 async def test_command_ignore_breakpoint_last_negative(ctrl: Controller) -> None:
-    await ctrl.load_binary(REFERENCE_BINARY)
+    await ctrl.load_binary(bins.reference_binary)
     await ctrl.execute("break break_here")
 
     out = await ctrl.execute_and_capture("ignore -100")

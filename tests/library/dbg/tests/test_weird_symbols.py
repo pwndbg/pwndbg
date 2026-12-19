@@ -5,18 +5,16 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 
 # In #4189 we document some tricky cases.
 
-WEIRD_SYMBOLS_BINARY = get_binary("weird_symbols.native.out")
-WEIRD_SYMBOLS_NODEBUG_BINARY = get_binary("weird_symbols_nodebug.native.out")
 
 BINARIES = [
-    pytest.param(WEIRD_SYMBOLS_BINARY, id="debug-info"),
-    pytest.param(WEIRD_SYMBOLS_NODEBUG_BINARY, id="no-debug-info"),
+    pytest.param(bins.weird_symbols, id="debug-info"),
+    pytest.param(bins.weird_symbols_nodebug, id="no-debug-info"),
 ]
 
 # 'lambda' and {lambda(int)#1} in the name
@@ -418,7 +416,7 @@ async def test_command_argument_parsing_w_dinfo(
     Same as test_command_argument_parsing() but tests stuff that requires debug info.
     """
     xfail_on_lldb(request, "Checks GDB's error messages and GDB-only expression features")
-    await launch_to(ctrl, WEIRD_SYMBOLS_BINARY, "break_here")
+    await launch_to(ctrl, bins.weird_symbols, "break_here")
 
     # = Calling a function
 
@@ -494,7 +492,7 @@ async def test_command_argument_parsing_stripped(
     Same as test_command_argument_parsing() but tests stuff that requires no debug info.
     """
     xfail_on_lldb(request, "Checks GDB's error messages and GDB-only expression features")
-    await launch_to(ctrl, WEIRD_SYMBOLS_NODEBUG_BINARY, "break_here")
+    await launch_to(ctrl, bins.weird_symbols_nodebug, "break_here")
 
     # = Calling a function
 
@@ -568,7 +566,7 @@ async def test_context_backtrace_show_proper_symbol_names(ctrl: Controller) -> N
 
     See issue #752 .
     """
-    await ctrl.launch(WEIRD_SYMBOLS_BINARY)
+    await ctrl.launch(bins.weird_symbols)
 
     # The first call to bump() is from the coroutine
     await ctrl.execute("b bump")

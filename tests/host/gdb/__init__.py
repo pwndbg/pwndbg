@@ -19,12 +19,10 @@ class GDBTestHost(TestHost):
         self,
         pwndbg_root: Path,
         pytest_root: Path,
-        binaries_root: Path,
         gdb_path: Path,
     ):
         self._pwndbg_root = pwndbg_root
         self._pytest_root = pytest_root
-        self._binaries_root = binaries_root
         self._gdb_path = gdb_path
         self._skip_reasons: dict[str, str] = {}
 
@@ -82,7 +80,6 @@ class GDBTestHost(TestHost):
         env["PWNDBG_LAUNCH_TEST"] = case
         env["NO_COLOR"] = "1"
         env["GDB_BIN_PATH"] = str(self._gdb_path)
-        env["TEST_BINARIES_ROOT"] = str(self._binaries_root)
         if interactive:
             env["USE_PDB"] = "1"
 
@@ -106,7 +103,6 @@ class GDBTestHost(TestHost):
         # we decided to run each test in a separate GDB session
 
         env = os.environ.copy()
-        env["TEST_BINARIES_ROOT"] = str(self._binaries_root)
         env["TESTS_PATH"] = str(self._pytest_root)
 
         result = self._run_gdb("tests.host.gdb.pytests_collect", env=env)

@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_flags_command(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     arch = pwndbg.aglib.arch.name
 
@@ -56,7 +54,7 @@ async def test_flags_command(ctrl: Controller) -> None:
 async def test_flags_command_multibit(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     arch = pwndbg.aglib.arch.name
     if arch not in ("i386", "x86-64"):

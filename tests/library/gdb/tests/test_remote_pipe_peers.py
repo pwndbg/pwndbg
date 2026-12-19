@@ -20,17 +20,16 @@ from collections.abc import Iterator
 
 import pytest
 
-from . import get_binary
+from ....buildsystem import bins
 from .utils import run_gdb_with_script
 
 GDBSERVER = shutil.which("gdbserver")
-REFERENCE_BINARY_PIPE_FORK = get_binary("reference-binary-pipe-fork.native.out")
 
 
 @pytest.fixture
 def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
     process = subprocess.Popen(
-        [GDBSERVER, "127.0.0.1:0", REFERENCE_BINARY_PIPE_FORK],
+        [GDBSERVER, "127.0.0.1:0", bins.reference_binary_pipe_fork],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -70,7 +69,7 @@ def test_procinfo_pipe_peers_on_remote_target(gdbserver_with_pipe_fork_binary: i
     port = gdbserver_with_pipe_fork_binary
 
     result = run_gdb_with_script(
-        binary=REFERENCE_BINARY_PIPE_FORK,
+        binary=bins.reference_binary_pipe_fork,
         pyafter=[
             # Pwndbg defaults to following the fork *child*; the parent is the
             # side that reaches break_here holding the pipe ends.

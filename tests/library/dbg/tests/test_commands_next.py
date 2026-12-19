@@ -2,13 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
-CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
 
 NEXT_COMMANDS = (
     "pc",
@@ -27,7 +24,7 @@ async def test_command_nextproginstr(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
     import pwndbg.aglib.vmmap
 
-    await launch_to(ctrl, REFERENCE_BINARY, "main")
+    await launch_to(ctrl, bins.reference_binary, "main")
 
     out = await ctrl.execute_and_capture("nextproginstr")
     assert out == "The pc is already at the binary objfile code. Not stepping.\n"
@@ -66,7 +63,7 @@ async def test_command_nextproginstr_at_ret(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
     import pwndbg.aglib.vmmap
 
-    await launch_to(ctrl, REFERENCE_BINARY, "main")
+    await launch_to(ctrl, bins.reference_binary, "main")
     main_page = pwndbg.aglib.vmmap.find(pwndbg.aglib.regs.pc)
 
     break_at_sym("puts")
@@ -89,7 +86,7 @@ async def test_command_nextproginstr_at_ret(ctrl: Controller) -> None:
 async def test_next_command_doesnt_freeze_crashed_binary(ctrl: Controller, command: str) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(CRASH_SIMPLE_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     # The nextproginstr won't step if we are already on the binary address
     # and interestingly, other commands won't step if the address can't be disassemblied
@@ -98,9 +95,6 @@ async def test_next_command_doesnt_freeze_crashed_binary(ctrl: Controller, comma
 
     # This should not halt/freeze the program
     await ctrl.execute(command)
-
-
-LOOP_BINARY = get_binary("loop_instruction_ending_in_ret.x86-64.out")
 
 
 async def test_nextret_loop(ctrl: Controller) -> None:
@@ -112,7 +106,7 @@ async def test_nextret_loop(ctrl: Controller) -> None:
 
     import pwndbg.aglib.disasm.disassembly
 
-    await ctrl.launch(LOOP_BINARY)
+    await ctrl.launch(bins.loop_instruction_ending_in_ret)
 
     # WORKAROUND FOR LLDB BUG: https://github.com/pwndbg/pwndbg/issues/4097
     # Need to step once so that nextret works
@@ -129,7 +123,7 @@ async def test_command_nextcall_symbol_regex(ctrl: Controller) -> None:
     import pwndbg.aglib.disasm.disassembly
     import pwndbg.aglib.symbol
 
-    await launch_to(ctrl, REFERENCE_BINARY, "main")
+    await launch_to(ctrl, bins.reference_binary, "main")
 
     # The test runner disables colors, so turn them back on for call targets
     await ctrl.execute("set disable-colors off")

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 
 
@@ -12,7 +12,7 @@ async def test_kernel_compound_head(ctrl: Controller, page_index: int, head_inde
     import pwndbg
     from pwndbg.aglib.kernel.macros import compound_head
 
-    await launch_to(ctrl, get_binary("kernel_compound_head.native.out"), "break_here")
+    await launch_to(ctrl, bins.kernel_compound_head, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     page = frame.evaluate_expression(f"pages[{page_index}]")

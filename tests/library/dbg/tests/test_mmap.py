@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-USE_FDS_BINARY = get_binary("use-fds.native.out")
 
 
 async def test_mmap_executes_properly(ctrl: Controller) -> None:
@@ -15,7 +13,7 @@ async def test_mmap_executes_properly(ctrl: Controller) -> None:
     import pwndbg.aglib.vmmap
     import pwndbg.lib.memory
 
-    await ctrl.launch(USE_FDS_BINARY)
+    await ctrl.launch(bins.use_fds)
 
     page_size = pwndbg.lib.memory.PAGE_SIZE
 

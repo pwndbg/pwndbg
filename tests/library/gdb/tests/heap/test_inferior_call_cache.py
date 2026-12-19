@@ -14,10 +14,8 @@ each inferior function call completes.
 
 from __future__ import annotations
 
+from .....buildsystem import bins
 from .....host import Controller
-from .. import get_binary
-
-REFERENCE_BINARY = get_binary("reference_bin_pie.native.out")
 
 
 async def test_heap_after_many_inferior_mallocs(ctrl: Controller) -> None:
@@ -30,7 +28,7 @@ async def test_heap_after_many_inferior_mallocs(ctrl: Controller) -> None:
     import pwndbg.aglib.heap.glibc
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_bin_pie)
     await ctrl.execute("entry")
 
     allocator = pwndbg.aglib.heap.glibc.get_allocator()

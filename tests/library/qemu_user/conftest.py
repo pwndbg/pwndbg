@@ -15,6 +15,7 @@ import pytest
 from ...buildsystem.qemu_recipes import QemuArch
 from ...buildsystem.qemu_recipes import ZigFreestandingTarget
 from ...host import Controller
+from . import QemuBinaryLauncher
 from . import QemuLauncher
 
 # Zig target, extra compiler arguments and QEMU executable suffix.
@@ -53,10 +54,10 @@ async def _connect_to_qemu(ctrl: Controller, endpoint: Path, qemu: subprocess.Po
 
 
 @pytest.fixture
-def qemu_start_binary() -> Iterator[QemuLauncher]:
+def qemu_start_binary() -> Iterator[QemuBinaryLauncher]:
     """Start QEMU for a prebuilt binary and stop it when the test ends."""
 
-    async def start(ctrl: Controller, path: str, arch: QemuArch) -> None:
+    async def start(ctrl: Controller, path: Path, arch: QemuArch) -> None:
         _, _, suffix = COMPILE_AND_RUN_INFO[arch]
         # Give each launch a short, private socket path independent of the test name.
         directory = cleanup.enter_context(TemporaryDirectory())
@@ -81,7 +82,7 @@ def qemu_start_binary() -> Iterator[QemuLauncher]:
 
 
 @pytest.fixture
-def qemu_assembly_run(qemu_start_binary: QemuLauncher, tmp_path: Path) -> QemuLauncher:
+def qemu_assembly_run(qemu_start_binary: QemuBinaryLauncher, tmp_path: Path) -> QemuLauncher:
     """Compile inline assembly with Zig and launch it using the same QEMU fixture."""
     from pwndbg.lib.compiler.zig import _get_executable
 
@@ -98,6 +99,6 @@ def qemu_assembly_run(qemu_start_binary: QemuLauncher, tmp_path: Path) -> QemuLa
 
         await ctrl.execute("set heuristic-backwards-disasm off")
         await ctrl.execute("set context-disasm-back-linear-lines 0")
-        await qemu_start_binary(ctrl, str(binary), arch)
+        await qemu_start_binary(ctrl, binary, arch)
 
     return start

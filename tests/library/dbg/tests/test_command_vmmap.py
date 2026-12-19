@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import re
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-SMALL_BINARY = get_binary("crash_simple.native.out")
 
 
 def _starts(output: str) -> list[int]:
@@ -16,7 +14,7 @@ def _starts(output: str) -> list[int]:
 
 
 async def test_vmmap_lines_after_includes_last_mapping(ctrl: Controller) -> None:
-    await ctrl.launch(SMALL_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     starts = _starts(await ctrl.execute_and_capture("vmmap"))
     assert len(starts) >= 2
@@ -26,7 +24,7 @@ async def test_vmmap_lines_after_includes_last_mapping(ctrl: Controller) -> None
 
 
 async def test_vmmap_address_zero_is_a_filter(ctrl: Controller) -> None:
-    await ctrl.launch(SMALL_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     out = await ctrl.execute_and_capture("vmmap 0")
     assert "There are no mappings for specified address or module." in out

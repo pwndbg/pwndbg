@@ -3,11 +3,9 @@ from __future__ import annotations
 import inspect
 import itertools
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 def _symbol_names(pairs: list[tuple[int, str | None]]) -> list[str]:
@@ -21,7 +19,7 @@ async def test_callstack_readable(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.stack
 
-    await launch_to(ctrl, REFERENCE_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_binary, "break_here")
 
     addresses = pwndbg.aglib.stack.callstack()
 
@@ -32,7 +30,7 @@ async def test_callstack_readable(ctrl: Controller) -> None:
 async def test_callstack_symbols(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 
-    await launch_to(ctrl, REFERENCE_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_binary, "break_here")
 
     pairs = list(pwndbg.aglib.stack.callstack_symbols_iter())
     names = _symbol_names(pairs)
@@ -49,7 +47,7 @@ async def test_callstack_symbols(ctrl: Controller) -> None:
 async def test_callstack_iter_matches_callstack(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 
-    await launch_to(ctrl, REFERENCE_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_binary, "break_here")
 
     assert list(pwndbg.aglib.stack.callstack_iter()) == pwndbg.aglib.stack.callstack()
 
@@ -57,7 +55,7 @@ async def test_callstack_iter_matches_callstack(ctrl: Controller) -> None:
 async def test_callstack_iter_is_lazy(ctrl: Controller) -> None:
     import pwndbg.aglib.stack
 
-    await launch_to(ctrl, REFERENCE_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_binary, "break_here")
 
     # There is more than one frame, so a partial consumer must be able to stop early.
     assert len(pwndbg.aglib.stack.callstack()) > 1

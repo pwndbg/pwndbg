@@ -1,23 +1,16 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-NO_SECTS_BINARY = get_binary("gosample.i386.out")
-PIE_BINARY_WITH_PLT = "reference_bin_pie.native.out"
-NOPIE_BINARY_WITH_PLT = "reference_bin_nopie.native.out"
-NOPIE_I386_BINARY_WITH_PLT = "reference_bin_nopie.i386.out"
-STATIC_BINARY_WITH_IFUNC = get_binary("static_ifunc.native.out")
 
 
 async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> None:
-    from pathlib import Path
-
-    await ctrl.launch(NO_SECTS_BINARY)
+    await ctrl.launch(bins.gosample_i386)
 
     # elf.py commands
     assert (await ctrl.execute_and_capture("plt")) == "No .plt.* sections found\n"
@@ -28,17 +21,17 @@ async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> Non
     assert len(out) == 4
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {Path.cwd() / NO_SECTS_BINARY}:"
+    assert out[2] == f"State of the GOT of {Path.cwd() / bins.gosample_i386}:"
     assert out[3] == "GOT protection: No RELRO | Found 0 GOT entries passing the filter"
 
 
 @pytest.mark.parametrize(
-    "binary_name,is_pie", ((PIE_BINARY_WITH_PLT, True), (NOPIE_BINARY_WITH_PLT, False))
+    "binary,is_pie",
+    ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
+    ids=lambda value: value.name if isinstance(value, Path) else None,
 )
-async def test_command_plt(ctrl: Controller, binary_name: str, is_pie: bool) -> None:
+async def test_command_plt(ctrl: Controller, binary: Path, is_pie: bool) -> None:
     import pwndbg
-
-    binary = get_binary(binary_name)
 
     if pwndbg.dbg.is_gdblib_available():
         # Currently only GDB has pre-launch inferiors that let us run commands
@@ -71,12 +64,12 @@ async def test_command_plt(ctrl: Controller, binary_name: str, is_pie: bool) -> 
 
 
 @pytest.mark.parametrize(
-    "binary_name,is_pie", ((NOPIE_BINARY_WITH_PLT, False), (PIE_BINARY_WITH_PLT, True))
+    "binary,is_pie",
+    ((bins.reference_bin_nopie, False), (bins.reference_bin_pie, True)),
+    ids=lambda value: value.name if isinstance(value, Path) else None,
 )
-async def test_command_elf(ctrl: Controller, binary_name: str, is_pie: bool) -> None:
+async def test_command_elf(ctrl: Controller, binary: Path, is_pie: bool) -> None:
     import pwndbg.aglib
-
-    binary = get_binary(binary_name)
 
     await ctrl.launch(binary)
 
@@ -116,7 +109,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     import pwndbg.aglib.elf
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STATIC_BINARY_WITH_IFUNC)
+    await ctrl.launch(bins.static_ifunc)
 
     if pwndbg.aglib.arch.name != "x86-64":
         # pyelftools does not name IRELATIVE relocations correctly on aarch64, arm and riscv
@@ -124,7 +117,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
 
     # The slot of the ifunc is the only one in .got.plt. Its IRELATIVE relocation has no
     # symbol, so the entry is named after its addend: the address of the resolver
-    got_plt = pwndbg.aglib.elf.section_by_name(str(STATIC_BINARY_WITH_IFUNC), ".got.plt")
+    got_plt = pwndbg.aglib.elf.section_by_name(str(bins.static_ifunc), ".got.plt")
     assert got_plt is not None
     resolver = pwndbg.aglib.symbol.lookup_symbol_addr("resolve_one")
 
@@ -132,7 +125,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     assert out == [
         "Filtering out read-only entries (display them with -r or --show-readonly)",
         "",
-        f"State of the GOT of {STATIC_BINARY_WITH_IFUNC}:",
+        f"State of the GOT of {bins.static_ifunc}:",
         "GOT protection: Partial RELRO | Found 1 GOT entries passing the filter",
         f"[{got_plt[0]:#x}] *ABS*+{resolver:#x} -> 0",
     ]

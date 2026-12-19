@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-BINARY = get_binary("reference-binary.native.out")
 
 # NOTE: Not the same as the dbg/ test!!!
 
@@ -13,7 +11,7 @@ async def test_hexdump_code_py_format(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     sp = pwndbg.aglib.regs.sp
     assert sp is not None
 
@@ -36,7 +34,7 @@ async def test_hexdump_code_c_format(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     sp = pwndbg.aglib.regs.sp
     assert sp is not None
 
