@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import gdb
-
-import pwndbg.aglib
-import pwndbg.color
+from ....host import Controller
+from .. import QemuLauncher
+from . import context_disasm
 
 ARM_PREAMBLE = """
 .text
@@ -50,14 +49,13 @@ end:
 """
 
 
-def test_arm_simple_branch(qemu_assembly_run):
+async def test_arm_simple_branch(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Simple test to ensure branches are being followed correctly and that they are remembered when stepping past them
     """
-    qemu_assembly_run(ARM_BRANCHES, "arm")
+    await qemu_assembly_run(ctrl, ARM_BRANCHES, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -81,10 +79,9 @@ def test_arm_simple_branch(qemu_assembly_run):
 
     assert dis == expected
 
-    gdb.execute("si 8")
+    await ctrl.execute("si 8")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -123,7 +120,7 @@ end:
 """
 
 
-def test_arm_interworking_branch(qemu_assembly_run):
+async def test_arm_interworking_branch(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     This test checks that we properly recognize a transition from Arm to Thumb mode.
     This requires Capstone to be synced with Unicorn, and for Unicorn to properly execute Thumb instructions.
@@ -135,10 +132,9 @@ def test_arm_interworking_branch(qemu_assembly_run):
     appear to write a 1 to the lowest bit, in the hardware the bit is directed to the Thumb bit in the CPSR flags register.
     See: https://github.com/pwndbg/pwndbg/pull/2292
     """
-    qemu_assembly_run(ARM_INTERWORKING_BRANCH, "arm")
+    await qemu_assembly_run(ctrl, ARM_INTERWORKING_BRANCH, "arm")
 
-    dis_0 = gdb.execute("context disasm", to_string=True)
-    dis_0 = pwndbg.color.strip(dis_0)
+    dis_0 = await context_disasm(ctrl)
 
     expected_0 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -162,10 +158,9 @@ def test_arm_interworking_branch(qemu_assembly_run):
 
     # Make sure the transition is remembered
 
-    gdb.execute("si 2")
+    await ctrl.execute("si 2")
 
-    dis_1 = gdb.execute("context disasm", to_string=True)
-    dis_1 = pwndbg.color.strip(dis_1)
+    dis_1 = await context_disasm(ctrl)
 
     expected_1 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -209,7 +204,7 @@ lsr r3, #4
 """
 
 
-def test_arm_implicit_branch(qemu_assembly_run):
+async def test_arm_implicit_branch(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     In Arm, many general-purpose instructions can target the PC as the destination register, particularly while changing between Arm/Thumb mode
 
@@ -218,10 +213,9 @@ def test_arm_implicit_branch(qemu_assembly_run):
     This test contains a "add" instruction that causes the PC to change. We want there to be a <target> displayed, and a space after it in the disasm
     """
 
-    qemu_assembly_run(ARM_IMPLICIT_BRANCH, "arm")
+    await qemu_assembly_run(ctrl, ARM_IMPLICIT_BRANCH, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -263,7 +257,9 @@ add r1, r2, r3
 """
 
 
-def test_arm_implicit_branch_next_instruction(qemu_assembly_run):
+async def test_arm_implicit_branch_next_instruction(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     This is near identical to the test above, with a minor change that makes it tricky.
 
@@ -272,9 +268,8 @@ def test_arm_implicit_branch_next_instruction(qemu_assembly_run):
 
     Seeing something like this is very typical while interworking
     """
-    qemu_assembly_run(ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, ARM_IMPLICIT_BRANCH_NEXT_INSTRUCTION, "arm")
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -308,16 +303,15 @@ end:
 """
 
 
-def test_arm_implicit_branch_ldr(qemu_assembly_run):
+async def test_arm_implicit_branch_ldr(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Like the previous test, but using the LDR instruction to load a value into the PC.
 
     These are very common as PLT trampolines:
         ldr    pc, [ip, #0xbf4]!           <printf>
     """
-    qemu_assembly_run(ARM_LDR_TO_PC, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, ARM_LDR_TO_PC, "arm")
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -339,10 +333,9 @@ def test_arm_implicit_branch_ldr(qemu_assembly_run):
 
     assert dis == expected
 
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -365,21 +358,21 @@ def test_arm_implicit_branch_ldr(qemu_assembly_run):
     assert dis == expected
 
 
-def test_arm_mode_banner(qemu_assembly_run):
+async def test_arm_mode_banner(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Makes sure that we detect Arm mode correctly in the banner
     """
-    qemu_assembly_run(ARM_INTERWORKING_BRANCH, "arm")
+    await qemu_assembly_run(ctrl, ARM_INTERWORKING_BRANCH, "arm")
 
-    out = gdb.execute("context disasm", to_string=True).split("\n")
+    out = (await ctrl.execute_and_capture("context disasm")).split("\n")
 
     assert (
         out[1] == "──────────────────[ DISASM / arm / arm mode / set emulate on ]──────────────────"
     )
 
-    gdb.execute("si 2")
+    await ctrl.execute("si 2")
 
-    out = gdb.execute("context disasm", to_string=True).split("\n")
+    out = (await ctrl.execute_and_capture("context disasm")).split("\n")
 
     assert (
         out[1] == "─────────────────[ DISASM / arm / thumb mode / set emulate on ]─────────────────"
@@ -401,7 +394,7 @@ end:
 """
 
 
-def test_arm_stack_pointer_check(qemu_assembly_run):
+async def test_arm_stack_pointer_check(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     This tests runs a small program that has an access to the stack in the middle.
 
@@ -413,10 +406,11 @@ def test_arm_stack_pointer_check(qemu_assembly_run):
 
     See also: https://github.com/pwndbg/pwndbg/pull/2337
     """
-    qemu_assembly_run(ARM_STACK_CRASH, "arm")
+    import pwndbg.aglib
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, ARM_STACK_CRASH, "arm")
+
+    dis = await context_disasm(ctrl)
 
     sp = pwndbg.aglib.regs.sp
     assert sp
@@ -455,9 +449,9 @@ end:
 """
 
 
-def test_arm_cmp_instructions(qemu_assembly_run):
-    qemu_assembly_run(ARM_CMP, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
+async def test_arm_cmp_instructions(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
+    await qemu_assembly_run(ctrl, ARM_CMP, "arm")
+    dis = await ctrl.execute_and_capture("context disasm")
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -501,15 +495,15 @@ bx lr
 """
 
 
-def test_arm_call_instructions(qemu_assembly_run):
+async def test_arm_call_instructions(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     This test ensures that "call" instructions in Arm do not get unrolled.
 
     This means the `branch-and-link` instruction, `bl`
     """
-    qemu_assembly_run(ARM_BRANCH_AND_LINK, "arm")
+    await qemu_assembly_run(ctrl, ARM_BRANCH_AND_LINK, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
+    dis = await ctrl.execute_and_capture("context disasm")
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -555,14 +549,13 @@ value1:
 """
 
 
-def test_arm_exclusive_store(qemu_assembly_run):
+async def test_arm_exclusive_store(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     This tests that we properly handle both stores, exclusive stores, and store with post-indexing
     """
-    qemu_assembly_run(ARM_STORE, "arm")
+    await qemu_assembly_run(ctrl, ARM_STORE, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -600,14 +593,13 @@ ROR r6, r4, r0
 """
 
 
-def test_arm_logical_shifts(qemu_assembly_run):
+async def test_arm_logical_shifts(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Shifts have a different underlying Capstone representation if it's an constant or a register offset.
     This test ensures we handle both cases.
     """
-    qemu_assembly_run(ARM_SHIFTS, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, ARM_SHIFTS, "arm")
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -650,14 +642,13 @@ msg:
 """
 
 
-def test_arm_negative_disponent(qemu_assembly_run):
+async def test_arm_negative_disponent(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Negative disponents are now represented by a positive offset and a flag that indicates it should be subtracted.
     This representation changed in CapstoneV6
     """
-    qemu_assembly_run(NEGATIVE_DISPONENTS, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, NEGATIVE_DISPONENTS, "arm")
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -705,16 +696,17 @@ msg:
 """
 
 
-def test_arm_negative_index_register(qemu_assembly_run):
+async def test_arm_negative_index_register(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     In the LDR instructions above, the index register is negated.
 
     This has a specific encoding that has changed in Capstone in the past, so we test to make sure we are handling it correctly.
     """
 
-    qemu_assembly_run(NEGATIVE_INDEX_REGISTER, "arm")
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    await qemu_assembly_run(ctrl, NEGATIVE_INDEX_REGISTER, "arm")
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -757,7 +749,7 @@ nop
 """
 
 
-def test_arm_it_block(qemu_assembly_run):
+async def test_arm_it_block(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     The Unicorn engine cannot be paused in the IT block, so we need to handle these instructions specially.
 
@@ -765,13 +757,12 @@ def test_arm_it_block(qemu_assembly_run):
     IT block upon single stepping, and sometimes step an additional step.
     """
 
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+    await qemu_assembly_run(ctrl, ARM_IT_BLOCK, "arm")
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis_1 = gdb.execute("context disasm", to_string=True)
-    dis_1 = pwndbg.color.strip(dis_1)
+    dis_1 = await context_disasm(ctrl)
 
     expected_1 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -793,7 +784,7 @@ def test_arm_it_block(qemu_assembly_run):
     assert dis_1 == expected_1
 
 
-def test_arm_it_block_step_into(qemu_assembly_run):
+async def test_arm_it_block_step_into(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Tests 2 things:
     - Stepping into the IT block doesn't break our usage Unicorn (some of the instructions would appear to be jumps if so)
@@ -803,21 +794,20 @@ def test_arm_it_block_step_into(qemu_assembly_run):
     - Fix suffixes not appearing here due to https://github.com/capstone-engine/capstone/issues/2702
     - See comments in https://github.com/pwndbg/pwndbg/pull/2979
     """
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+    await qemu_assembly_run(ctrl, ARM_IT_BLOCK, "arm")
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
     # Prime the instruction cache
-    gdb.execute("context disasm", to_string=True)
+    await ctrl.execute_and_capture("context disasm")
 
     # Now, ensure that once we step into the block, the disassembly is still correct.
-    gdb.execute("si")
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis_2 = gdb.execute("context disasm", to_string=True)
-    dis_2 = pwndbg.color.strip(dis_2)
+    dis_2 = await context_disasm(ctrl)
 
     expected_2 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -839,17 +829,18 @@ def test_arm_it_block_step_into(qemu_assembly_run):
     assert dis_2 == expected_2
 
 
-def test_arm_it_block_cached_thumb_mode(qemu_assembly_run):
+async def test_arm_it_block_cached_thumb_mode(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     This test ensures that we handle transitions to Thumb mode correctly once the emulator has been disabled.
 
     Emulation is disabled internally at the "ittte" instruction.
     """
 
-    qemu_assembly_run(ARM_IT_BLOCK, "arm")
+    await qemu_assembly_run(ctrl, ARM_IT_BLOCK, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -890,11 +881,12 @@ nop
 """
 
 
-def test_arm_conditional_instructions(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS, "arm")
+async def test_arm_conditional_instructions(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await qemu_assembly_run(ctrl, ARM_CONDITIONAL_INSTRUCTIONS, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -947,11 +939,12 @@ jump_here:
 """
 
 
-def test_arm_conditional_instructions_successful_branch(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH, "arm")
+async def test_arm_conditional_instructions_successful_branch(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await qemu_assembly_run(ctrl, ARM_CONDITIONAL_INSTRUCTIONS_SUCCESSFUL_BRANCH, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -995,11 +988,10 @@ func:
 """
 
 
-def test_arm_conditional_call(qemu_assembly_run):
-    qemu_assembly_run(ARM_CONDITIONAL_INSTRUCTIONS_CALL, "arm")
+async def test_arm_conditional_call(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
+    await qemu_assembly_run(ctrl, ARM_CONDITIONAL_INSTRUCTIONS_CALL, "arm")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"

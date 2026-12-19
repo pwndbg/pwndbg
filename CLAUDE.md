@@ -156,7 +156,7 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ### Dual-Debugger Tests
 
-Write shared GDB/LLDB tests as async functions. The pytest hook in `tests/library/dbg/conftest.py` provides the debugger controller as `ctrl`.
+Write shared GDB/LLDB and QEMU-user tests as async functions. The pytest hook in `tests/library/conftest.py` provides the debugger controller as `ctrl`.
 
 ```python
 # tests/library/dbg/tests/test_my_feature.py

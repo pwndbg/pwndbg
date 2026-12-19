@@ -4,7 +4,7 @@ import inspect
 
 import pytest
 
-from ... import host
+from .. import host
 
 
 @pytest.fixture
