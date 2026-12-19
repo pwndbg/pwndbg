@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ....buildsystem import bins
-from ....buildsystem import versioned_libc_specs
+from ....buildsystem import libc_skip_reason
 from ....host import Controller
 from . import launch_to
 from . import musl_test_versions
@@ -21,10 +21,8 @@ def _version_linkages() -> list[object]:
     for ver in MUSL_VERSIONS:
         for linkage in ("dynamic", "static"):
             marks = []
-            if bins.heap_musl(ver, linkage).name not in versioned_libc_specs():
-                marks.append(
-                    pytest.mark.skip(reason=f"musl {ver} ({linkage}) test binary not available")
-                )
+            if reason := libc_skip_reason(bins.heap_musl(ver, linkage)):
+                marks.append(pytest.mark.skip(reason=reason))
             params.append(pytest.param(ver, linkage, marks=marks))
     return params
 

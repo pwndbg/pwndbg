@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from ....buildsystem import bins
-from ....buildsystem import versioned_libc_specs
+from ....buildsystem import libc_skip_reason
 from ....host import Controller
 
 
@@ -55,8 +55,8 @@ def glibc_version_params(
     params = []
     for ident, b in binaries:
         marks = [pytest.mark.xfail(reason=xfails[ident], strict=False)] if ident in xfails else []
-        if ident != "system" and b.name not in versioned_libc_specs():
-            marks.append(pytest.mark.skip(reason=f"glibc {ident} test binary not available"))
+        if reason := libc_skip_reason(b):
+            marks.append(pytest.mark.skip(reason=reason))
         values = (ident, b) if with_version else (b,)
         params.append(pytest.param(*values, id=ident, marks=marks))
     return pytest.mark.parametrize("glibc_version,binary" if with_version else "binary", params)

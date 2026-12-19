@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from ....buildsystem import bins
-from ....buildsystem import versioned_libc_specs
+from ....buildsystem import libc_skip_reason
 from ....host import Controller
 from . import break_at_sym
 from . import launch_to
@@ -27,7 +27,7 @@ def _mallocng_params() -> pytest.MarkDecorator:
             continue
         for linkage in ("dynamic", "static"):
             binary = bins.heap_musl(ver, linkage)
-            if binary.name in versioned_libc_specs():
+            if libc_skip_reason(binary) is None:
                 binaries.append((f"{ver}-{linkage}", binary))
 
     return pytest.mark.parametrize(

@@ -13,6 +13,7 @@ from .builder import Arg
 from .builder import BuildSpec
 from .builder import Step
 from .builder import Tool
+from .builder import UnsupportedBinary
 from .paths import PROGRAM_SOURCES
 
 if TYPE_CHECKING:
@@ -206,8 +207,12 @@ def default_specs(
             continue
         if source.name.startswith(".") or source.name in excluded or not source.is_file():
             continue
-        suffix = source.stem.rpartition(".")[2]
-        if suffix not in ("native", host_arch, compat):
+        # A default recipe requires a <name>.<arch> source. basic.c and
+        # check_32bit.c are inputs to separate recipes.
+        stem, _, suffix = source.stem.rpartition(".")
+        if not stem:
+            continue
+        if only is None and suffix not in ("native", host_arch, compat):
             continue
 
         cross = compat if suffix == compat else None
@@ -219,8 +224,10 @@ def default_specs(
                 yield compile_go(source, arch=cross or "native")
             case ".asm":
                 target_arch = host_arch if suffix == "native" else suffix
-                if system != "Linux" or target_arch != "x86-64":
-                    raise ValueError(
-                        f"{source.name} requires Linux x86-64 for NASM, got {system} {target_arch}"
-                    )
+                if target_arch != "x86-64":
+                    raise ValueError(f"{source.name} has an invalid NASM target: {target_arch}")
+                if system != "Linux":
+                    if only is not None:
+                        raise UnsupportedBinary(f"{source.name} requires Linux x86-64")
+                    continue
                 yield compile_asm(source)

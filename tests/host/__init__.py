@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Callable
 from collections.abc import Coroutine
 from enum import Enum
@@ -8,6 +9,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any
 
+from ..buildsystem import UnsupportedBinary
 from ..buildsystem import build_binary
 from ..buildsystem.builder import BuildStatus
 from ..buildsystem.paths import BUILD_DIR
@@ -17,18 +19,23 @@ def ensure_binary(binary: Path) -> None:
     """Build a catalog binary at first use, leaving external and temporary files alone."""
     import pytest
 
-    if not binary.is_relative_to(BUILD_DIR):
-        if not binary.is_file():
-            pytest.skip(f"{binary.name} does not exist. Platform not supported.")
-        return
+    try:
+        if not binary.is_relative_to(BUILD_DIR):
+            if not binary.is_file():
+                raise FileNotFoundError(binary)
+            return
 
-    result = build_binary(binary)
-    if result is None:
-        pytest.skip(f"{binary.name} is unavailable on this host")
-    if result.status == BuildStatus.FAILED:
-        # Each debugger runs one pytest case. A compiler failure must fail that
-        # process even when the case is marked xfail for a debugger bug.
-        pytest.exit(f"Failed to build {binary.name}\n{result.log}", returncode=1)
+        result = build_binary(binary)
+        if result.status == BuildStatus.FAILED:
+            raise RuntimeError(f"Failed to build {binary.name}\n{result.log}")
+    except UnsupportedBinary as exc:
+        pytest.skip(str(exc))
+    except Exception as exc:
+        # A debugger runs one pytest case. Fail that process even if the case
+        # is marked xfail for an unrelated debugger bug.
+        if getattr(sys, "_pwndbg_unittest_run", False):
+            pytest.exit(f"{type(exc).__name__}: {exc}", returncode=1)
+        raise
 
 
 def _collection_from_pytest(

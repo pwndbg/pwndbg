@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import platform
 import shlex
@@ -15,8 +16,10 @@ from .builder import Builder
 from .builder import BuildResult
 from .builder import BuildSpec
 from .builder import BuildStatus
+from .builder import UnsupportedBinary as UnsupportedBinary
 from .execution_recipes import execution_specs
 from .heap_recipes import JEMALLOC_SOURCES
+from .heap_recipes import UnavailableLibc
 from .heap_recipes import heap_specs
 from .heap_recipes import libc_specs
 from .memory_recipes import memory_specs
@@ -62,9 +65,12 @@ def _can_run_32bit(arch: CompatArch) -> bool:
     if result.status == BuildStatus.FAILED:
         raise RuntimeError(result.log)
     try:
-        return subprocess.run([builder.output(probe)], capture_output=True).returncode == 0
-    except OSError:
-        return False
+        subprocess.run([builder.output(probe)], check=True)
+    except OSError as exc:
+        if exc.errno == errno.ENOEXEC:
+            return False
+        raise
+    return True
 
 
 def _host_flags() -> tuple[str, ...]:
@@ -72,12 +78,20 @@ def _host_flags() -> tuple[str, ...]:
 
 
 @cache
-def versioned_libc_specs() -> dict[str, BuildSpec]:
-    """Index available libc builds from their inputs, even on a clean checkout."""
+def _libc_recipes() -> dict[str, BuildSpec | UnavailableLibc]:
+    """Index every declared libc variant by its recipe or the reason it is unavailable."""
     arch = HOST_ARCHES.get(platform.machine())
-    if platform.system() != "Linux" or arch not in ("x86-64", "aarch64"):
-        return {}
-    return {spec.path: spec for spec in libc_specs(_host_flags(), arch)}
+    if platform.system() == "Linux" and arch in ("x86-64", "aarch64"):
+        variants = libc_specs(_host_flags(), arch)
+    else:
+        variants = libc_specs(_host_flags(), None)
+    return {variant.path: variant for variant in variants}
+
+
+def libc_skip_reason(binary: Path) -> str | None:
+    """Only skip known unavailable variants. Unknown names must fail at build time."""
+    recipe = _libc_recipes().get(binary.name)
+    return recipe.reason if isinstance(recipe, UnavailableLibc) else None
 
 
 def host_specs(*, only: str | None = None) -> Iterator[BuildSpec]:
@@ -98,6 +112,14 @@ def host_specs(*, only: str | None = None) -> Iterator[BuildSpec]:
     # A custom recipe replaces the default when both produce the same filename.
     specs_by_path = {spec.path: spec for spec in all_specs if only is None or spec.path == only}
 
+    if only is not None and only not in specs_by_path:
+        variant = _libc_recipes().get(only)
+        if isinstance(variant, UnavailableLibc):
+            raise UnsupportedBinary(variant.reason)
+        if variant is not None:
+            yield variant
+        return
+
     # Other hosts can still use their machine name as a fixture suffix.
     arches = {"native", arch or machine}
     compat = COMPAT_ARCHES.get(arch) if arch else None
@@ -114,20 +136,22 @@ def host_specs(*, only: str | None = None) -> Iterator[BuildSpec]:
         arch_suffix = Path(spec.path).stem.rpartition(".")[2]
         if arch_suffix in arches:
             yield spec
+        elif only is not None:
+            if not spec.source.is_file():
+                raise FileNotFoundError(spec.source)
+            raise UnsupportedBinary(
+                f"{spec.path} requires {arch_suffix} support on {system} {machine}"
+            )
 
     if only is None:
-        yield from versioned_libc_specs().values()
-    elif not specs_by_path:
-        versioned = versioned_libc_specs().get(only)
-        if versioned is not None:
-            yield versioned
+        yield from (recipe for recipe in _libc_recipes().values() if isinstance(recipe, BuildSpec))
 
 
 BUILD_GROUPS = {"host": host_specs, "qemu_user": qemu_user_specs}
 
 
-def build_binary(binary: Path) -> BuildResult | None:
-    """Build one catalog entry, returning None when the host has no matching recipe."""
+def build_binary(binary: Path) -> BuildResult:
+    """Build a catalog entry. Only known unsupported targets raise UnsupportedBinary."""
     if binary.parent == BUILD_DIR / "host":
         spec = next(host_specs(only=binary.name), None)
     elif binary.parent == BUILD_DIR / "qemu_user":
@@ -135,7 +159,9 @@ def build_binary(binary: Path) -> BuildResult | None:
     else:
         raise ValueError(f"Unknown test binary directory: {binary.parent}")
     if spec is None:
-        return None
+        raise ValueError(f"No build recipe for {binary}")
+    if not spec.source.is_file():
+        raise FileNotFoundError(spec.source)
     return Builder(binary.parent).build_one(spec)
 
 

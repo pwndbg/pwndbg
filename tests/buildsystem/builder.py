@@ -90,6 +90,10 @@ class ToolNotFound(Exception):
     pass
 
 
+class UnsupportedBinary(Exception):
+    """A known test binary cannot run here or needs an optional dependency."""
+
+
 def _tool_argv(tool: Tool) -> list[str]:
     match tool:
         case Tool.ZIG_CC:

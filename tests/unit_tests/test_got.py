@@ -14,7 +14,6 @@ def test_get_got_entry() -> None:
     import pwndbg.lib.got
 
     result = build_binary(bins.reference_binary)
-    assert result is not None
     assert result.status != BuildStatus.FAILED, result.log
     entries = pwndbg.lib.got.get_got_entry(str(bins.reference_binary))
 
