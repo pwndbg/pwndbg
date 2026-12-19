@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
@@ -17,7 +16,7 @@ parametrize_glibc_versions = glibc_version_params(_BINS_BINARIES)
 
 
 @parametrize_glibc_versions
-async def test_heap_bins(ctrl: Controller, binary: Path) -> None:
+async def test_heap_bins(ctrl: Controller, binary: Binary) -> None:
     """
     Tests pwndbg.aglib.heap bins commands
     """
@@ -654,7 +653,7 @@ async def test_smallbins_sizes_32bit_big(ctrl: Controller) -> None:
 
 
 @parametrize_glibc_versions
-async def test_heap_corruption_low_dereference(ctrl: Controller, binary: Path) -> None:
+async def test_heap_corruption_low_dereference(ctrl: Controller, binary: Binary) -> None:
     """
     Tests that the bins corruption check doesn't report
     corrupted bins when heap-dereference-limit is less

@@ -19,12 +19,13 @@ async def test_finding_glibc_filepath(
     import pwndbg.libc
 
     # Reuse the heap test program because it dynamically links against libc.
-    loader = require_loader(bins.heap_malloc_chunk)
+    binary = bins.heap_malloc_chunk.build()
+    loader = require_loader(binary)
     if not have_debugging_information:
         # Make sure the (*) in the output of `info sharedlibrary` won't affect the result
         await ctrl.disable_debuginfod()
 
-    await ctrl.launch(bins.heap_malloc_chunk)
+    await ctrl.launch(binary)
     await ctrl.execute("break break_here")
     await ctrl.cont()
     if not have_debugging_information:
@@ -41,7 +42,7 @@ async def test_finding_glibc_filepath(
     for test_libc_name in test_libc_names:
         test_libc_path = tmp_path / test_libc_name
         shutil.copy(libc_path, test_libc_path)
-        await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
+        await ctrl.launch(binary, env={"LD_PRELOAD": str(test_libc_path)})
         await ctrl.execute("break break_here")
         await ctrl.cont()
         # Check if we can find the libc loaded by LD_PRELOAD
@@ -55,7 +56,7 @@ async def test_finding_glibc_filepath(
     # be returned instead of the libc one.
     test_libc_path = tmp_path / "a_weird_name_that_does_not_look_like_a_1ibc.so"
     shutil.copy(libc_path, test_libc_path)
-    await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
+    await ctrl.launch(binary, env={"LD_PRELOAD": str(test_libc_path)})
     await ctrl.execute("break break_here")
     await ctrl.cont()
 

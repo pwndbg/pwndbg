@@ -17,8 +17,9 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
     # up on our behalf.
     from pwndbg.dbg_mod.lldb.repl import PwndbgController
 
+    from ...buildsystem import Binary
+    from ...buildsystem import binary_path
     from ...host import Controller
-    from ...host import ensure_binary
 
     assert isinstance(ctrl, PwndbgController)
 
@@ -28,12 +29,12 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
         def __init__(self, pc: PwndbgController):
             self.pc = pc
 
-        async def load_binary(self, binary: Path) -> None:
-            ensure_binary(binary)
-            await self.pc.execute(f"target create {shlex.quote(str(binary))}")
+        async def load_binary(self, binary: Binary | Path) -> None:
+            path = binary_path(binary)
+            await self.pc.execute(f"target create {shlex.quote(str(path))}")
 
         async def launch(
-            self, binary: Path, args: list[str] = None, env: dict[str, str] = None
+            self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
         ) -> None:
             if env is None:
                 env = {}

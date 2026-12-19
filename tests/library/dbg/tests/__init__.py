@@ -1,38 +1,34 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....buildsystem import libc_skip_reason
+from ....buildsystem.heap_recipes import libc_versions
 from ....host import Controller
 
 
-def _dockerfile_versions(libc: str) -> list[str]:
-    dockerfile = Path(__file__).resolve().parents[4] / f"Dockerfile.{libc}-test-libs"
-    return re.findall(r"(?m)^FROM base-builder AS build-([0-9][0-9.]*)", dockerfile.read_text())
-
-
 def glibc_test_versions() -> list[str]:
-    return _dockerfile_versions("glibc")
+    return list(libc_versions("glibc"))
 
 
 def musl_test_versions() -> list[str]:
-    return _dockerfile_versions("musl")
+    return list(libc_versions("musl"))
 
 
 def glibc_version_binaries(
-    binary: Path, *, suffix: str = "", include_system: bool = True
-) -> list[tuple[str, Path]]:
+    binary: Binary, *, suffix: str = "", include_system: bool = True
+) -> list[tuple[str, Binary]]:
     """List the system and versioned glibc builds of a program such as bins.heap_malloc_chunk.
 
-    Each pair contains "system" or a glibc version and the expected binary path.
+    Each pair contains "system" or a glibc version and the corresponding binary.
     For "-nodebug" builds, pass include_system=False.
     """
     assert not (suffix and include_system), "suffix builds have no system variant"
-    targets: list[tuple[str, Path]] = []
+    targets: list[tuple[str, Binary]] = []
     if include_system:
         targets.append(("system", binary))
     for ver in glibc_test_versions():
@@ -41,7 +37,7 @@ def glibc_version_binaries(
 
 
 def glibc_version_params(
-    binaries: list[tuple[str, Path]],
+    binaries: list[tuple[str, Binary]],
     xfails: dict[str, str] | None = None,
     *,
     with_version: bool = False,
@@ -72,7 +68,7 @@ def break_at_sym(sym: str) -> None:
     inf.break_at(BreakpointLocation(int(addr)))
 
 
-async def launch_to(ctrl: Controller, target: Path, sym: str) -> None:
+async def launch_to(ctrl: Controller, target: Binary | Path, sym: str) -> None:
     import pwndbg
     import pwndbg.aglib
     from pwndbg.dbg_mod import BreakpointLocation

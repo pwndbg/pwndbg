@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
@@ -129,7 +129,7 @@ def generate_expected_malloc_chunk_output(chunks: dict[str, Any]) -> dict[str, A
 
 
 @parametrize_glibc_versions
-async def test_heap_command_count(ctrl: Controller, binary: Path) -> None:
+async def test_heap_command_count(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
 
     await launch_to(ctrl, binary, "break_here")
@@ -142,7 +142,7 @@ async def test_heap_command_count(ctrl: Controller, binary: Path) -> None:
 
 
 @parametrize_glibc_versions
-async def test_heap_command_range_and_count(ctrl: Controller, binary: Path) -> None:
+async def test_heap_command_range_and_count(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.symbol
     from pwndbg.aglib.heap.glibc import Chunk
@@ -364,7 +364,7 @@ async def test_malloc_chunk_2_43_heuristic(ctrl: Controller) -> None:
 
 
 @parametrize_glibc_dump_versions
-async def test_malloc_chunk_dump_command(ctrl: Controller, binary: Path) -> None:
+async def test_malloc_chunk_dump_command(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap
     import pwndbg.aglib.heap.glibc
@@ -420,7 +420,7 @@ async def test_malloc_chunk_dump_command(ctrl: Controller, binary: Path) -> None
 
 
 @parametrize_glibc_versions
-async def test_main_arena_heuristic(ctrl: Controller, binary: Path) -> None:
+async def test_main_arena_heuristic(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.symbol
     import pwndbg.aglib.typeinfo
@@ -458,7 +458,7 @@ async def test_main_arena_heuristic(ctrl: Controller, binary: Path) -> None:
 
 
 @parametrize_glibc_versions_mp
-async def test_mp_heuristic(ctrl: Controller, binary: Path) -> None:
+async def test_mp_heuristic(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.symbol
     import pwndbg.aglib.typeinfo
@@ -498,7 +498,7 @@ async def test_mp_heuristic(ctrl: Controller, binary: Path) -> None:
     "is_multi_threaded", [False, True], ids=["single-threaded", "multi-threaded"]
 )
 async def test_thread_cache_heuristic(
-    ctrl: Controller, is_multi_threaded: bool, binary: Path
+    ctrl: Controller, is_multi_threaded: bool, binary: Binary
 ) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -553,7 +553,7 @@ async def test_thread_cache_heuristic(
     "is_multi_threaded", [False, True], ids=["single-threaded", "multi-threaded"]
 )
 async def test_thread_arena_heuristic(
-    ctrl: Controller, is_multi_threaded: bool, binary: Path
+    ctrl: Controller, is_multi_threaded: bool, binary: Binary
 ) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -601,7 +601,7 @@ async def test_thread_arena_heuristic(
 
 
 @parametrize_glibc_versions
-async def test_global_max_fast_heuristic(ctrl: Controller, binary: Path) -> None:
+async def test_global_max_fast_heuristic(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.memory
@@ -647,7 +647,7 @@ async def test_global_max_fast_heuristic(ctrl: Controller, binary: Path) -> None
     "is_multi_threaded", [False, True], ids=["single-threaded", "multi-threaded"]
 )
 async def test_heuristic_fail_gracefully(
-    ctrl: Controller, is_multi_threaded: bool, binary: Path
+    ctrl: Controller, is_multi_threaded: bool, binary: Binary
 ) -> None:
     import pwndbg.aglib.heap.glibc
     from pwndbg.lib import SymbolNotRecoveredError

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import contextlib
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_test_versions
@@ -28,7 +28,7 @@ parametrize_malloc_chunk_versions = glibc_version_params(
 
 
 @parametrize_malloc_chunk_versions
-async def test_heap_version_detection(ctrl: Controller, glibc_version: str, binary: Path) -> None:
+async def test_heap_version_detection(ctrl: Controller, glibc_version: str, binary: Binary) -> None:
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
 
@@ -45,7 +45,7 @@ async def test_heap_version_detection(ctrl: Controller, glibc_version: str, bina
 
 
 @parametrize_malloc_chunk_versions
-async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary: Path) -> None:
+async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary: Binary) -> None:
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
 
@@ -65,7 +65,9 @@ async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary
 @glibc_version_params(
     glibc_version_binaries(bins.heap_bins, include_system=False), with_version=True
 )
-async def test_heap_bins_glibc_version(ctrl: Controller, glibc_version: str, binary: Path) -> None:
+async def test_heap_bins_glibc_version(
+    ctrl: Controller, glibc_version: str, binary: Binary
+) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.memory
@@ -147,7 +149,7 @@ async def test_heap_bins_glibc_version(ctrl: Controller, glibc_version: str, bin
 
 @parametrize_malloc_chunk_versions
 async def test_heap_malloc_chunk_glibc_version(
-    ctrl: Controller, glibc_version: str, binary: Path
+    ctrl: Controller, glibc_version: str, binary: Binary
 ) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -189,7 +191,7 @@ async def test_heap_malloc_chunk_glibc_version(
 @parametrize_malloc_chunk_versions
 @pytest.mark.parametrize("use_heuristic", [False, True], ids=["debug-syms", "heuristic"])
 async def test_heap_heuristic_glibc_version(
-    ctrl: Controller, glibc_version: str, binary: Path, use_heuristic: bool
+    ctrl: Controller, glibc_version: str, binary: Binary, use_heuristic: bool
 ) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -227,7 +229,7 @@ async def test_heap_heuristic_glibc_version(
     with_version=True,
 )
 async def test_heap_heuristic_nodebug_glibc_version(
-    ctrl: Controller, glibc_version: str, binary: Path
+    ctrl: Controller, glibc_version: str, binary: Binary
 ) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc

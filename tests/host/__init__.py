@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import sys
 from collections.abc import Callable
 from collections.abc import Coroutine
 from enum import Enum
@@ -9,33 +8,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any
 
-from ..buildsystem import UnsupportedBinary
-from ..buildsystem import build_binary
-from ..buildsystem.builder import BuildStatus
-from ..buildsystem.paths import BUILD_DIR
-
-
-def ensure_binary(binary: Path) -> None:
-    """Build a catalog binary at first use, leaving external and temporary files alone."""
-    import pytest
-
-    try:
-        if not binary.is_relative_to(BUILD_DIR):
-            if not binary.is_file():
-                raise FileNotFoundError(binary)
-            return
-
-        result = build_binary(binary)
-        if result.status == BuildStatus.FAILED:
-            raise RuntimeError(f"Failed to build {binary.name}\n{result.log}")
-    except UnsupportedBinary as exc:
-        pytest.skip(str(exc))
-    except Exception as exc:
-        # A debugger runs one pytest case. Fail that process even if the case
-        # is marked xfail for an unrelated debugger bug.
-        if getattr(sys, "_pwndbg_unittest_run", False):
-            pytest.exit(f"{type(exc).__name__}: {exc}", returncode=1)
-        raise
+from ..buildsystem import Binary
 
 
 def _collection_from_pytest(
@@ -189,16 +162,15 @@ class TestHost:
 
 
 class Controller:
-    async def load_binary(self, binary: Path) -> None:
+    async def load_binary(self, binary: Binary | Path) -> None:
         """Load the executable and its symbols without starting the process."""
         raise NotImplementedError()
 
     async def launch(
-        self, binary: Path, args: list[str] = None, env: dict[str, str] = None
+        self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
     ) -> None:
         """
-        Launch the binary with the given path, relative to the binaries folder
-        for the calling test.
+        Launch a test program or an existing executable.
         """
         raise NotImplementedError()
 

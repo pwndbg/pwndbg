@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Literal
 
-from .builder import BuildSpec
-from .paths import PROGRAM_SOURCES
+from . import Binary
 from .recipes import ZigTarget
-from .recipes import compile_c
 
 QemuArch = Literal[
     "aarch64",
@@ -55,17 +52,23 @@ QEMU_TARGETS: dict[QemuArch, ZigTarget] = {
     "powerpc64le": "powerpc64le-linux-musl",
 }
 
-QEMU_REFERENCES: dict[QemuArch, str] = {
-    "aarch64": "reference-binary.aarch64.c",
-    "riscv64": "reference-binary.riscv64.c",
-}
+qemu_reference_aarch64 = Binary(
+    "reference-binary",
+    "reference-binary.aarch64.c",
+    ("-g", f"--target={QEMU_TARGETS['aarch64']}"),
+    variant="aarch64",
+)
+
+qemu_reference_riscv64 = Binary(
+    "reference-binary",
+    "reference-binary.riscv64.c",
+    ("-g", f"--target={QEMU_TARGETS['riscv64']}"),
+    variant="riscv64",
+)
 
 
-def qemu_user_specs() -> Iterator[BuildSpec]:
-    for arch, target in QEMU_TARGETS.items():
-        flags = ("-g", f"--target={target}")
-        if arch == "s390x":
-            flags += ("-mcpu=z13",)
-        yield compile_c(PROGRAM_SOURCES / "basic.c", flags, output=f"basic.{arch}.out")
-        if arch in QEMU_REFERENCES:
-            yield compile_c(PROGRAM_SOURCES / QEMU_REFERENCES[arch], flags)
+def qemu_basic(arch: QemuArch) -> Binary:
+    flags = ("-g", f"--target={QEMU_TARGETS[arch]}")
+    if arch == "s390x":
+        flags += ("-mcpu=z13",)
+    return Binary("basic", "basic.c", flags, variant=arch)

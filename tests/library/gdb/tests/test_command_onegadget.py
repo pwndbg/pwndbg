@@ -133,8 +133,9 @@ async def _check_x86_64_onegadget(ctrl: Controller) -> None:
 
 
 async def test_find_i386_onegadget(ctrl: Controller) -> None:
-    require_loader(bins.onegadget_i386)
-    await ctrl.launch(bins.onegadget_i386)
+    binary = bins.onegadget_i386.build()
+    require_loader(binary)
+    await ctrl.launch(binary)
     await ctrl.execute("break break_here")
     await ctrl.cont()
 

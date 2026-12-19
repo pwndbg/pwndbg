@@ -4,49 +4,101 @@ from pathlib import Path
 
 import pytest
 
+from ..buildsystem import Binary
 from ..buildsystem import UnsupportedBinary
+from ..buildsystem import binary_path
 from ..buildsystem import bins
-from ..buildsystem import build_binary
-from ..buildsystem import host_specs
 from ..buildsystem import libc_skip_reason
-from ..host import ensure_binary
+from ..buildsystem.builder import Tool
+from ..buildsystem.heap_recipes import libc_versions
+from ..buildsystem.paths import BUILD_DIR
+from ..buildsystem.paths import PROGRAM_SOURCES
+from ..buildsystem.qemu_recipes import QEMU_TARGETS
+from ..buildsystem.recipes import HostArch
+
+
+def test_binary_declaration_is_lazy(tmp_path: Path) -> None:
+    source = tmp_path / "example.c"
+    binary = Binary("example", source, ("-g", "-O0"), libs=("-pthread",))
+
+    assert binary.path == BUILD_DIR / "example.native.out"
+    with pytest.raises(FileNotFoundError):
+        binary.build()
+
+    source.write_text("int main(void) { return 0; }")
+    spec = binary.spec()
+    assert spec.source == source
+    assert spec.path == binary.path.name
+    assert spec.steps[0].argv[:3] == (Tool.ZIG_CC, "-g", "-O0")
+    assert spec.steps[0].argv[-1] == "-pthread"
+
+
+def test_named_recipe_uses_its_own_source_and_flags() -> None:
+    binary = bins.multiple_threads
+    assert binary.name == "multiple_threads"
+    assert binary.spec().source == PROGRAM_SOURCES / "multiple_threads.native.c"
+    assert binary.flags == ("-g", "-O0")
+    assert binary.libs == ("-pthread", "-lpthread")
+
+
+def test_catalog_has_unique_outputs_and_existing_sources() -> None:
+    programs = [value for value in vars(bins).values() if isinstance(value, Binary)]
+    programs.extend(bins.qemu_basic(arch) for arch in QEMU_TARGETS)
+    for version in libc_versions("musl"):
+        programs.extend(bins.heap_musl(version, linkage) for linkage in ("static", "dynamic"))
+    for version in libc_versions("glibc"):
+        programs.extend(
+            bins.glibc(bins.heap_malloc_chunk, version, suffix) for suffix in ("", "-nodebug")
+        )
+
+    outputs = set()
+    for binary in programs:
+        assert (PROGRAM_SOURCES / binary.source).is_file()
+        assert binary.path not in outputs
+        outputs.add(binary.path)
+
+
+def test_qemu_and_native_binaries_share_the_output_directory() -> None:
+    binary = bins.qemu_reference_riscv64
+    assert binary.path.parent == bins.reference_binary.path.parent
+    assert "--target=riscv64-linux-musl" in binary.spec().steps[0].argv
+    assert "--target=arm-linux-musleabihf" in bins.qemu_basic("arm").spec().steps[0].argv
 
 
 def test_select_one_output_when_variants_share_a_source() -> None:
-    (native,) = host_specs(only=bins.reference_binary.name)
-    (pie,) = host_specs(only=bins.reference_bin_pie.name)
+    native = bins.reference_binary.spec()
+    pie = bins.reference_bin_pie.spec()
 
     assert native.source == pie.source
-    assert native.path == bins.reference_binary.name
-    assert pie.path == bins.reference_bin_pie.name
+    assert native.path == bins.reference_binary.path.name
+    assert pie.path == bins.reference_bin_pie.path.name
     assert "-fpie" in pie.steps[0].argv
 
 
-def test_single_output_uses_custom_recipe_over_default() -> None:
-    # crash_simple has a default C recipe, but must be built without the C runtime.
-    (spec,) = host_specs(only=bins.crash_simple.name)
+def test_program_variants_keep_their_own_steps() -> None:
+    regular = bins.weird_symbols.spec()
+    stripped = bins.weird_symbols_nodebug.spec()
 
-    assert spec.path == bins.crash_simple.name
-    assert "-nostdlib" in spec.steps[0].argv
+    assert regular.source == stripped.source
+    assert regular.steps == stripped.steps[:-1]
+    assert stripped.steps[-1].argv[0] == Tool.STRIP
 
 
-@pytest.mark.parametrize(
-    "binary",
-    [
-        bins.reference_binary.with_name("missing.native.out"),
-        bins.canary_i386.with_name("missing.i386.out"),
-        bins.reference_binary.with_name("basic.out"),
-        bins.heap_jemalloc_heap.with_name("heap_jemalloc_typo.native.out"),
-        bins.qemu_basic("arm").with_name("missing.arm.out"),
-        bins.glibc(bins.memory, "2.39"),
-        bins.heap_musl("1.2.4", "unknown"),
-    ],
-    ids=lambda binary: binary.name,
-)
-def test_unknown_recipe_is_an_error(binary: Path) -> None:
+@pytest.mark.parametrize("arch", ["native", "i386", "arm"])
+def test_missing_source_is_an_error_even_for_foreign_architectures(arch: HostArch) -> None:
+    binary = Binary("missing", "missing.c", arch=arch)
     assert libc_skip_reason(binary) is None
+    with pytest.raises(FileNotFoundError):
+        binary.build()
+
+
+def test_unknown_libc_variants_are_errors() -> None:
     with pytest.raises(ValueError, match="No build recipe"):
-        ensure_binary(binary)
+        bins.glibc(bins.memory, "2.39")
+    with pytest.raises(ValueError, match="No build recipe"):
+        bins.heap_musl("1.2.4", "unknown")
+    with pytest.raises(ValueError, match="No build recipe"):
+        bins.glibc(bins.heap_malloc_chunk, "9.99")
 
 
 def test_unsupported_musl_variant_is_skipped() -> None:
@@ -54,15 +106,15 @@ def test_unsupported_musl_variant_is_skipped() -> None:
     reason = libc_skip_reason(binary)
     assert reason
     with pytest.raises(UnsupportedBinary) as error:
-        build_binary(binary)
+        binary.spec()
     assert str(error.value) == reason
     with pytest.raises(pytest.skip.Exception):
-        ensure_binary(binary)
+        binary_path(binary)
 
 
 def test_external_binary_must_exist(tmp_path: Path) -> None:
     binary = tmp_path / "external"
     with pytest.raises(FileNotFoundError):
-        ensure_binary(binary)
+        binary_path(binary)
     binary.touch()
-    ensure_binary(binary)
+    assert binary_path(binary) == binary

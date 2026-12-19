@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import require_loader
@@ -13,9 +13,11 @@ from . import require_loader
 @pytest.mark.parametrize(
     "binary,is_pie",
     ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
-    ids=lambda value: value.name if isinstance(value, Path) else None,
+    ids=lambda value: value.path.name if isinstance(value, Binary) else None,
 )
-async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_pie: bool) -> None:
+async def test_command_got_for_target_binary(
+    ctrl: Controller, binary: Binary, is_pie: bool
+) -> None:
     await ctrl.load_binary(binary)
 
     out = (await ctrl.execute_and_capture("got")).splitlines()
@@ -33,7 +35,7 @@ async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_
     assert len(out) >= 7
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
+    assert out[2] == f"State of the GOT of {binary.path}:"
     assert re.match(
         r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[3]
     )
@@ -50,7 +52,7 @@ async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_
     # After resolving symbols' addresses, .got and .got.plt are read-only
     out = (await ctrl.execute_and_capture("got -r")).splitlines()
     assert len(out) >= 5
-    assert out[0] == f"State of the GOT of {Path.cwd() / binary}:"
+    assert out[0] == f"State of the GOT of {binary.path}:"
     assert re.match(
         r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[1]
     )
@@ -66,7 +68,7 @@ async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_
     assert len(out) == 5
     assert out[0] == "Filtering by symbol name: puts"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
+    assert out[2] == f"State of the GOT of {binary.path}:"
     assert out[3] == "GOT protection: Full RELRO | Found 1 GOT entries passing the filter"
     line_puts = next((line for line in out if "puts@" in line), "")
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", line_puts)
@@ -76,10 +78,11 @@ async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_
     "binary", (bins.reference_bin_nopie, bins.reference_bin_nopie_i386), ids=["x86-64", "i386"]
 )
 async def test_command_got_for_target_binary_and_loaded_library(
-    ctrl: Controller, binary: Path
+    ctrl: Controller, binary: Binary
 ) -> None:
-    loader = require_loader(binary).name
-    await ctrl.launch(binary)
+    path = binary.build()
+    loader = require_loader(path).name
+    await ctrl.launch(path)
     await ctrl.execute("break main")
 
     # Before loading libc, we can't find .got.plt of libc
@@ -182,7 +185,7 @@ async def test_command_got_for_target_binary_and_loaded_library(
     out = (await ctrl.execute_and_capture("got -a")).splitlines()
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
+    assert out[2] == f"State of the GOT of {path}:"
     assert out[3] == "GOT protection: Full RELRO | Found 0 GOT entries passing the filter"
     assert out[4] == ""
     out = out[5:]
@@ -216,7 +219,7 @@ async def test_command_got_for_target_binary_and_loaded_library(
     out = (await ctrl.execute_and_capture("got -a -r puts")).splitlines()
     assert out[0] == "Filtering by symbol name: puts"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
+    assert out[2] == f"State of the GOT of {path}:"
     assert out[3] == "GOT protection: Full RELRO | Found 1 GOT entries passing the filter"
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", out[4])
     assert out[5] == ""

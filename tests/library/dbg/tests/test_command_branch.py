@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
@@ -11,7 +10,7 @@ from . import launch_to
 
 
 @pytest.mark.parametrize("binary", [bins.conditional_branch_breakpoints], ids=["x86-64"])
-async def test_command_break_if_x64(ctrl: Controller, binary: Path) -> None:
+async def test_command_break_if_x64(ctrl: Controller, binary: Binary) -> None:
     """
     Tests the chain for a non-nested linked list
     """

@@ -5,17 +5,14 @@ import platform
 import pytest
 
 from ..buildsystem import bins
-from ..buildsystem import build_binary
-from ..buildsystem.builder import BuildStatus
 
 
 @pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="Requires glibc symbol versions")
 def test_get_got_entry() -> None:
     import pwndbg.lib.got
 
-    result = build_binary(bins.reference_binary)
-    assert result.status != BuildStatus.FAILED, result.log
-    entries = pwndbg.lib.got.get_got_entry(str(bins.reference_binary))
+    binary = bins.reference_binary.build()
+    entries = pwndbg.lib.got.get_got_entry(str(binary))
 
     # Check structure
     assert entries

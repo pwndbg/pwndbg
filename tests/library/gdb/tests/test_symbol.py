@@ -23,7 +23,7 @@ async def test_symbol_duplicated_symbols_issue_1610(ctrl: Controller) -> None:
     # This causes some confusion, see below :)
     # Note: {addr} argument is needed for old GDB (e.g. on Ubuntu 18.04)
     addr = await _get_section_addr(ctrl, ".text")
-    await ctrl.execute(f"add-symbol-file {bins.weird_symbols} {addr}")
+    await ctrl.execute(f"add-symbol-file {bins.weird_symbols.path} {addr}")
 
     # Sanity check - yeah, there are two symbols
     out = (await ctrl.execute_and_capture("info symbol main")).split("\n")

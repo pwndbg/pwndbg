@@ -1,27 +1,28 @@
 from __future__ import annotations
 
 import os
+import platform
 import re
 import shlex
-import shutil
 import subprocess
-from collections.abc import Iterator
-from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Literal
 
+from . import HOST_ARCHES
+from . import Binary
+from . import _build_error
 from .builder import BuildSpec
 from .builder import Tool
 from .builder import UnsupportedBinary
 from .paths import LIBCS_DIR
-from .paths import PROGRAM_SOURCES
 from .paths import REPO_ROOT
+from .recipes import CFLAGS
+from .recipes import DEFAULT_CFLAGS
 from .recipes import THREADS
 from .recipes import X86_TARGETS
 from .recipes import ZigTarget
 from .recipes import compile_c
-from .recipes import compile_musl
 
 LibcArch = Literal["x86-64", "aarch64"]
 GLIBC_TARGETS: dict[LibcArch, tuple[ZigTarget, str]] = {
@@ -32,8 +33,6 @@ MUSL_LOADERS: dict[LibcArch, str] = {
     "x86-64": "ld-musl-x86_64.so.1",
     "aarch64": "ld-musl-aarch64.so.1",
 }
-
-JEMALLOC_SOURCES = ("heap_jemalloc_extent_info.native.c", "heap_jemalloc_heap.native.c")
 
 
 @cache
@@ -56,177 +55,220 @@ def _jemalloc_flags() -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     return cflags, (*static_libraries, "-lpthread", "-lm", "-lstdc++", "-pthread", "-ldl")
 
 
-def heap_specs(flags: tuple[str, ...], *, only: str | None = None) -> Iterator[BuildSpec]:
-    yield compile_c(
-        PROGRAM_SOURCES / "heap_find_fake_fast.native.c",
-        (*flags, "-w"),
-        compiler=Tool.CC,
-        libraries=THREADS,
-    )
-    yield compile_c(
-        PROGRAM_SOURCES / "heap_vis.native.c",
-        (*flags, "-g", "-O0", "-Wno-nonnull"),
-        libraries=THREADS,
-    )
-    yield compile_c(
-        PROGRAM_SOURCES / "heap_malloc_chunk.native.c",
-        (*flags, "-g", "-O0", "-Wno-nonnull", "-Wno-unused-result"),
-        libraries=THREADS,
-    )
-    for arch, target in X86_TARGETS.items():
-        heap_name = (
-            "initialized_heap.x86-64.out" if arch == "x86-64" else "initialized_heap_big.i386.out"
-        )
-        yield compile_c(
-            PROGRAM_SOURCES / "initialized_heap.native.c",
-            (*flags, "-target", target),
-            output=heap_name,
-        )
-
-    for name in JEMALLOC_SOURCES:
-        source = PROGRAM_SOURCES / name
-        if only is not None and only != source.with_suffix(".out").name:
-            continue
-        if not source.is_file():
-            raise FileNotFoundError(source)
-        jemalloc = _jemalloc_flags()
-        if jemalloc is None:
-            if only is None:
-                break
-            raise UnsupportedBinary(f"{only} requires a static jemalloc library")
-        yield compile_c(
-            source,
-            ("-g", "-O0", "-Wno-nonnull", "-Wno-unused-result", *jemalloc[0]),
-            libraries=jemalloc[1],
-        )
-
-    # The bulk build omits optional tools. A requested musl binary needs musl-gcc.
-    if only is None and shutil.which(Tool.MUSL_CC.value) is None:
-        return
-    for name, static, strip in (
-        ("dyn", (), False),
-        ("static", ("-static",), False),
-        ("static_stripped", ("-static",), True),
-    ):
-        output = f"heap_musl_{name}.native.out"
-        if only is None or only == output:
-            yield compile_c(
-                PROGRAM_SOURCES / "heap_musl.native.c",
-                ("-g3", "-O0", *static),
-                compiler=Tool.MUSL_CC,
-                output=output,
-                strip=strip,
-            )
+class _JemallocBinary(Binary):
+    def _compile(self, source: Path) -> BuildSpec:
+        # Keep pkg-config out of test collection and unrelated builds.
+        options = _jemalloc_flags()
+        if options is None:
+            raise UnsupportedBinary(f"{self.path.name} requires a static jemalloc library")
+        flags, libs = options
+        return compile_c(source, (*self.flags, *flags), output=self.path.name, libraries=libs)
 
 
-@dataclass(frozen=True)
-class UnavailableLibc:
-    """A declared output whose platform or optional library is unavailable."""
+heap_bins = Binary(
+    "heap_bins",
+    "heap_bins.native.c",
+    DEFAULT_CFLAGS,
+)
 
-    path: str
-    reason: str
+heap_find_fake_fast = Binary(
+    "heap_find_fake_fast",
+    "heap_find_fake_fast.native.c",
+    DEFAULT_CFLAGS,
+    compiler=Tool.CC,
+    libs=THREADS,
+)
+
+heap_glibc_2_43 = Binary(
+    "heap_glibc2.43",
+    "heap_glibc2.43.native.c",
+    DEFAULT_CFLAGS,
+)
+
+heap_jemalloc_extent_info = _JemallocBinary(
+    "heap_jemalloc_extent_info",
+    "heap_jemalloc_extent_info.native.c",
+    ("-g", "-O0", "-Wno-nonnull", "-Wno-unused-result"),
+)
+
+heap_jemalloc_heap = _JemallocBinary(
+    "heap_jemalloc_heap",
+    "heap_jemalloc_heap.native.c",
+    ("-g", "-O0", "-Wno-nonnull", "-Wno-unused-result"),
+)
+
+heap_malloc_chunk = Binary(
+    "heap_malloc_chunk",
+    "heap_malloc_chunk.native.c",
+    (*CFLAGS, "-g", "-O0", "-Wno-nonnull", "-Wno-unused-result"),
+    libs=THREADS,
+)
+
+heap_malloc_chunk_dump = Binary(
+    "heap_malloc_chunk_dump",
+    "heap_malloc_chunk_dump.native.c",
+    DEFAULT_CFLAGS,
+)
+
+heap_musl_dyn = Binary(
+    "heap_musl_dyn",
+    "heap_musl.native.c",
+    ("-g3", "-O0"),
+    compiler=Tool.MUSL_CC,
+)
+
+heap_musl_static = Binary(
+    "heap_musl_static",
+    "heap_musl.native.c",
+    ("-g3", "-O0", "-static"),
+    compiler=Tool.MUSL_CC,
+)
+
+heap_musl_static_stripped = Binary(
+    "heap_musl_static_stripped",
+    "heap_musl.native.c",
+    ("-g3", "-O0", "-static"),
+    compiler=Tool.MUSL_CC,
+    strip_debug=True,
+)
+
+heap_tracker_symbols = Binary(
+    "heap_tracker_symbols",
+    "heap_tracker_symbols.native.c",
+    DEFAULT_CFLAGS,
+)
+
+heap_vis = Binary(
+    "heap_vis",
+    "heap_vis.native.c",
+    (*CFLAGS, "-g", "-O0", "-Wno-nonnull"),
+    libs=THREADS,
+)
+
+initialized_heap = Binary(
+    "initialized_heap",
+    "initialized_heap.native.c",
+    (*CFLAGS, "-target", X86_TARGETS["x86-64"]),
+    arch="x86-64",
+)
+
+initialized_heap_big_i386 = Binary(
+    "initialized_heap_big",
+    "initialized_heap.native.c",
+    (*CFLAGS, "-target", X86_TARGETS["i386"]),
+    arch="i386",
+)
+
+# These programs can also be built against the libc versions in the test images.
+_GLIBC_PROGRAMS = {
+    "": (heap_malloc_chunk, heap_malloc_chunk_dump, heap_bins, heap_find_fake_fast),
+    "-nodebug": (heap_malloc_chunk,),
+}
 
 
-def libc_specs(
-    flags: tuple[str, ...], arch: LibcArch | None
-) -> Iterator[BuildSpec | UnavailableLibc]:
-    """Yield recipes for heap tests that run against multiple libc versions.
-
-    Add a program to _glibc_specs or _musl_specs to test it across versions.
-    The build stages in Dockerfile.<libc>-test-libs define which versions to try.
-    """
-    yield from _glibc_specs(flags, arch)
-    yield from _musl_specs(flags, arch)
-
-
-def _libc_versions(libc: str) -> list[str]:
+@cache
+def libc_versions(libc: str) -> tuple[str, ...]:
     path = REPO_ROOT / f"Dockerfile.{libc}-test-libs"
     versions = re.findall(r"^FROM base-builder AS build-([\d.]+)", path.read_text(), re.MULTILINE)
     if not versions:
         raise ValueError(f"no {libc} versions in {path}")
-    return versions
+    return tuple(versions)
 
 
-def _glibc_specs(
-    flags: tuple[str, ...], arch: LibcArch | None
-) -> Iterator[BuildSpec | UnavailableLibc]:
-    for version in _libc_versions("glibc"):
-        for lib, suffix, names in (
-            (
-                LIBCS_DIR / "glibcs" / version,
-                "",
-                ("heap_malloc_chunk", "heap_malloc_chunk_dump", "heap_bins", "heap_find_fake_fast"),
-            ),
-            (
-                LIBCS_DIR / "glibcs-nodebug" / version,
-                "-nodebug",
-                ("heap_malloc_chunk",),
-            ),
-        ):
-            for name in names:
-                source = PROGRAM_SOURCES / f"{name}.native.c"
-                if not source.is_file():
-                    # Missing sources must not become skips for an optional libc.
-                    continue
-                output = f"{name}.glibc-{version}{suffix}.out"
-                if arch is None:
-                    yield UnavailableLibc(
-                        output, "Versioned glibc builds require Linux x86-64 or aarch64"
-                    )
-                    continue
-                target, ld_name = GLIBC_TARGETS[arch]
-                library = lib / "libc.so.6"
-                loader = lib / ld_name
-                if not library.is_file() or not loader.is_file():
-                    yield UnavailableLibc(
-                        output, f"glibc {version}{suffix} requires {library} and {loader}"
-                    )
-                    continue
-                yield compile_c(
-                    source,
-                    (
-                        *flags,
-                        "-w",
-                        "-target",
-                        f"{target}.{version}",
-                        f"-Wl,-rpath={lib}",
-                        f"-Wl,--dynamic-linker={loader}",
-                    ),
-                    output=output,
-                    libraries=THREADS,
-                    inputs=(loader, library),
-                )
+def _libc_arch() -> LibcArch | None:
+    arch = HOST_ARCHES.get(platform.machine())
+    if platform.system() == "Linux" and arch in ("x86-64", "aarch64"):
+        return arch
+    return None
 
 
-def _musl_specs(
-    flags: tuple[str, ...], arch: LibcArch | None
-) -> Iterator[BuildSpec | UnavailableLibc]:
-    for version in _libc_versions("musl"):
-        lib = LIBCS_DIR / "musls" / version / "lib"
-        for linkage, library in (("dynamic", lib / "libc.so"), ("static", lib / "libc.a")):
-            for name in ("heap_musl",):
-                source = PROGRAM_SOURCES / f"{name}.native.c"
-                if not source.is_file():
-                    continue
-                output = f"{name}.musl-{version}-{linkage}.out"
-                if arch is None:
-                    yield UnavailableLibc(
-                        output, "Versioned musl builds require Linux x86-64 or aarch64"
-                    )
-                    continue
-                if linkage == "static" and tuple(map(int, version.split("."))) < (1, 2, 1):
-                    yield UnavailableLibc(output, "Static musl tests require musl 1.2.1 or later")
-                    continue
-                loader = lib / MUSL_LOADERS[arch] if linkage == "dynamic" else None
-                if not library.is_file() or (loader is not None and not loader.is_file()):
-                    yield UnavailableLibc(
-                        output, f"musl {version} ({linkage}) is not installed in {lib}"
-                    )
-                    continue
-                yield compile_musl(
-                    source,
-                    flags,
-                    output=output,
-                    library=library,
-                    loader=loader,
-                )
+def glibc(binary: Binary, version: str, suffix: str = "") -> Binary:
+    """Select a glibc release and its matching loader for one heap program."""
+    variant = f"glibc-{version}{suffix}"
+    if version not in libc_versions("glibc") or binary not in _GLIBC_PROGRAMS.get(suffix, ()):
+        _build_error(ValueError(f"No build recipe for {binary.name}.{variant}.out"))
+
+    arch = _libc_arch()
+    if arch is None:
+        return Binary(
+            binary.name,
+            binary.source,
+            variant=variant,
+            unavailable_reason="Versioned glibc builds require Linux x86-64 or aarch64",
+        )
+    target, ld_name = GLIBC_TARGETS[arch]
+    lib = LIBCS_DIR / f"glibcs{suffix}" / version
+    library = lib / "libc.so.6"
+    loader = lib / ld_name
+    reason = None
+    if not library.is_file() or not loader.is_file():
+        reason = f"glibc {version}{suffix} requires {library} and {loader}"
+
+    return Binary(
+        binary.name,
+        binary.source,
+        (
+            *DEFAULT_CFLAGS,
+            "-target",
+            f"{target}.{version}",
+            f"-Wl,-rpath={lib}",
+            f"-Wl,--dynamic-linker={loader}",
+        ),
+        libs=THREADS,
+        variant=variant,
+        inputs=(loader, library),
+        unavailable_reason=reason,
+    )
+
+
+def heap_musl(version: str, linkage: str) -> Binary:
+    """Link the heap fixture with the headers, startup objects and libc of one musl release."""
+    variant = f"musl-{version}-{linkage}"
+    if version not in libc_versions("musl") or linkage not in ("static", "dynamic"):
+        _build_error(ValueError(f"No build recipe for heap_musl.{variant}.out"))
+
+    arch = _libc_arch()
+    if arch is None:
+        return Binary(
+            "heap_musl",
+            "heap_musl.native.c",
+            variant=variant,
+            unavailable_reason="Versioned musl builds require Linux x86-64 or aarch64",
+        )
+    lib = LIBCS_DIR / "musls" / version / "lib"
+    crt1 = lib / "crt1.o"
+    crti = lib / "crti.o"
+    crtn = lib / "crtn.o"
+    library = lib / ("libc.a" if linkage == "static" else "libc.so")
+    loader = lib / MUSL_LOADERS[arch] if linkage == "dynamic" else None
+    reason = None
+    if linkage == "static" and tuple(map(int, version.split("."))) < (1, 2, 1):
+        reason = "Static musl tests require musl 1.2.1 or later"
+    elif not library.is_file() or (loader is not None and not loader.is_file()):
+        reason = f"musl {version} ({linkage}) is not installed in {lib}"
+
+    if loader is None:
+        extra = ("-static", "-Wl,-u,__libc_version")
+    else:
+        extra = (f"-Wl,--dynamic-linker={loader}", f"-Wl,-rpath={lib}")
+
+    return Binary(
+        "heap_musl",
+        "heap_musl.native.c",
+        (
+            *CFLAGS,
+            "-no-pie",
+            "-fno-pie",
+            "-nostdlibinc",
+            "-nostdlib",
+            "-isystem",
+            str(lib.parent / "include"),
+            *extra,
+            str(crt1),
+            str(crti),
+        ),
+        libs=(str(library), str(crtn)),
+        variant=variant,
+        inputs=(crt1, crti, crtn, library),
+        unavailable_reason=reason,
+    )

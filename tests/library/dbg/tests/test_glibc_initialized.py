@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_version_binaries
@@ -21,7 +21,7 @@ _BINARIES = [
 
 
 @glibc_version_params(_BINARIES, with_version=True)
-async def test_glibc_initialized_flag(ctrl: Controller, glibc_version: str, binary: Path) -> None:
+async def test_glibc_initialized_flag(ctrl: Controller, glibc_version: str, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
     import pwndbg.aglib.memory

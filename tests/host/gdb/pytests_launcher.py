@@ -14,6 +14,8 @@ import gdb
 import pytest
 
 from ... import host
+from ...buildsystem import Binary
+from ...buildsystem import binary_path
 
 
 class _GDBController(host.Controller):
@@ -32,12 +34,12 @@ class _GDBController(host.Controller):
         """
         self._gdb_execute("context")
 
-    async def load_binary(self, binary: Path) -> None:
-        host.ensure_binary(binary)
-        self._gdb_execute(f"file {shlex.quote(str(binary))}")
+    async def load_binary(self, binary: Binary | Path) -> None:
+        path = binary_path(binary)
+        self._gdb_execute(f"file {shlex.quote(str(path))}")
 
     async def launch(
-        self, binary: Path, args: list[str] = None, env: dict[str, str] = None
+        self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
     ) -> None:
         """
         Launch the given binary.

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import launch_to
@@ -11,7 +10,7 @@ from . import launch_to
 
 # TODO: Support other architectures
 @pytest.mark.parametrize("binary", [bins.tls_x86_64, bins.tls_i386], ids=["x86-64", "i386"])
-async def test_tls_address_and_command(ctrl: Controller, binary: Path):
+async def test_tls_address_and_command(ctrl: Controller, binary: Binary):
     import pwndbg.aglib.tls
     import pwndbg.aglib.vmmap
     from pwndbg.dbg_mod import DebuggerType
