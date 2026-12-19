@@ -1,31 +1,21 @@
-"""
-This file should consist of global test fixtures.
-"""
+"""Launch prebuilt binaries and inline assembly under QEMU user mode."""
 
 from __future__ import annotations
 
 import os
 import subprocess
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import Any
 
-import gdb
 import pytest
 
-from pwndbg.lib import tempfile
-from pwndbg.lib.compiler.zig import _get_executable
+from ...buildsystem.qemu_recipes import QemuArch
+from ...buildsystem.qemu_recipes import ZigFreestandingTarget
+from ...host import Controller
+from . import QemuLauncher
 
-if TYPE_CHECKING:
-    from ...buildsystem.qemu_recipes import QemuArch
-    from ...buildsystem.qemu_recipes import ZigFreestandingTarget
-
-_start_binary_called = False
-
-QEMU_PORT: str | None = None
-
-# Tuple contains (Zig target,extra_cli_args,qemu_suffix),
+# Zig target, extra compiler arguments and QEMU executable suffix.
 COMPILE_AND_RUN_INFO: dict[QemuArch, tuple[ZigFreestandingTarget, tuple[str, ...], str]] = {
     "aarch64": ("aarch64-freestanding", (), "aarch64"),
     "aarch64_be": ("aarch64_be-freestanding", (), "aarch64_be"),
@@ -45,7 +35,7 @@ COMPILE_AND_RUN_INFO: dict[QemuArch, tuple[ZigFreestandingTarget, tuple[str, ...
 }
 
 
-def reserve_port(ip: str = "127.0.0.1", port: int = 0) -> str:
+def reserve_port(ip: str = "127.0.0.1", port: int = 0) -> int:
     """
     https://github.com/Yelp/ephemeral-port-reserve/blob/master/ephemeral_port_reserve.py
 
@@ -83,7 +73,7 @@ def reserve_port(ip: str = "127.0.0.1", port: int = 0) -> str:
         # the connect below deadlocks on kernel >= 4.4.0 unless this arg is greater than zero
         s.listen(1)
 
-        sockname = s.getsockname()
+        sockname: tuple[str, int] = s.getsockname()
 
         # these three are necessary just to get the port into a TIME_WAIT state
         with contextlib.closing(socket()) as s2:
@@ -93,152 +83,67 @@ def reserve_port(ip: str = "127.0.0.1", port: int = 0) -> str:
                 return sockname[1]
 
 
-def ensure_qemu_port():
-    """
-    Ensures that QEMU_PORT is set to a valid, usable port.
-    """
-    global QEMU_PORT
-    if QEMU_PORT is None:
-        QEMU_PORT = reserve_port()
-        print(f"Reserved port {QEMU_PORT} for QEMU")
+async def _connect_to_qemu(ctrl: Controller, port: int) -> None:
+    from pwndbg.dbg_mod import DebuggerError
 
-
-def _connect_to_qemu() -> None:
+    # QEMU may still be starting when GDB first tries to connect.
     attempts = 20
     for attempt in range(attempts):
         try:
-            gdb.execute(f"target remote :{QEMU_PORT}")
+            await ctrl.execute(f"target remote :{port}")
             return
-        except gdb.error:
+        except DebuggerError:
             if attempt == attempts - 1:
                 raise
             time.sleep(0.1)
 
 
 @pytest.fixture
-def qemu_assembly_run():
-    """
-    Returns function that launches given binary with 'starti' command
+def qemu_start_binary() -> Iterator[QemuLauncher]:
+    """Start QEMU for a prebuilt binary and stop it when the test ends."""
+    qemu: subprocess.Popen[bytes] | None = None
 
-    The `path` is returned from `make_elf_from_assembly` (provided by pwntools)
-    """
-
-    ensure_qemu_port()
-
-    qemu: subprocess.Popen[Any] | None = None
-
-    def _start_binary(asm: str, arch: QemuArch):
+    async def start(ctrl: Controller, path: str, arch: QemuArch) -> None:
         nonlocal qemu
+        if qemu is not None:
+            raise RuntimeError("QEMU is already running for this test")
 
-        if arch not in COMPILE_AND_RUN_INFO:
-            raise Exception(f"Unknown compilation target: {arch}")
-
-        zig_target, extra_cli_args, qemu_suffix = COMPILE_AND_RUN_INFO[arch]
-
-        # Place assembly and compiled binary in a temporary folder
-        # named /tmp/pwndbg-*
-        tmpdir: Path = tempfile.tempdir()
-
-        asm_file: Path = tmpdir / "input.S"
-
-        with open(asm_file, "w") as f:
-            f.write(asm)
-
-        compiled_file: Path = tmpdir / "out.elf"
-
-        # Build the binary with Zig
-        zig_executable = _get_executable()
-        compile_process = subprocess.run(
-            [
-                zig_executable,
-                "cc",
-                *extra_cli_args,
-                f"--target={zig_target}",
-                str(asm_file),
-                "-o",
-                str(compiled_file),
-            ],
-            stdin=subprocess.PIPE,
-            capture_output=True,
-            text=True,
-        )
-
-        if compile_process.returncode != 0:
-            raise Exception("Compilation error", compile_process.stdout, compile_process.stderr)
-
-        qemu = subprocess.Popen(
-            [
-                f"qemu-{qemu_suffix}",
-                "-g",
-                f"{QEMU_PORT}",
-                f"{compiled_file}",
-            ]
-        )
+        _, _, suffix = COMPILE_AND_RUN_INFO[arch]
+        port = reserve_port()
+        qemu = subprocess.Popen([f"qemu-{suffix}", "-g", str(port), path])
 
         os.environ["PWNDBG_IN_TEST"] = "1"
         os.environ["COLUMNS"] = "80"
-        gdb.execute("set exception-verbose on")
-        gdb.execute("set context-reserve-lines never")
-        gdb.execute("set width 80")
-        gdb.execute("set heuristic-backwards-disasm off")
-        gdb.execute("set context-disasm-back-linear-lines 0")
-        _connect_to_qemu()
+        await ctrl.execute("set exception-verbose on")
+        await ctrl.execute("set context-reserve-lines never")
+        await ctrl.execute("set width 80")
+        await _connect_to_qemu(ctrl, port)
 
-        global _start_binary_called
-        # if _start_binary_called:
-        #     raise Exception('Starting more than one binary is not supported in pwndbg tests.')
+    yield start
 
-        _start_binary_called = True
-
-    yield _start_binary
-
-    assert qemu is not None
-    qemu.kill()
+    if qemu is not None:
+        qemu.kill()
+        qemu.wait()
 
 
 @pytest.fixture
-def qemu_start_binary():
-    """
-    Returns function that launches given binary with 'starti' command
+def qemu_assembly_run(qemu_start_binary: QemuLauncher, tmp_path: Path) -> QemuLauncher:
+    """Compile inline assembly with Zig and launch it using the same QEMU fixture."""
+    from pwndbg.lib.compiler.zig import _get_executable
 
-    Argument `path` is the path to the binary
-    """
-
-    qemu: subprocess.Popen[Any] | None = None
-
-    ensure_qemu_port()
-
-    def _start_binary(path: str, arch: QemuArch):
-        nonlocal qemu
-
-        if arch not in COMPILE_AND_RUN_INFO:
-            raise Exception(f"Unknown compilation target: {arch}")
-
-        _, _, qemu_suffix = COMPILE_AND_RUN_INFO[arch]
-
-        qemu = subprocess.Popen(
-            [
-                f"qemu-{qemu_suffix}",
-                "-g",
-                f"{QEMU_PORT}",
-                f"{path}",
-            ]
+    async def start(ctrl: Controller, asm: str, arch: QemuArch) -> None:
+        target, flags, _ = COMPILE_AND_RUN_INFO[arch]
+        source = tmp_path / "input.S"
+        binary = tmp_path / "out.elf"
+        source.write_text(asm)
+        subprocess.run(
+            [_get_executable(), "cc", *flags, f"--target={target}", source, "-o", binary],
+            stdin=subprocess.DEVNULL,
+            check=True,
         )
 
-        os.environ["PWNDBG_IN_TEST"] = "1"
-        os.environ["COLUMNS"] = "80"
-        gdb.execute("set exception-verbose on")
-        gdb.execute("set context-reserve-lines never")
-        gdb.execute("set width 80")
-        _connect_to_qemu()
+        await ctrl.execute("set heuristic-backwards-disasm off")
+        await ctrl.execute("set context-disasm-back-linear-lines 0")
+        await qemu_start_binary(ctrl, str(binary), arch)
 
-        global _start_binary_called
-        # if _start_binary_called:
-        #     raise Exception('Starting more than one binary is not supported in pwndbg tests.')
-
-        _start_binary_called = True
-
-    yield _start_binary
-
-    assert qemu is not None
-    qemu.kill()
+    return start

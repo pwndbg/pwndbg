@@ -58,7 +58,7 @@ options:
 ```
 ## Writing tests
 
-Write shared GDB and LLDB tests as `async def test_…` functions in `tests/library/dbg/tests/`. The [pytest hook](https://github.com/pwndbg/pwndbg/blob/dev/tests/library/dbg/conftest.py) runs each async test in an isolated debugger session. Add a `ctrl: Controller` parameter when you need to control the debugger. You can also request regular pytest fixtures such as `tmp_path`.
+Write shared GDB and LLDB tests as `async def test_…` functions in `tests/library/dbg/tests/`. The [pytest hook](https://github.com/pwndbg/pwndbg/blob/dev/tests/library/conftest.py) runs each async test in an isolated debugger session. Add a `ctrl: Controller` parameter when you need to control the debugger. You can also request regular pytest fixtures such as `tmp_path`.
 
 Use `await ctrl.cont()` to resume execution and `await ctrl.execute_and_capture("telescope")` to capture Pwndbg command output. Check results with Python assertions. If a test needs a debugger-specific command, add a method to [`Controller`](https://github.com/pwndbg/pwndbg/blob/dev/tests/host/__init__.py) so the test works with both debuggers.
 
@@ -145,7 +145,21 @@ int main () {
 
 ## QEMU Tests
 
-To test architecture specific features, like disassembly annotations, we use emulate the appropriate architecure with qemu-user and attach to its debug port. These tests are located in [`tests/library/qemu_user/tests`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/tests). They are currently `gdb-only` and thus follow the same format as the `gdb/` tests. They require a Python function with a Pytest fixture name as the parameter (it matches based on the name). You call the argument/fixture to start debugging a binary. The `qemu_assembly_run` fixture takes in a Python string of assembly code, compiles it in the appropriate architecture, and runs it directly from the test.
+Write QEMU-user tests in [`tests/library/qemu_user/tests/`](https://github.com/pwndbg/pwndbg/tree/dev/tests/library/qemu_user/tests). They use the same async pytest hook as the shared debugger tests. The `cross-arch-user` group currently runs under GDB.
+
+Use `await qemu_start_binary(ctrl, path, arch)` for a prebuilt binary or `await qemu_assembly_run(ctrl, asm, arch)` to compile assembly with Zig. Both fixtures start QEMU, connect the debugger and stop QEMU after the test.
+
+```python
+from ....host import Controller
+from .. import QemuLauncher
+from . import context_disasm
+from . import get_binary
+
+
+async def test_arm_entry(ctrl: Controller, qemu_start_binary: QemuLauncher) -> None:
+    await qemu_start_binary(ctrl, get_binary("basic.arm.out"), "arm")
+    assert "DISASM / arm" in await context_disasm(ctrl)
+```
 
 ## Libc Version Testing
 
