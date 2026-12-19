@@ -731,6 +731,8 @@ class ProcessDriver:
                 elif isinstance(step, YieldContinue):
                     self.debug_print("Coroutine: Performing ExecutionController.cont()")
                     threads_suspended = []
+                    unix_signals = self.process.GetUnixSignals()
+                    suppressed_signal = None
                     if step.selected_thread:
                         thread = self.process.GetSelectedThread()
                         for t in self.process.threads:
@@ -740,9 +742,22 @@ class ProcessDriver:
                                 t.Suspend()
                                 threads_suspended.append(t)
 
+                        # If the thread stopped because of a signal (SIGILL,
+                        # SIGABRT, ...), LLDB would deliver it to the program on
+                        # resume, which may kill it. Hold it back for this one
+                        # continue, since the code we run is not the program's.
+                        if thread.GetStopReason() == lldb.eStopReasonSignal:
+                            signo = thread.GetStopReasonDataAtIndex(0)
+                            if not unix_signals.GetShouldSuppress(signo):
+                                unix_signals.SetShouldSuppress(signo, True)
+                                suppressed_signal = signo
+
                     # Continue the process and wait for the next stop-like event.
                     self.process.Continue()
                     status = self._run_until_next_stop()
+
+                    if suppressed_signal is not None and unix_signals.IsValid():
+                        unix_signals.SetShouldSuppress(suppressed_signal, False)
 
                     if threads_suspended:
                         for t in threads_suspended:

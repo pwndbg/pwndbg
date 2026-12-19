@@ -81,3 +81,24 @@ async def test_mmap_executes_properly(ctrl: Controller) -> None:
     data_local = pwndbg.aglib.memory.read(data_ptr, 16)
     data_mapped = pwndbg.aglib.memory.read(ptr, 16)
     assert data_local == data_mapped
+
+
+CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
+
+
+async def test_mmap_after_signal_keeps_process_alive(ctrl: Controller) -> None:
+    """
+    The binary stops with SIGILL. Running mmap from there must not hand that
+    signal to the program while our syscall code runs, or it gets killed.
+    """
+    import pwndbg.aglib
+
+    await ctrl.launch(CRASH_SIMPLE_BINARY)
+    await ctrl.cont()
+    pc = pwndbg.aglib.regs.pc
+
+    output = await ctrl.execute_and_capture("mmap 0x0 4096")
+    assert "mmap syscall returned " in output
+
+    assert pwndbg.dbg.selected_inferior().alive()
+    assert pwndbg.aglib.regs.pc == pc
