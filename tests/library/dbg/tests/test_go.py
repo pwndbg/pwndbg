@@ -4,14 +4,13 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-GOSAMPLE_X64 = get_binary("gosample.x86-64.out")
-GOSAMPLE_X86 = get_binary("gosample.i386.out")
 
 
-@pytest.mark.parametrize("binary", [GOSAMPLE_X64, GOSAMPLE_X86], ids=["x86-64", "i386"])
+@pytest.mark.parametrize(
+    "binary", [bins.gosample_x86_64, bins.gosample_i386], ids=["x86-64", "i386"]
+)
 async def test_go_dumping(ctrl: Controller, binary: Path) -> None:
     import pwndbg
     import pwndbg.commands.godbg

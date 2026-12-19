@@ -4,14 +4,12 @@ import re
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_config(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     await ctrl.execute("set context-disasm-lines 8")
     assert "8 (10)" in (await ctrl.execute_and_capture("config"))
@@ -22,7 +20,7 @@ async def test_config(ctrl: Controller) -> None:
 
 
 async def test_config_filtering(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     out = (await ctrl.execute_and_capture("config context-disasm-lines")).splitlines()
 
@@ -43,7 +41,7 @@ async def test_config_filtering(ctrl: Controller) -> None:
 
 
 async def test_config_filtering_missing(ctrl: Controller):
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     out = await ctrl.execute_and_capture("config asdasdasdasd")
     assert out == 'No config parameter found with filter "asdasdasdasd"\n'
@@ -54,7 +52,7 @@ async def test_config_color_validation(ctrl: Controller) -> None:
     from pwndbg.dbg_mod import DebuggerError
     from pwndbg.dbg_mod import DebuggerType
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # set valid color
     await ctrl.execute("set telescope-register-color red,bold")
@@ -82,7 +80,7 @@ async def test_can_add_new_colours(ctrl: Controller) -> None:
     from pwndbg.dbg_mod import DebuggerError
     from pwndbg.dbg_mod import DebuggerType
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # set valid color
     await ctrl.execute("set telescope-register-color red,bold")

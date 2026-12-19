@@ -1,16 +1,14 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_command_p2p_any(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     sp = pwndbg.aglib.regs.sp
     assert sp is not None

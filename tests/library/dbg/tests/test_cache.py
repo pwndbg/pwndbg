@@ -1,11 +1,8 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-
-BINARY = get_binary("reference-binary.native.out")
-TELESCOPE_BINARY = get_binary("telescope_binary.native.out")
 
 
 async def test_cache_single_value(ctrl: Controller) -> None:
@@ -34,7 +31,7 @@ async def test_cache_single_value(ctrl: Controller) -> None:
     assert foo() == x == 2
 
     # Check if cache is properly cleared on a stop event
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     assert foo() == x == 3
     assert foo() == x == 3
 
@@ -78,7 +75,7 @@ async def test_cache_args_kwargs_properly(ctrl: Controller) -> None:
     assert foo(100, 200) == (4, 100, (200,), {}) and x == 4
 
     # Check if cache is properly cleared on a stop event
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     assert foo("abc") == (5, "abc", (), {}) and x == 5
     assert foo(100, 200) == (6, 100, (200,), {}) and x == 6
@@ -105,7 +102,7 @@ async def test_cache_clear_has_priority(ctrl: Controller) -> None:
     foo()
     assert actions == ["foo"]
 
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     assert actions == ["foo", "on_stop", "foo"]
 
     foo()
@@ -119,7 +116,7 @@ async def test_cache_registers_account_frame(ctrl: Controller) -> None:
     # https://github.com/pwndbg/pwndbg/issues/3508
     import pwndbg.aglib
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     # Get the value of pc in the freshest stack frame
     pc1 = pwndbg.aglib.regs.pc
 

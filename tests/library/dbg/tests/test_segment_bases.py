@@ -4,8 +4,8 @@ import sys
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux x86 TLS fixtures")
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux x86 
 async def test_segment_bases_i386(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await launch_to(ctrl, get_binary("segment_bases.i386.out"), "break_here")
+    await launch_to(ctrl, bins.segment_bases_i386, "break_here")
 
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
@@ -44,7 +44,7 @@ async def test_segment_bases_i386(ctrl: Controller) -> None:
 async def test_segment_bases_x86_64(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await launch_to(ctrl, get_binary("tls.x86-64.out"), "break_here")
+    await launch_to(ctrl, bins.tls_x86_64, "break_here")
 
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None

@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-import os
-
 import pytest
 
-BINARY_PATH = "tests/build/host/reference-binary.native.out"
+from ..buildsystem import bins
 
 
-@pytest.mark.skipif(not os.path.exists(BINARY_PATH), reason="test binary not built")
+@pytest.mark.skipif(not bins.reference_binary.exists(), reason="test binary not built")
 def test_get_got_entry() -> None:
     import pwndbg.lib.got
 
-    entries = pwndbg.lib.got.get_got_entry(BINARY_PATH)
+    entries = pwndbg.lib.got.get_got_entry(str(bins.reference_binary))
 
     # Check structure
     assert entries

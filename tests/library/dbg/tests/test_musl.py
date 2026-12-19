@@ -1,11 +1,8 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-
-MUSL_DYNAMIC = get_binary("heap_musl_dyn.native.out")
-MUSL_STATIC = get_binary("heap_musl_static_stripped.native.out")
 
 
 async def test_musl_dynamic_detection(ctrl: Controller) -> None:
@@ -13,12 +10,12 @@ async def test_musl_dynamic_detection(ctrl: Controller) -> None:
 
     await ctrl.disable_debuginfod()
 
-    await launch_to(ctrl, MUSL_DYNAMIC, "main")
+    await launch_to(ctrl, bins.heap_musl_dyn, "main")
 
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.MUSL
 
     # This stops on _dlstart.
-    await ctrl.launch(MUSL_DYNAMIC)
+    await ctrl.launch(bins.heap_musl_dyn)
     # This wouldn't work for glibc because the libc shared library wouldn't have been loaded yet,
     # but does for musl, because the libc and the ld are the same file.
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.MUSL
@@ -36,11 +33,11 @@ async def test_musl_static_detection(ctrl: Controller) -> None:
 
     await ctrl.disable_debuginfod()
 
-    await launch_to(ctrl, MUSL_STATIC, "main")
+    await launch_to(ctrl, bins.heap_musl_static_stripped, "main")
 
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.MUSL
 
-    await ctrl.launch(MUSL_STATIC)
+    await ctrl.launch(bins.heap_musl_static_stripped)
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.MUSL
 
     # Sanity check that we can still resolve the important info.

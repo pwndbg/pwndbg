@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from .... import host
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 
 
 @pytest.mark.xfail(raises=RuntimeError, strict=True)
@@ -40,7 +40,7 @@ async def test_launch(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib.typeinfo
 
-    await ctrl.launch(get_binary("memory.native.out"))
+    await ctrl.launch(bins.memory)
 
     inf = pwndbg.dbg.selected_inferior()
     addr = inf.lookup_symbol("short_str")

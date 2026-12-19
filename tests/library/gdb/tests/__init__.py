@@ -6,8 +6,6 @@ import pytest
 from elftools.elf.elffile import ELFFile
 from elftools.elf.segments import InterpSegment
 
-from ... import get_binary as get_binary
-
 
 def require_loader(binary: Path) -> Path:
     """The host may run static i386 probes without having the i386 ELF loader."""

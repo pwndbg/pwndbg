@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
+from .. import QemuBinaryLauncher
 from .. import QemuLauncher
 from . import context_disasm
-from . import get_binary
 
 RISCV64_PREAMBLE = """
 .text
@@ -369,13 +370,10 @@ async def test_riscv64_jump_chain(ctrl: Controller, qemu_assembly_run: QemuLaunc
     assert dis == expected
 
 
-REFERENCE_BINARY = get_binary("reference-binary.riscv64.out")
-
-
-async def test_riscv64_reference(ctrl: Controller, qemu_start_binary: QemuLauncher) -> None:
+async def test_riscv64_reference(ctrl: Controller, qemu_start_binary: QemuBinaryLauncher) -> None:
     import pwndbg.aglib.symbol
 
-    await qemu_start_binary(ctrl, REFERENCE_BINARY, "riscv64")
+    await qemu_start_binary(ctrl, bins.qemu_reference_riscv64, "riscv64")
     await ctrl.execute("break 4")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
     await ctrl.execute("continue")

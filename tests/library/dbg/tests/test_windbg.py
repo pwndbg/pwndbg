@@ -4,11 +4,8 @@ import re
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-MEMORY_BINARY = get_binary("memory.native.out")
-X86_BINARY = get_binary("gosample.i386.out")
 
 
 async def test_windbg_dX_commands(ctrl: Controller) -> None:
@@ -20,7 +17,7 @@ async def test_windbg_dX_commands(ctrl: Controller) -> None:
     import pwndbg.aglib
     from pwndbg.dbg_mod import DebuggerType
 
-    await ctrl.launch(MEMORY_BINARY)
+    await ctrl.launch(bins.memory)
 
     inf = pwndbg.dbg.selected_inferior()
     data_addr = hex(int(inf.lookup_symbol("data")))
@@ -263,7 +260,7 @@ async def test_windbg_eX_commands(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.vmmap
 
-    await ctrl.launch(MEMORY_BINARY)
+    await ctrl.launch(bins.memory)
 
     # Try to fail commands in different way
     for cmd_prefix in ("eq", "ed", "ew", "eb"):
@@ -346,7 +343,7 @@ async def test_windbg_commands_x86(ctrl: Controller) -> None:
         )
         return
 
-    await ctrl.launch(X86_BINARY)
+    await ctrl.launch(bins.gosample_i386)
 
     esp = pwndbg.aglib.regs.read_reg("esp")
 

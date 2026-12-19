@@ -5,12 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import require_loader
-
-# We used the same binary as heap tests since it will use libc, and many functions are mainly for debugging the heap
-HEAP_MALLOC_CHUNK = get_binary("heap_malloc_chunk.native.out")
 
 
 @pytest.mark.parametrize(
@@ -21,12 +18,13 @@ async def test_finding_glibc_filepath(
 ) -> None:
     import pwndbg.libc
 
-    loader = require_loader(HEAP_MALLOC_CHUNK)
+    # Reuse the heap test program because it dynamically links against libc.
+    loader = require_loader(bins.heap_malloc_chunk)
     if not have_debugging_information:
         # Make sure the (*) in the output of `info sharedlibrary` won't affect the result
         await ctrl.disable_debuginfod()
 
-    await ctrl.launch(HEAP_MALLOC_CHUNK)
+    await ctrl.launch(bins.heap_malloc_chunk)
     await ctrl.execute("break break_here")
     await ctrl.cont()
     if not have_debugging_information:
@@ -43,7 +41,7 @@ async def test_finding_glibc_filepath(
     for test_libc_name in test_libc_names:
         test_libc_path = tmp_path / test_libc_name
         shutil.copy(libc_path, test_libc_path)
-        await ctrl.launch(HEAP_MALLOC_CHUNK, env={"LD_PRELOAD": str(test_libc_path)})
+        await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
         await ctrl.execute("break break_here")
         await ctrl.cont()
         # Check if we can find the libc loaded by LD_PRELOAD
@@ -57,7 +55,7 @@ async def test_finding_glibc_filepath(
     # be returned instead of the libc one.
     test_libc_path = tmp_path / "a_weird_name_that_does_not_look_like_a_1ibc.so"
     shutil.copy(libc_path, test_libc_path)
-    await ctrl.launch(HEAP_MALLOC_CHUNK, env={"LD_PRELOAD": str(test_libc_path)})
+    await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
     await ctrl.execute("break break_here")
     await ctrl.cont()
 
@@ -72,7 +70,7 @@ async def test_set_glibc_version(ctrl: Controller) -> None:
 
     # Needed for glibc.version() as it requires an alive process.
     await ctrl.disable_debuginfod()
-    await ctrl.launch(HEAP_MALLOC_CHUNK)
+    await ctrl.launch(bins.heap_malloc_chunk)
 
     # Make sure glibc is loaded.
     await ctrl.execute("break main")

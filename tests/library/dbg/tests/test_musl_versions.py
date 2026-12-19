@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 from . import musl_test_versions
 
@@ -20,7 +20,7 @@ def _version_linkages() -> list[object]:
     for ver in MUSL_VERSIONS:
         for linkage in ("dynamic", "static"):
             marks = []
-            if not get_binary(f"heap_musl.musl-{ver}-{linkage}.out").exists():
+            if not bins.heap_musl(ver, linkage).exists():
                 marks.append(
                     pytest.mark.skip(reason=f"musl {ver} ({linkage}) test binary not available")
                 )
@@ -33,7 +33,7 @@ _COMBOS = _version_linkages()
 
 @pytest.mark.parametrize("musl_version,linkage", _COMBOS)
 async def test_musl_version_detection(ctrl: Controller, musl_version: str, linkage: str) -> None:
-    binary = get_binary(f"heap_musl.musl-{musl_version}-{linkage}.out")
+    binary = bins.heap_musl(musl_version, linkage)
 
     import pwndbg.aglib
     import pwndbg.libc

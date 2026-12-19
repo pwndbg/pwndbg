@@ -13,19 +13,15 @@ from ...host import _result_from_pytest
 
 
 class LLDBTestHost(TestHost):
-    def __init__(self, pwndbg_root: Path, pytest_root: Path, binaries_root: Path):
+    def __init__(self, pwndbg_root: Path, pytest_root: Path):
         assert pwndbg_root.exists()
         assert pwndbg_root.is_dir()
 
         assert pytest_root.exists()
         assert pytest_root.is_dir()
 
-        assert binaries_root.exists()
-        assert binaries_root.is_dir()
-
         self._pwndbg_root = pwndbg_root
         self._pytest_root = pytest_root
-        self._binaries_root = binaries_root
 
     def _launch(
         self,
@@ -45,7 +41,6 @@ class LLDBTestHost(TestHost):
         env = os.environ.copy()
         env["TEST_OPERATION"] = op
         env["TEST_PYTEST_ROOT"] = str(self._pytest_root)
-        env["TEST_BINARIES_ROOT"] = str(self._binaries_root)
         env["TEST_PDB_ON_FAIL"] = "1" if pdb else "0"
         env["PWNDBG_IN_TEST"] = "1"
         if test_name is not None:

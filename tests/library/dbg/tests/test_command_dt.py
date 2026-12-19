@@ -5,16 +5,14 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import get_expr
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
 
-_HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries("heap_malloc_chunk")
-DT_RECURSIVE_OFFSETS = get_binary("dt_recursive_offsets.native.out")
-DT_BITFIELDS = get_binary("dt_bitfields.native.out")
+_HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries(bins.heap_malloc_chunk)
 
 
 @glibc_version_params(_HEAP_MALLOC_CHUNK_BINARIES)
@@ -59,7 +57,7 @@ async def test_command_dt_works_with_no_address(ctrl: Controller, binary: Path) 
 
 
 async def test_command_dt_recursively_prints_nested_offsets(ctrl: Controller) -> None:
-    await launch_to(ctrl, DT_RECURSIVE_OFFSETS, "break_here")
+    await launch_to(ctrl, bins.dt_recursive_offsets, "break_here")
 
     global_outer_addr = hex(int(get_expr("&global_outer")))
 
@@ -73,7 +71,7 @@ async def test_command_dt_recursively_prints_nested_offsets(ctrl: Controller) ->
 
 
 async def test_command_dt_bitfield_alignment(ctrl: Controller) -> None:
-    await launch_to(ctrl, DT_BITFIELDS, "break_here")
+    await launch_to(ctrl, bins.dt_bitfields, "break_here")
 
     global_bf_addr = hex(int(get_expr("&global_bf")))
 

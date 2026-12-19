@@ -7,19 +7,16 @@ from typing import Any
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
 from . import mock_for_heuristic
 
-HEAP_MALLOC_CHUNK = get_binary("heap_malloc_chunk.native.out")
-HEAP_GLIBC2_43 = get_binary("heap_glibc2.43.native.out")
-
-_HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries("heap_malloc_chunk")
-_HEAP_MALLOC_CHUNK_DUMP_BINARIES = glibc_version_binaries("heap_malloc_chunk_dump")
+_HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries(bins.heap_malloc_chunk)
+_HEAP_MALLOC_CHUNK_DUMP_BINARIES = glibc_version_binaries(bins.heap_malloc_chunk_dump)
 
 _MP_HEURISTIC_242 = "pwndbg heuristic cannot find mp_ in the .data section on glibc 2.42"
 
@@ -285,7 +282,7 @@ async def test_malloc_chunk_command(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 
-    await launch_to(ctrl, HEAP_MALLOC_CHUNK, "break_here")
+    await launch_to(ctrl, bins.heap_malloc_chunk, "break_here")
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 
@@ -303,7 +300,7 @@ async def test_malloc_chunk_command_heuristic(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 
-    await ctrl.launch(HEAP_MALLOC_CHUNK)
+    await ctrl.launch(bins.heap_malloc_chunk)
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 
@@ -324,7 +321,9 @@ async def test_malloc_chunk_2_43(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 
-    await ctrl.launch(HEAP_GLIBC2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"})
+    await ctrl.launch(
+        bins.heap_glibc_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
+    )
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 
@@ -345,7 +344,9 @@ async def test_malloc_chunk_2_43_heuristic(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 
-    await ctrl.launch(HEAP_GLIBC2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"})
+    await ctrl.launch(
+        bins.heap_glibc_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
+    )
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 

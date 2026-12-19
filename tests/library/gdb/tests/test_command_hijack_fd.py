@@ -8,11 +8,8 @@ import time
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
-USE_FDS_BINARY = get_binary("use-fds.native.out")
 
 
 class TCPServerThread(threading.Thread):
@@ -74,7 +71,7 @@ async def test_hijack_fd_file_redirection(ctrl: Controller) -> None:
     Test hijack_fd command with file redirection
     """
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Create a temporary file for testing
     with tempfile.NamedTemporaryFile(mode="w", delete=False) as temp_file:
@@ -122,7 +119,7 @@ async def test_hijack_fd_socket_redirection(ctrl: Controller, ip_connect: str) -
 
     try:
         await ctrl.disable_debuginfod()
-        await ctrl.launch(REFERENCE_BINARY)
+        await ctrl.launch(bins.reference_binary)
 
         await ctrl.execute("xuntil break_here")
 
@@ -159,7 +156,7 @@ async def test_hijack_fd_udp_socket_redirection(ctrl: Controller) -> None:
 
     try:
         await ctrl.disable_debuginfod()
-        await ctrl.launch(REFERENCE_BINARY)
+        await ctrl.launch(bins.reference_binary)
 
         await ctrl.execute("xuntil break_here")
 
@@ -196,7 +193,7 @@ async def test_hijack_fd_invalid_fd(ctrl: Controller) -> None:
     Test hijack_fd command with invalid file descriptor
     """
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Run until break_here
     await ctrl.execute("xuntil break_here")
@@ -213,7 +210,7 @@ async def test_hijack_fd_nonexistent_file(ctrl: Controller) -> None:
     Test hijack_fd command with nonexistent file
     """
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     await ctrl.execute("xuntil break_here")
 
@@ -239,7 +236,7 @@ async def test_hijack_fd_invalid_socket_address(ctrl: Controller) -> None:
     Test hijack_fd command with invalid socket address
     """
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     await ctrl.execute("xuntil break_here")
 
@@ -277,7 +274,7 @@ async def test_hijack_fd_with_use_fds_binary(ctrl: Controller) -> None:
     import gdb
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(USE_FDS_BINARY)
+    await ctrl.launch(bins.use_fds)
 
     # Run until main
     await ctrl.execute("start")

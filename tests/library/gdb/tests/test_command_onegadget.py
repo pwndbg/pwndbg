@@ -2,12 +2,9 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import require_loader
-
-X86_64_BINARY = get_binary("onegadget.x86-64.out")
-I386_BINARY = get_binary("onegadget.i386.out")
 
 X86_64_ONEGADGET_OUTPUT = """\
 0x80bd0 posix_spawn(rbx+0xe0, "/bin/sh", rdx, rbp, rsp+0x60, environ)
@@ -42,7 +39,7 @@ constraints:
 
 
 async def test_find_x86_64_onegadget(ctrl: Controller) -> None:
-    await ctrl.launch(X86_64_BINARY)
+    await ctrl.launch(bins.onegadget)
     await ctrl.execute("break break_here")
     await ctrl.cont()
 
@@ -136,8 +133,8 @@ async def _check_x86_64_onegadget(ctrl: Controller) -> None:
 
 
 async def test_find_i386_onegadget(ctrl: Controller) -> None:
-    require_loader(I386_BINARY)
-    await ctrl.launch(I386_BINARY)
+    require_loader(bins.onegadget_i386)
+    await ctrl.launch(bins.onegadget_i386)
     await ctrl.execute("break break_here")
     await ctrl.cont()
 
@@ -196,7 +193,7 @@ async def _check_i386_onegadget(ctrl: Controller) -> None:
 
 
 async def test_onegadget_cache(ctrl: Controller) -> None:
-    await ctrl.launch(X86_64_BINARY)
+    await ctrl.launch(bins.onegadget)
     await ctrl.execute("break break_here")
     await ctrl.cont()
 
@@ -211,7 +208,7 @@ async def test_onegadget_cache(ctrl: Controller) -> None:
 
 
 async def test_no_onegadget_installed(ctrl: Controller) -> None:
-    await ctrl.launch(X86_64_BINARY)
+    await ctrl.launch(bins.onegadget)
     await ctrl.execute("break break_here")
     await ctrl.cont()
     with patch("shutil.which", return_value=None):
@@ -222,7 +219,7 @@ async def test_no_onegadget_installed(ctrl: Controller) -> None:
 
 
 async def test_no_libc_loaded_for_onegadget(ctrl: Controller) -> None:
-    await ctrl.launch(X86_64_BINARY)
+    await ctrl.launch(bins.onegadget)
     with patch("shutil.which", return_value="one_gadget"):
         # Since we don't have a libc loaded, we should get an error message
         output = await ctrl.execute_and_capture("onegadget")

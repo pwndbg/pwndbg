@@ -1,10 +1,8 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
-
-MMAP_GAPS_BINARY = get_binary("mmap_gaps.native.out")
 
 
 async def test_dump_mmap_args(ctrl: Controller):
@@ -12,7 +10,7 @@ async def test_dump_mmap_args(ctrl: Controller):
     Tests dumpargs command on an xmmap call
     """
 
-    await ctrl.launch(MMAP_GAPS_BINARY)
+    await ctrl.launch(bins.mmap_gaps)
 
     # Run until main
     break_at_sym("main")

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 
 
@@ -11,7 +11,7 @@ async def test_pointer_arithmetic_uses_pointee_size(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib.typeinfo
 
-    await ctrl.launch(get_binary("telescope_binary.native.out"))
+    await ctrl.launch(bins.telescope_binary)
     inferior = pwndbg.dbg.selected_inferior()
     struct_type = pwndbg.aglib.typeinfo.load("struct A")
     assert struct_type is not None
@@ -36,7 +36,7 @@ async def test_pointer_arithmetic_uses_pointee_size(ctrl: Controller) -> None:
 async def test_frame_function_symbol(ctrl: Controller) -> None:
     import pwndbg
 
-    await launch_to(ctrl, get_binary("search_memory.native.out"), "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     symbol = frame.lookup_symbol("break_here")
@@ -53,7 +53,7 @@ async def test_frame_symbol_byte_offsets(ctrl: Controller) -> None:
     if pwndbg.dbg.name() != DebuggerType.LLDB:
         pytest.skip("Symbol+offset syntax is specific to the LLDB backend")
 
-    await launch_to(ctrl, get_binary("search_memory.native.out"), "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     # Disassembly offsets are bytes for both functions and multi-byte data.

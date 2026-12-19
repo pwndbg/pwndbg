@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-BINARY = get_binary("reference-binary.native.out")
 
 
 def prepare_prompt(is_proc_alive: bool) -> str:
@@ -46,7 +44,7 @@ async def test_prompt_recolor(ctrl: Controller) -> None:
 
     # Check prompt when process is alive
     await ctrl.disable_debuginfod()
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.reference_binary)
     gdb.prompt_hook("")  # run prompt hook to update prompt
     await run_prompt_check(ctrl, is_proc_alive=True)
 

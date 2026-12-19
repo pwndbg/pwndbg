@@ -5,22 +5,17 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import require_loader
-
-PIE_BINARY_WITH_PLT = "reference_bin_pie.native.out"
-NOPIE_BINARY_WITH_PLT = "reference_bin_nopie.native.out"
-NOPIE_I386_BINARY_WITH_PLT = "reference_bin_nopie.i386.out"
 
 
 @pytest.mark.parametrize(
-    "binary_name,is_pie", ((PIE_BINARY_WITH_PLT, True), (NOPIE_BINARY_WITH_PLT, False))
+    "binary,is_pie",
+    ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
+    ids=lambda value: value.name if isinstance(value, Path) else None,
 )
-async def test_command_got_for_target_binary(
-    ctrl: Controller, binary_name: str, is_pie: bool
-) -> None:
-    binary = get_binary(binary_name)
+async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_pie: bool) -> None:
     await ctrl.load_binary(binary)
 
     out = (await ctrl.execute_and_capture("got")).splitlines()
@@ -78,12 +73,11 @@ async def test_command_got_for_target_binary(
 
 
 @pytest.mark.parametrize(
-    "binary_name", (NOPIE_BINARY_WITH_PLT, NOPIE_I386_BINARY_WITH_PLT), ids=["x86-64", "i386"]
+    "binary", (bins.reference_bin_nopie, bins.reference_bin_nopie_i386), ids=["x86-64", "i386"]
 )
 async def test_command_got_for_target_binary_and_loaded_library(
-    ctrl: Controller, binary_name: str
+    ctrl: Controller, binary: Path
 ) -> None:
-    binary = get_binary(binary_name)
     loader = require_loader(binary).name
     await ctrl.launch(binary)
     await ctrl.execute("break main")

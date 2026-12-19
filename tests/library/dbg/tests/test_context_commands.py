@@ -4,17 +4,10 @@ import re
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
-USE_FDS_BINARY = get_binary("use-fds.native.out")
-TABSTOP_BINARY = get_binary("tabstop.native.out")
-SYSCALLS_BINARY = get_binary("syscalls.x86-64.out")
-STACK_VARS_BINARY = get_binary("stack_vars.native.out")
-CONTEXT_ARGS_BINARY = get_binary("context_args.native.out")
 
 
 async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
@@ -27,7 +20,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     import pwndbg.commands.canary
     import pwndbg.commands.context
 
-    await launch_to(ctrl, USE_FDS_BINARY, "main")
+    await launch_to(ctrl, bins.use_fds, "main")
 
     # Stop on read(0, ...) -> should show /dev/pts/X or pipe:X on CI
     await ctrl.execute("nextcall")
@@ -74,7 +67,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     line_call_read, line_fd, line_buf, line_nbytes, *_rest = lines_after_call_read
 
     line_fd = line_fd.strip()
-    assert re.match(rf"fd:\s+3\s+\({re.escape(str(USE_FDS_BINARY))}\)", line_fd)
+    assert re.match(rf"fd:\s+3\s+\({re.escape(str(bins.use_fds))}\)", line_fd)
 
     line_buf = line_buf.strip()
     assert re.match(r"buf:\s+0x[0-9a-f]+(?: \{buf\})? ◂— 0", line_buf)
@@ -87,7 +80,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
 async def test_empty_context_sections(ctrl: Controller, sections: str) -> None:
     import pwndbg
 
-    await ctrl.launch(USE_FDS_BINARY)
+    await ctrl.launch(bins.use_fds)
 
     # Sanity checkdefault_ctx_sects
     default_ctx_sects = (
@@ -108,7 +101,7 @@ async def test_empty_context_sections(ctrl: Controller, sections: str) -> None:
 
 
 async def test_source_code_tabstop(ctrl: Controller) -> None:
-    await ctrl.launch(TABSTOP_BINARY)
+    await ctrl.launch(bins.tabstop)
 
     # Run until line 6
     await ctrl.execute("b tabstop.native.c:6")
@@ -157,7 +150,7 @@ async def test_source_code_tabstop(ctrl: Controller) -> None:
 
 
 async def test_context_disasm_syscalls_args_display(ctrl: Controller) -> None:
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     await ctrl.execute("nextsyscall")
     dis = await ctrl.execute_and_capture("context disasm")
@@ -205,7 +198,7 @@ async def test_context_disasm_syscalls_args_display(ctrl: Controller) -> None:
 async def test_context_disasm_syscalls_args_display_no_emulate(ctrl: Controller) -> None:
     await ctrl.execute("set emulate off")
 
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     await ctrl.execute("nextsyscall")
     dis = await ctrl.execute_and_capture("context disasm")
@@ -251,7 +244,7 @@ async def test_context_disasm_syscalls_args_display_no_emulate(ctrl: Controller)
 
 
 async def test_context_disasm_works_properly_with_disasm_flavor_switch(ctrl: Controller) -> None:
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     def assert_intel(out):
         assert "mov    eax, 0" in out[2]
@@ -289,7 +282,7 @@ async def test_context_disasm_proper_render_on_mem_change_issue_1818(
 ) -> None:
     import pwndbg.aglib.memory
 
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     old = (await ctrl.execute_and_capture("context disasm")).split("\n")
 
@@ -326,9 +319,6 @@ async def test_context_disasm_proper_render_on_mem_change_issue_1818(
     assert "syscall" in new[10]
 
 
-ONE_GADGET_BINARY = get_binary("onegadget.x86-64.out")
-
-
 async def test_context_disasm_fsbase_annotations(ctrl: Controller) -> None:
     """
     This test checks that fsbase support in annotations is working properly.
@@ -340,7 +330,7 @@ async def test_context_disasm_fsbase_annotations(ctrl: Controller) -> None:
     Between compilations and between x86 vs x86_64, the exact instruction changes, but matches a regex pattern.
 
     """
-    await launch_to(ctrl, ONE_GADGET_BINARY, "break_here")
+    await launch_to(ctrl, bins.onegadget, "break_here")
 
     # In view, there should now be the fs/gs memory reference
     output = (await ctrl.execute_and_capture("context disasm")).split("\n")
@@ -355,9 +345,6 @@ async def test_context_disasm_fsbase_annotations(ctrl: Controller) -> None:
     assert found
 
 
-LONG_FUNCTION_X64_BINARY = get_binary("long_function.x86-64.out")
-
-
 async def test_context_disasm_call_instruction_split(ctrl: Controller) -> None:
     """
     This checks for the following scenario:
@@ -366,7 +353,7 @@ async def test_context_disasm_call_instruction_split(ctrl: Controller) -> None:
     """
     import pwndbg.color
 
-    await ctrl.launch(LONG_FUNCTION_X64_BINARY)
+    await ctrl.launch(bins.long_function)
 
     # Call ctx so instructions get disassembled and cached
     await ctrl.execute("ctx")
@@ -400,7 +387,7 @@ async def test_context_disasm_call_instruction_split(ctrl: Controller) -> None:
 
 
 async def test_context_hide_sections(ctrl: Controller) -> None:
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     # Disable one section
     out = await ctrl.execute_and_capture("context")
@@ -464,7 +451,7 @@ async def test_context_all_sections_flag(ctrl: Controller) -> None:
     """
     Tests that context -a/--all shows all sections regardless of context-sections config
     """
-    await launch_to(ctrl, CONTEXT_ARGS_BINARY, "main")
+    await launch_to(ctrl, bins.context_args, "main")
 
     # First, set context-sections to only regs
     await ctrl.execute("set context-sections regs")
@@ -496,7 +483,7 @@ async def test_context_all_sections_flag(ctrl: Controller) -> None:
 async def test_context_history_prev_next(ctrl: Controller) -> None:
     import pwndbg
 
-    await ctrl.launch(LONG_FUNCTION_X64_BINARY)
+    await ctrl.launch(bins.long_function)
 
     # Add two context outputs to the history
     first_ctx = await ctrl.execute_and_capture("ctx")
@@ -556,7 +543,7 @@ async def test_context_history_prev_next(ctrl: Controller) -> None:
 async def test_context_history_search(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 
@@ -606,7 +593,7 @@ async def test_context_history_search(ctrl: Controller) -> None:
 async def test_context_output_redirection(ctrl: Controller) -> None:
     import pwndbg.commands.context
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Test CallOutput redirection
     def receive_output(output):
@@ -640,7 +627,7 @@ async def test_stack_variable_names_from_dwarf(ctrl: Controller) -> None:
     import pwndbg.dbg_mod
 
     # Launch directly to inner_function where the variables are
-    await launch_to(ctrl, STACK_VARS_BINARY, "inner_function")
+    await launch_to(ctrl, bins.stack_vars, "inner_function")
 
     # Test direct API: pwndbg.aglib.stack.get_stack_var_name()
     # Get addresses of local variables
@@ -671,7 +658,7 @@ async def test_regs_command_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     """
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     sp_name = pwndbg.aglib.regs.current.stack
     pc_name = pwndbg.aglib.regs.current.pc
@@ -705,7 +692,7 @@ async def test_cli_fixup_resolves_sp_pc_aliases(ctrl: Controller) -> None:
     """
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     sp_name = pwndbg.aglib.regs.current.stack
     pc_name = pwndbg.aglib.regs.current.pc
@@ -731,7 +718,7 @@ async def test_regs_flags_register_pretty_printed(ctrl: Controller) -> None:
     """
     import pwndbg.aglib
 
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     pwndbg.aglib.regs.write_reg("eflags", 0x246)
     out = await ctrl.execute_and_capture("regs eflags")
@@ -744,7 +731,7 @@ async def test_regs_vector_register(ctrl: Controller) -> None:
     """
     Test for `regs xmm0`
     """
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     xmm = await ctrl.execute_and_capture("regs xmm0")
     ymm = await ctrl.execute_and_capture("regs YMM0")

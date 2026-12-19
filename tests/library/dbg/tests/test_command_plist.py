@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import re
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import get_expr
-
-LINKED_LISTS_BINARY = get_binary("linked-lists.native.out")
 
 
 async def startup(ctrl: Controller):
-    await ctrl.launch(LINKED_LISTS_BINARY)
+    await ctrl.launch(bins.linked_lists)
 
     break_at_sym("break_here")
     await ctrl.cont()
