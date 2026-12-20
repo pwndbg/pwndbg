@@ -31,7 +31,7 @@ parametrize_glibc_versions_mp = glibc_version_params(
     _HEAP_MALLOC_CHUNK_BINARIES, {"2.42": _MP_HEURISTIC_242}
 )
 
-ADDR_RE = re.compile(r"\bAddr: (0x[0-9a-f]+)\b")
+ADDR_RE = re.compile(r"\bAddr:\s+(0x[0-9a-f]+)\b")
 
 
 def extract_chunk_addrs(output: str) -> list[int]:
@@ -149,13 +149,13 @@ async def test_heap_command_compact_output(ctrl: Controller, binary: Path) -> No
     assert "Allocated chunk" in lines[0]
     assert "Addr: " in lines[0]
     assert "Data: " in lines[0]
-    assert "Size: " in lines[0]
-    assert "Flags: " in lines[0]
+    assert "size: " in lines[0]
+    assert "flags: " in lines[0]
 
 
 @parametrize_glibc_versions
 @pwndbg_test
-async def test_heap_command_verbose_pointer_width(ctrl: Controller, binary: Path) -> None:
+async def test_heap_command_columns_aligned(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
     from pwndbg import color
 
@@ -163,12 +163,14 @@ async def test_heap_command_verbose_pointer_width(ctrl: Controller, binary: Path
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
 
-    output = color.strip(await ctrl.execute_and_capture("heap allocated_chunk -v --count 3"))
+    output = color.strip(await ctrl.execute_and_capture("heap allocated_chunk --count 5"))
     lines = output.splitlines()
-    assert len(lines) == 3
-    for line in lines:
-        for field in ("Addr", "Data", "fd", "bk", "fd_nextsize", "bk_nextsize"):
-            assert re.search(rf"\b{field}: 0x[0-9a-f]{{16}}\b", line), line
+    assert len(lines) == 5
+
+    # The Addr, size and flags columns must start at the same offset on every
+    # line, whether the chunk is free or allocated.
+    for column in ("Addr: ", "size: ", "flags: "):
+        assert len({line.index(column) for line in lines}) == 1, output
 
 
 @parametrize_glibc_versions
