@@ -1,10 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 def inferior_args() -> list[str]:
@@ -19,7 +16,6 @@ def inferior_args() -> list[str]:
     return args
 
 
-@pwndbg_test
 async def test_launch_uses_configured_args(ctrl: Controller) -> None:
     """
     Launching without arguments uses the ones configured in the debugger
@@ -33,11 +29,10 @@ async def test_launch_uses_configured_args(ctrl: Controller) -> None:
     else:
         await ctrl.execute("settings set -- target.run-args foo bar")
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
     assert inferior_args() == ["foo", "bar"]
 
 
-@pwndbg_test
 async def test_launch_saves_args(ctrl: Controller) -> None:
     """
     Launching with arguments saves them for subsequent runs
@@ -45,7 +40,7 @@ async def test_launch_saves_args(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.dbg_mod import DebuggerType
 
-    await ctrl.launch(REFERENCE_BINARY, args=["foo", "bar"])
+    await ctrl.launch(bins.reference_binary, args=["foo", "bar"])
     assert inferior_args() == ["foo", "bar"]
 
     if pwndbg.dbg.name() == DebuggerType.GDB:

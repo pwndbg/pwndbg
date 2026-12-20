@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-import gdb
 import pytest
 
-import pwndbg.color
+from ....buildsystem.qemu_recipes import QemuArch
+from ....host import Controller
+from .. import QemuLauncher
+from . import context_disasm
 
 # Zig requires the start symbol to be __start instead of _start for MIPS
 MIPS_PREAMBLE = """
@@ -42,7 +44,9 @@ end:
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_delay_slot(qemu_assembly_run, arch):
+async def test_mips32_delay_slot(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     MIPS has delay slots, meaning that when a branch is encountered, they is a "delay" in the branch taking effect.
     The next instruction sequentially in memory is always executed, and then the result of the branch is applied.
@@ -51,10 +55,9 @@ def test_mips32_delay_slot(qemu_assembly_run, arch):
 
     This test makes sure that looking forwards, we determine branch slots directly, and after moving passed them, they stay intact.
     """
-    qemu_assembly_run(MIPS_DELAY_SLOT, arch)
+    await qemu_assembly_run(ctrl, MIPS_DELAY_SLOT, arch)
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -76,10 +79,9 @@ def test_mips32_delay_slot(qemu_assembly_run, arch):
     assert dis == expected
 
     # Now, ensure the delay slot is kept intact when we step past it
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    after_step = gdb.execute("context disasm", to_string=True)
-    after_step = pwndbg.color.strip(after_step)
+    after_step = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -116,14 +118,15 @@ end:
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_bnez_instruction(qemu_assembly_run, arch):
+async def test_mips32_bnez_instruction(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     Test that conditional branches work, with and without emulation.
     """
-    qemu_assembly_run(MIPS_BNEZ, arch)
+    await qemu_assembly_run(ctrl, MIPS_BNEZ, arch)
 
-    dis_1 = gdb.execute("context disasm", to_string=True)
-    dis_1 = pwndbg.color.strip(dis_1)
+    dis_1 = await context_disasm(ctrl)
 
     expected_1 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -144,9 +147,8 @@ def test_mips32_bnez_instruction(qemu_assembly_run, arch):
 
     assert dis_1 == expected_1
 
-    gdb.execute("set emulate off")
-    no_emulate_dis_2 = gdb.execute("context disasm", to_string=True)
-    no_emulate_dis_2 = pwndbg.color.strip(no_emulate_dis_2)
+    await ctrl.execute("set emulate off")
+    no_emulate_dis_2 = await context_disasm(ctrl)
 
     # Without emulation, we cannot determine whether or not we take the branch yet
     # So the disasm output should just contain the instructions linearly in memory
@@ -170,10 +172,9 @@ def test_mips32_bnez_instruction(qemu_assembly_run, arch):
     assert no_emulate_dis_2 == expected_2
 
     # Once we are on the instruction, the branch target should be manually determined
-    gdb.execute("si")
+    await ctrl.execute("si")
 
-    no_emulate_dis_3 = gdb.execute("context disasm", to_string=True)
-    no_emulate_dis_3 = pwndbg.color.strip(no_emulate_dis_3)
+    no_emulate_dis_3 = await context_disasm(ctrl)
 
     expected_3 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -212,17 +213,18 @@ end:
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_call_instruction(qemu_assembly_run, arch):
+async def test_mips32_call_instruction(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     Ensure that MIPS "branch-and-link" instructions like "JAL" do not get unrolled, and have splits in disassembly correctly.
 
     There's a bug in Capstone which doesn't consider JAL a jump-like/call instruction, so we have to manually add the jump group.
     See: https://github.com/capstone-engine/capstone/issues/2448
     """
-    qemu_assembly_run(MIPS_CALL, arch)
+    await qemu_assembly_run(ctrl, MIPS_CALL, arch)
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -247,12 +249,11 @@ def test_mips32_call_instruction(qemu_assembly_run, arch):
     assert dis == expected
 
     # Step to "end"
-    gdb.execute("ni", to_string=True)
-    gdb.execute("si", to_string=True)
-    gdb.execute("si", to_string=True)
+    await ctrl.execute_and_capture("ni")
+    await ctrl.execute_and_capture("si")
+    await ctrl.execute_and_capture("si")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -296,16 +297,17 @@ value3: .byte 0
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_store_instruction(qemu_assembly_run, arch):
+async def test_mips32_store_instruction(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     Ensure all store instructions are annotated correctly.
 
     The assembly is very specific - note the .data section and the size of the variables.
     """
-    qemu_assembly_run(MIPS_STORE_INSTRUCTIONS, arch)
+    await qemu_assembly_run(ctrl, MIPS_STORE_INSTRUCTIONS, arch)
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -367,7 +369,9 @@ value3: .byte 0
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_load_instructions(qemu_assembly_run, arch):
+async def test_mips32_load_instructions(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     This test ensures our logic for load instructions - including sign-extension - is working correctly.
 
@@ -375,13 +379,12 @@ def test_mips32_load_instructions(qemu_assembly_run, arch):
 
     The signed reads should signed extend from the read size to 32-bits.
     """
-    qemu_assembly_run(MIPS_LOAD_INSTRUCTIONS, arch)
+    await qemu_assembly_run(ctrl, MIPS_LOAD_INSTRUCTIONS, arch)
 
-    gdb.execute("b loads")
-    gdb.execute("c")
+    await ctrl.execute("b loads")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -422,11 +425,12 @@ srlv $t3, $t8, $t5
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_binary_operations(qemu_assembly_run, arch):
-    qemu_assembly_run(MIPS_BINARY_OPERATIONS, arch)
+async def test_mips32_binary_operations(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
+    await qemu_assembly_run(ctrl, MIPS_BINARY_OPERATIONS, arch)
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -473,14 +477,15 @@ end:
 
 
 @pytest.mark.parametrize("arch", ["mips32", "mipsel32"])
-def test_mips32_multiple_branches_followed(qemu_assembly_run, arch):
+async def test_mips32_multiple_branches_followed(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher, arch: QemuArch
+) -> None:
     """
     Ensure that emulation is setup correctly so as to follow multiple branches - bugs in how we handle delay slots and disable the emulator might break this.
     """
-    qemu_assembly_run(MIPS_JUMPS, arch)
+    await qemu_assembly_run(ctrl, MIPS_JUMPS, arch)
 
-    dis_0 = gdb.execute("context disasm", to_string=True)
-    dis_0 = pwndbg.color.strip(dis_0)
+    dis_0 = await context_disasm(ctrl)
 
     expected_0 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -504,11 +509,10 @@ def test_mips32_multiple_branches_followed(qemu_assembly_run, arch):
 
     assert dis_0 == expected_0
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis_1 = gdb.execute("context disasm", to_string=True)
-    dis_1 = pwndbg.color.strip(dis_1)
+    dis_1 = await context_disasm(ctrl)
 
     expected_1 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -532,11 +536,10 @@ def test_mips32_multiple_branches_followed(qemu_assembly_run, arch):
 
     assert dis_1 == expected_1
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis_2 = gdb.execute("context disasm", to_string=True)
-    dis_2 = pwndbg.color.strip(dis_2)
+    dis_2 = await context_disasm(ctrl)
 
     expected_2 = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"

@@ -1,22 +1,18 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-EXITHANDLERS_BINARY = get_binary("exithandlers.native.out")
 
 
-@pwndbg_test
 async def test_command_exithandlers(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol
     import pwndbg.aglib.vmmap
 
-    await ctrl.launch(EXITHANDLERS_BINARY)
-    await launch_to(ctrl, EXITHANDLERS_BINARY, "main")
+    await ctrl.launch(bins.exithandlers)
+    await launch_to(ctrl, bins.exithandlers, "main")
     out = await ctrl.execute_and_capture("exithandlers")
     assert "No tls_dtor handlers registered." in out
     assert "No __exit_funcs handlers registered." not in out

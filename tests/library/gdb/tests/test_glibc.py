@@ -1,36 +1,34 @@
 from __future__ import annotations
 
-import os
 import shutil
-import tempfile
+from pathlib import Path
 
-import gdb
 import pytest
 
-import pwndbg.libc
-import pwndbg.libc.glibc
-
-from . import get_binary
-
-# We used the same binary as heap tests since it will use libc, and many functions are mainly for debugging the heap
-HEAP_MALLOC_CHUNK = get_binary("heap_malloc_chunk.native.out")
+from ....buildsystem import bins
+from ....host import Controller
+from . import require_loader
 
 
 @pytest.mark.parametrize(
     "have_debugging_information", [True, False], ids=["does-not-have-(*)", "have-(*)"]
 )
-def test_finding_glibc_filepath(start_binary, have_debugging_information):
-    # Check if we can find the libc if nothing special happens
+async def test_finding_glibc_filepath(
+    ctrl: Controller, have_debugging_information: bool, tmp_path: Path
+) -> None:
+    import pwndbg.libc
+
+    # Reuse the heap test program because it dynamically links against libc.
+    loader = require_loader(bins.heap_malloc_chunk)
     if not have_debugging_information:
         # Make sure the (*) in the output of `info sharedlibrary` won't affect the result
-        gdb.execute("set debug-file-directory")
-        gdb.execute("set debuginfod enabled off")
+        await ctrl.disable_debuginfod()
 
-    start_binary(HEAP_MALLOC_CHUNK)
-    gdb.execute("break break_here")
-    gdb.execute("continue")
+    await ctrl.launch(bins.heap_malloc_chunk)
+    await ctrl.execute("break break_here")
+    await ctrl.cont()
     if not have_debugging_information:
-        assert "(*)" in gdb.execute("info sharedlibrary", to_string=True)
+        assert "(*)" in await ctrl.execute_and_capture("info sharedlibrary")
 
     libc_path = pwndbg.libc.filepath()
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
@@ -39,52 +37,55 @@ def test_finding_glibc_filepath(start_binary, have_debugging_information):
     # Create 3 copies of the libc with the filenames: libc-2.36.so, libc6_2.36-0ubuntu4_amd64.so, libc.so
     # Note: The version in the above filename doesn't matter, just some tests for the common libc names we might use with LD_PRELOAD
     test_libc_names = ["libc-2.36.so", "libc6_2.36-0ubuntu4_amd64.so", "libc.so"]
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        for test_libc_name in test_libc_names:
-            test_libc_path = os.path.join(tmp_dir, test_libc_name)
-            shutil.copy(libc_path, test_libc_path)
-            gdb.execute(f"set environment LD_PRELOAD={test_libc_path}")
-            start_binary(HEAP_MALLOC_CHUNK)
-            gdb.execute("break break_here")
-            gdb.execute("continue")
-            # Check if we can find the libc loaded by LD_PRELOAD
-            if not have_debugging_information:
-                assert "(*)" in gdb.execute("info sharedlibrary", to_string=True)
-            assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
-            assert str(pwndbg.libc.filepath()) == test_libc_path
 
-        # Unfortunatly, if we used LD_PRELOAD to load libc, we might cannot find the libc's filename
-        # In this case, the "unknown" libc implementation will be returned and the ld mapping will
-        # be returned instead of the libc one.
-        test_libc_path = os.path.join(tmp_dir, "a_weird_name_that_does_not_look_like_a_1ibc.so")
+    for test_libc_name in test_libc_names:
+        test_libc_path = tmp_path / test_libc_name
         shutil.copy(libc_path, test_libc_path)
-        gdb.execute(f"set environment LD_PRELOAD={test_libc_path}")
-        start_binary(HEAP_MALLOC_CHUNK)
-        gdb.execute("break break_here")
-        gdb.execute("continue")
+        await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
+        await ctrl.execute("break break_here")
+        await ctrl.cont()
+        # Check if we can find the libc loaded by LD_PRELOAD
+        if not have_debugging_information:
+            assert "(*)" in await ctrl.execute_and_capture("info sharedlibrary")
+        assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
+        assert pwndbg.libc.filepath() == test_libc_path
 
-        assert pwndbg.libc.which() == pwndbg.libc.LibcType.UNKNOWN
-        assert pwndbg.libc.filepath().name == "ld-linux-x86-64.so.2"
+    # Unfortunatly, if we used LD_PRELOAD to load libc, we might cannot find the libc's filename
+    # In this case, the "unknown" libc implementation will be returned and the ld mapping will
+    # be returned instead of the libc one.
+    test_libc_path = tmp_path / "a_weird_name_that_does_not_look_like_a_1ibc.so"
+    shutil.copy(libc_path, test_libc_path)
+    await ctrl.launch(bins.heap_malloc_chunk, env={"LD_PRELOAD": str(test_libc_path)})
+    await ctrl.execute("break break_here")
+    await ctrl.cont()
+
+    assert pwndbg.libc.which() == pwndbg.libc.LibcType.UNKNOWN
+    fallback = pwndbg.libc.filepath()
+    assert fallback is not None
+    assert fallback.name == loader.name
 
 
-def test_set_glibc_version(start_binary):
+async def test_set_glibc_version(ctrl: Controller) -> None:
+    import pwndbg.libc
+
     # Needed for glibc.version() as it requires an alive process.
-    start_binary(HEAP_MALLOC_CHUNK)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.heap_malloc_chunk)
 
     # Make sure glibc is loaded.
-    gdb.execute("break main")
-    gdb.execute("continue")
+    await ctrl.execute("break main")
+    await ctrl.cont()
 
     assert pwndbg.libc.which() == pwndbg.libc.LibcType.GLIBC
 
     errmsg = "Invalid GLIBC version:"
-    err = gdb.execute("set glibc 2.31a", to_string=True)
+    err = await ctrl.execute_and_capture("set glibc 2.31a")
     assert err.startswith(errmsg)
 
-    err = gdb.execute("set glibc 2.31", to_string=True)
+    err = await ctrl.execute_and_capture("set glibc 2.31")
     assert err == ""
     assert pwndbg.libc.version() == (2, 31)
 
-    err = gdb.execute("set glibc 2.34", to_string=True)
+    err = await ctrl.execute_and_capture("set glibc 2.34")
     assert err == ""
     assert pwndbg.libc.version() == (2, 34)

@@ -6,13 +6,10 @@ import tempfile
 import threading
 import time
 
-import gdb
 import pytest
 
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
-USE_FDS_BINARY = get_binary("use-fds.native.out")
+from ....buildsystem import bins
+from ....host import Controller
 
 
 class TCPServerThread(threading.Thread):
@@ -29,11 +26,11 @@ class TCPServerThread(threading.Thread):
         self.sock.listen(1)
         self.stop_event = threading.Event()
 
-    def stop(self):
+    def stop(self) -> None:
         self.stop_event.set()
         self.sock.close()
 
-    def run(self):
+    def run(self) -> None:
         try:
             # Accept one conn and wait for stop event
             conn, addr = self.sock.accept()
@@ -52,12 +49,12 @@ class UDPServerThread(threading.Thread):
         except OSError:
             pytest.skip(f"Could not bind UDP to {ip}:{port}.")
         self.port = self.sock.getsockname()[1]
-        self.received_data = None
+        self.received_data: bytes | None = None
 
-    def stop(self):
+    def stop(self) -> None:
         self.sock.close()
 
-    def run(self):
+    def run(self) -> None:
         try:
             # Wait for data with timeout
             self.sock.settimeout(1)
@@ -69,11 +66,12 @@ class UDPServerThread(threading.Thread):
             pass
 
 
-def test_hijack_fd_file_redirection(start_binary):
+async def test_hijack_fd_file_redirection(ctrl: Controller) -> None:
     """
     Test hijack_fd command with file redirection
     """
-    start_binary(REFERENCE_BINARY)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
     # Create a temporary file for testing
     with tempfile.NamedTemporaryFile(mode="w", delete=False) as temp_file:
@@ -82,14 +80,14 @@ def test_hijack_fd_file_redirection(start_binary):
 
     try:
         # Run until break_here
-        gdb.execute("xuntil &break_here")
+        await ctrl.execute("xuntil &break_here")
 
         # Hijack stdout (fd 1) to point to our temporary file
-        result = gdb.execute(f"hijack-fd 1 {temp_file_path}", to_string=True)
+        result = await ctrl.execute_and_capture(f"hijack-fd 1 {temp_file_path}")
         assert "Operation succeeded" in result
 
         # Actually write to the hijacked file descriptor to validate it works
-        gdb.execute(
+        await ctrl.execute(
             'call ((signed long(*)(int, const void*, unsigned long))write)(1, "hello\\n", 6)'
         )
 
@@ -99,7 +97,7 @@ def test_hijack_fd_file_redirection(start_binary):
             assert "hello" in content
 
         # Verify the file descriptor change using procinfo
-        final_procinfo = gdb.execute("procinfo", to_string=True)
+        final_procinfo = await ctrl.execute_and_capture("procinfo")
 
         # Check that fd[1] now points to our temporary file
         assert temp_file_path in final_procinfo
@@ -111,7 +109,7 @@ def test_hijack_fd_file_redirection(start_binary):
 
 
 @pytest.mark.parametrize("ip_connect", ["127.0.0.1", "::1"])
-def test_hijack_fd_socket_redirection(start_binary, ip_connect):
+async def test_hijack_fd_socket_redirection(ctrl: Controller, ip_connect: str) -> None:
     """
     Test hijack_fd command with TCP socket redirection (IPv4 and IPv6)
     """
@@ -120,9 +118,10 @@ def test_hijack_fd_socket_redirection(start_binary, ip_connect):
     server.start()
 
     try:
-        start_binary(REFERENCE_BINARY)
+        await ctrl.disable_debuginfod()
+        await ctrl.launch(bins.reference_binary)
 
-        gdb.execute("xuntil break_here")
+        await ctrl.execute("xuntil break_here")
 
         # Use URI style for IPv6, plain for IPv4
         if ":" in ip_connect:
@@ -130,11 +129,11 @@ def test_hijack_fd_socket_redirection(start_binary, ip_connect):
         else:
             uri = f"{ip_connect}:{server.port}"
 
-        result = gdb.execute(f"hijack-fd 2 {uri}", to_string=True)
+        result = await ctrl.execute_and_capture(f"hijack-fd 2 {uri}")
         assert "Operation succeeded" in result
 
         # Verify the file descriptor change using procinfo
-        final_procinfo = gdb.execute("procinfo", to_string=True)
+        final_procinfo = await ctrl.execute_and_capture("procinfo")
 
         # Check that fd[2] now shows a socket connection
         if ":" in ip_connect:
@@ -147,7 +146,7 @@ def test_hijack_fd_socket_redirection(start_binary, ip_connect):
         server.join(timeout=2)  # Wait for thread to finish
 
 
-def test_hijack_fd_udp_socket_redirection(start_binary):
+async def test_hijack_fd_udp_socket_redirection(ctrl: Controller) -> None:
     """
     Test hijack_fd command with UDP socket redirection
     """
@@ -156,16 +155,17 @@ def test_hijack_fd_udp_socket_redirection(start_binary):
     server.start()
 
     try:
-        start_binary(REFERENCE_BINARY)
+        await ctrl.disable_debuginfod()
+        await ctrl.launch(bins.reference_binary)
 
-        gdb.execute("xuntil break_here")
+        await ctrl.execute("xuntil break_here")
 
         # Hijack stderr (fd 2) to point to our UDP socket
-        result = gdb.execute(f"hijack-fd 2 udp://127.0.0.1:{server.port}", to_string=True)
+        result = await ctrl.execute_and_capture(f"hijack-fd 2 udp://127.0.0.1:{server.port}")
         assert "Operation succeeded" in result
 
         # Verify the file descriptor change using procinfo
-        final_procinfo = gdb.execute("procinfo", to_string=True)
+        final_procinfo = await ctrl.execute_and_capture("procinfo")
 
         # Check that fd[2] is now a socket (UDP sockets may not show IP:port in procinfo)
         # The important thing is that it's a socket, not the original stderr
@@ -188,35 +188,37 @@ def test_hijack_fd_udp_socket_redirection(start_binary):
         server.join(timeout=2)  # Wait for thread to finish
 
 
-def test_hijack_fd_invalid_fd(start_binary):
+async def test_hijack_fd_invalid_fd(ctrl: Controller) -> None:
     """
     Test hijack_fd command with invalid file descriptor
     """
-    start_binary(REFERENCE_BINARY)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
     # Run until break_here
-    gdb.execute("xuntil break_here")
+    await ctrl.execute("xuntil break_here")
 
     # Try to hijack an invalid file descriptor (negative number)
-    result = gdb.execute("hijack-fd -1 /dev/null", to_string=True)
+    result = await ctrl.execute_and_capture("hijack-fd -1 /dev/null")
     # The command should execute but may not work as expected
     # We verify it doesn't crash and returns some response
     assert result is not None
 
 
-def test_hijack_fd_nonexistent_file(start_binary):
+async def test_hijack_fd_nonexistent_file(ctrl: Controller) -> None:
     """
     Test hijack_fd command with nonexistent file
     """
-    start_binary(REFERENCE_BINARY)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
-    gdb.execute("xuntil break_here")
+    await ctrl.execute("xuntil break_here")
 
     # Use a path that can be created without root permissions
     test_file_path = "/tmp/nonexistent_test_file"
 
     # Try to hijack to a nonexistent file
-    result = gdb.execute(f"hijack-fd 1 {test_file_path}", to_string=True)
+    result = await ctrl.execute_and_capture(f"hijack-fd 1 {test_file_path}")
     # The command should succeed in creating the file descriptor,
     # even if the file doesn't exist initially
     assert "Operation succeeded" in result
@@ -229,53 +231,57 @@ def test_hijack_fd_nonexistent_file(start_binary):
         os.unlink(test_file_path)
 
 
-def test_hijack_fd_invalid_socket_address(start_binary):
+async def test_hijack_fd_invalid_socket_address(ctrl: Controller) -> None:
     """
     Test hijack_fd command with invalid socket address
     """
-    start_binary(REFERENCE_BINARY)
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
-    gdb.execute("xuntil break_here")
+    await ctrl.execute("xuntil break_here")
 
     # Try to hijack to an invalid socket address
-    result = gdb.execute("hijack-fd 2 invalid://address:port", to_string=True)
+    result = await ctrl.execute_and_capture("hijack-fd 2 invalid://address:port")
     # The command should handle the error gracefully
     # We verify it doesn't crash the debugger and returns some response
     assert result is not None
 
 
-def test_hijack_fd_before_binary_start():
+async def test_hijack_fd_before_binary_start(ctrl: Controller) -> None:
     """
     Test hijack_fd command before binary is started
     """
     # Try to use hijack_fd before starting any binary
-    result = gdb.execute("hijack-fd 1 /dev/null", to_string=True)
+    result = await ctrl.execute_and_capture("hijack-fd 1 /dev/null")
     assert "The program is not being run" in result
 
 
-def test_hijack_fd_help():
+async def test_hijack_fd_help(ctrl: Controller) -> None:
     """
     Test hijack_fd command help
     """
-    result = gdb.execute("hijack-fd --help", to_string=True)
+    result = await ctrl.execute_and_capture("hijack-fd --help")
     assert "usage: hijack-fd" in result
     assert "Replace a file descriptor" in result
     assert "fdnum" in result
     assert "newfile" in result
 
 
-def test_hijack_fd_with_use_fds_binary(start_binary):
+async def test_hijack_fd_with_use_fds_binary(ctrl: Controller) -> None:
     """
     Test hijack_fd command with the use-fds binary which opens a file
     """
-    start_binary(USE_FDS_BINARY)
+    import gdb
+
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.use_fds)
 
     # Run until main
-    gdb.execute("start")
+    await ctrl.execute("start")
 
     # Stop after the open() call
-    gdb.execute("nextcall")
-    gdb.execute("nextcall")
+    await ctrl.execute("nextcall")
+    await ctrl.execute("nextcall")
 
     # Get the file descriptor number
     fd_var = gdb.newest_frame().read_var("fd")
@@ -288,11 +294,11 @@ def test_hijack_fd_with_use_fds_binary(start_binary):
 
     try:
         # Hijack the opened file descriptor to our temporary file
-        result = gdb.execute(f"hijack-fd {fd_num} {temp_file_path}", to_string=True)
+        result = await ctrl.execute_and_capture(f"hijack-fd {fd_num} {temp_file_path}")
         assert "Operation succeeded" in result
 
         # Verify the file descriptor change using procinfo
-        final_procinfo = gdb.execute("procinfo", to_string=True)
+        final_procinfo = await ctrl.execute_and_capture("procinfo")
 
         # Check that the hijacked fd now points to our temporary file
         assert temp_file_path in final_procinfo

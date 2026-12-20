@@ -4,12 +4,9 @@ import cProfile
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-KERNEL_LIST_BINARY = get_binary("kernel_list.native.out")
 
 
 @pytest.mark.parametrize(
@@ -20,7 +17,6 @@ KERNEL_LIST_BINARY = get_binary("kernel_list.native.out")
     ],
     ids=["link-first", "link-after-value"],
 )
-@pwndbg_test
 async def test_kernel_list_traversal(
     ctrl: Controller, head_name: str, typename: str, entries_name: str
 ) -> None:
@@ -28,7 +24,7 @@ async def test_kernel_list_traversal(
     import pwndbg.aglib.typeinfo
     from pwndbg.aglib.kernel.macros import for_each_entry
 
-    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    await launch_to(ctrl, bins.kernel_list, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     head = frame.evaluate_expression(head_name)
@@ -49,12 +45,11 @@ async def test_kernel_list_traversal(
         assert load_calls == [1]
 
 
-@pwndbg_test
 async def test_kernel_list_empty_needs_no_metadata(ctrl: Controller) -> None:
     import pwndbg
     from pwndbg.aglib.kernel.macros import for_each_entry
 
-    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    await launch_to(ctrl, bins.kernel_list, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     head = frame.evaluate_expression("empty_head")
@@ -69,7 +64,6 @@ async def test_kernel_list_empty_needs_no_metadata(ctrl: Controller) -> None:
     ],
     ids=["type", "field"],
 )
-@pwndbg_test
 async def test_kernel_list_missing_metadata(
     ctrl: Controller, typename: str, field: str, message: str
 ) -> None:
@@ -77,7 +71,7 @@ async def test_kernel_list_missing_metadata(
     from pwndbg.aglib.kernel.macros import for_each_entry
     from pwndbg.dbg_mod import DebuggerError
 
-    await launch_to(ctrl, KERNEL_LIST_BINARY, "break_here")
+    await launch_to(ctrl, bins.kernel_list, "break_here")
     frame = pwndbg.dbg.selected_frame()
     assert frame is not None
     entries = for_each_entry(frame.evaluate_expression("offset_head"), typename, field)

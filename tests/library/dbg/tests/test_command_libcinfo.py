@@ -1,19 +1,15 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
-@pwndbg_test
 async def test_command_libcinfo(ctrl: Controller) -> None:
     """
     Tests the libcinfo command
     """
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     result = await ctrl.execute_and_capture("libcinfo")
     assert result.splitlines()[0] == "libc: unknown"

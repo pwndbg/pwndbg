@@ -2,14 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-PKU_BINARY = get_binary("pku.x86-64.out")
 
 
-@pwndbg_test
 async def test_pku(ctrl: Controller) -> None:
     """
     Test that PKU-related memory access violations are properly reported.
@@ -24,7 +20,7 @@ async def test_pku(ctrl: Controller) -> None:
     except FileNotFoundError:
         pytest.skip("Cannot determine PKU support (/proc/cpuinfo not found)")
 
-    await ctrl.launch(PKU_BINARY)
+    await ctrl.launch(bins.pku)
     await ctrl.execute("set context-sections last_signal")
     await ctrl.cont()
     output = await ctrl.execute_and_capture("ctx")

@@ -160,6 +160,10 @@ class TestHost:
 
 
 class Controller:
+    async def load_binary(self, binary: Path) -> None:
+        """Load the executable and its symbols without starting the process."""
+        raise NotImplementedError()
+
     async def launch(
         self, binary: Path, args: list[str] = None, env: dict[str, str] = None
     ) -> None:

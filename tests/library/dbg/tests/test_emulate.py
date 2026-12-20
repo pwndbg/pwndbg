@@ -3,21 +3,16 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from collections.abc import Callable
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
-from . import pwndbg_test
-
-EMULATE_DISASM_BINARY = get_binary("emulate_disasm.x86-64.out")
-EMULATE_DISASM_LOOP_BINARY = get_binary("emulate_disasm_loop.x86-64.out")
 
 
-@pwndbg_test
 async def test_emulate_disasm(ctrl: Controller) -> None:
     """
     Tests emulate command and its caching behavior
     """
-    await ctrl.launch(EMULATE_DISASM_BINARY)
+    await ctrl.launch(bins.emulate_disasm)
 
     disasm_with_emu_0x400080 = [
         " ► 0x400080 <_start>    jmp    label                       <label>",
@@ -53,11 +48,10 @@ async def test_emulate_disasm(ctrl: Controller) -> None:
     compare_output_without_emu(disasm_without_emu_0x400080)
 
 
-@pwndbg_test
 async def test_emulate_disasm_loop(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(EMULATE_DISASM_LOOP_BINARY)
+    await ctrl.launch(bins.emulate_disasm_loop)
 
     disasm_with_emu_0x400080 = [
         " ► 0x400080 <_start>       movabs rsi, string                           RSI => 0x400094 (string) ◂— xor dword ptr [rdx], esi /* '12345' */",
@@ -106,17 +100,13 @@ def compare_output_without_emu(expected_output):
     assert nearpc(back_lines=5, total_lines=11, linear=True) == expected_output
 
 
-STEPSYSCALL_X64_BINARY = get_binary("stepsyscall.x86-64.out")
-
-
-@pwndbg_test
 async def test_backwards_disassemble_heuristic(ctrl: Controller) -> None:
     """
     This tests our capability of disassembling backwards in a variable length instruction set, where instruction alignment is not known ahead of time.
     """
     import pwndbg.aglib
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
 
     # Enable the heuristic
     await ctrl.execute_and_capture("set heuristic-backwards-disasm on")
@@ -147,7 +137,6 @@ async def test_backwards_disassemble_heuristic(ctrl: Controller) -> None:
     assert dis == expected
 
 
-@pwndbg_test
 async def test_backwards_linear_cache_populate_when_disassemble_from_pc(ctrl: Controller) -> None:
     """
     When disassembling from an arbitrary point, such as `nearpc random_address`, we don't want to
@@ -166,7 +155,7 @@ async def test_backwards_linear_cache_populate_when_disassemble_from_pc(ctrl: Co
     This is NOT testing the backwards disassembly itself. It is rather testing that the method of populating the linear cache works.
     """
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
 
     # This filling up caches, disassembling from PC
     dis = await ctrl.execute_and_capture("nearpc -n -t 11")
@@ -195,7 +184,6 @@ async def test_backwards_linear_cache_populate_when_disassemble_from_pc(ctrl: Co
     assert dis == expected
 
 
-@pwndbg_test
 async def test_backwards_linear_cache_misaligned_disasm(ctrl: Controller) -> None:
     """
     Testing same mechanism as previous test, but not disassembling from PC.
@@ -207,7 +195,7 @@ async def test_backwards_linear_cache_misaligned_disasm(ctrl: Controller) -> Non
     # Do not allow the disassembly section to run to populate the caches
     await ctrl.execute_and_capture("set context-sections ''")
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
 
     # Disassemble from misaligned address
     dis_0 = await ctrl.execute_and_capture("nearpc $rip-2 -t 11")
@@ -283,10 +271,6 @@ async def test_backwards_linear_cache_misaligned_disasm(ctrl: Controller) -> Non
     assert dis_2 == expected_2
 
 
-DOUBLE_RET_ROP_CHAIN_BINARY = get_binary("rop_duplicate_ret.x86-64.out")
-DOUBLE_RET_ROP_CHAIN_BINARY_VARIANT_2 = get_binary("rop_duplicate_ret_variant_2.x86-64.out")
-
-
 async def emulate_double_ret_chain_with_leadup_helper(
     ctrl: Controller, callback: Callable[[Controller], Awaitable[None]] | None
 ) -> None:
@@ -300,7 +284,7 @@ async def emulate_double_ret_chain_with_leadup_helper(
     # Do not allow the disassembly section to run to populate the caches automatically
     await ctrl.execute_and_capture("set context-sections ''")
 
-    await ctrl.launch(DOUBLE_RET_ROP_CHAIN_BINARY)
+    await ctrl.launch(bins.rop_duplicate_ret)
 
     break_at_sym("one_before_self_ret")
 
@@ -412,12 +396,10 @@ async def emulate_double_ret_chain_with_leadup_helper(
     assert dis_2 == expected_2
 
 
-@pwndbg_test
 async def test_emulate_double_ret_chain_with_leadup(ctrl: Controller) -> None:
     await emulate_double_ret_chain_with_leadup_helper(ctrl, None)
 
 
-@pwndbg_test
 async def test_emulate_double_ret_chain_with_leadup_intermediate_context_disasm(ctrl: Controller):
     """
     This checks that "context disasm" run multiple times during the same stop does not mess with the caches
@@ -432,7 +414,6 @@ async def test_emulate_double_ret_chain_with_leadup_intermediate_context_disasm(
     await emulate_double_ret_chain_with_leadup_helper(ctrl, ctx_disasm)
 
 
-@pwndbg_test
 async def test_emulate_double_ret_chain(ctrl: Controller) -> None:
     """
     Similar to the above test, except we go directly to the first ret (we don't know the instruction flow into it)
@@ -445,7 +426,7 @@ async def test_emulate_double_ret_chain(ctrl: Controller) -> None:
     # Do not allow the disassembly section to run to populate the caches automatically
     await ctrl.execute_and_capture("set context-sections ''")
 
-    await ctrl.launch(DOUBLE_RET_ROP_CHAIN_BINARY)
+    await ctrl.launch(bins.rop_duplicate_ret)
 
     break_at_sym("self_ret")
 
@@ -531,7 +512,6 @@ async def test_emulate_double_ret_chain(ctrl: Controller) -> None:
     assert dis_1 == expected_1
 
 
-@pwndbg_test
 async def test_emulate_double_ret_chain_variant_2(ctrl: Controller) -> None:
     """
     Even if the gadgets are multiple instructions long, we shouldn't backfill history incorrectly.
@@ -540,7 +520,7 @@ async def test_emulate_double_ret_chain_variant_2(ctrl: Controller) -> None:
     # Do not allow the disassembly section to run to populate the caches automatically
     await ctrl.execute_and_capture("set context-sections ''")
 
-    await ctrl.launch(DOUBLE_RET_ROP_CHAIN_BINARY_VARIANT_2)
+    await ctrl.launch(bins.rop_duplicate_ret_variant_2)
 
     break_at_sym("self_ret")
 
@@ -602,7 +582,6 @@ async def test_emulate_double_ret_chain_variant_2(ctrl: Controller) -> None:
     assert dis_1 == expected_1
 
 
-@pwndbg_test
 async def test_emulate_double_ret_chain_variant_2_dynamic_cache_test(ctrl: Controller) -> None:
     """
     Once we go back in history to "linear" instructions, don't allow it to go back to dynamic fetching.
@@ -611,7 +590,7 @@ async def test_emulate_double_ret_chain_variant_2_dynamic_cache_test(ctrl: Contr
 
     # Do not allow the disassembly section to run to populate the caches automatically
 
-    await ctrl.launch(DOUBLE_RET_ROP_CHAIN_BINARY_VARIANT_2)
+    await ctrl.launch(bins.rop_duplicate_ret_variant_2)
 
     await ctrl.execute_and_capture("set context-sections ''")
 
@@ -682,10 +661,6 @@ async def test_emulate_double_ret_chain_variant_2_dynamic_cache_test(ctrl: Contr
     assert dis_1 == expected_1
 
 
-NEXTRET_TO_DOUBLE_RET_BINARY = get_binary("nextret_to_double_ret_chain.x86-64.out")
-
-
-@pwndbg_test
 async def test_emulate_nextret_to_double_ret(ctrl: Controller) -> None:
     """
     Test caching works correctly on nextret (and it's family of commands) when ending on
@@ -696,7 +671,7 @@ async def test_emulate_nextret_to_double_ret(ctrl: Controller) -> None:
     disassembling backwards, we cannot go back to the "linked list" method (which a lookup might cause if not handled correctly).
     """
 
-    await ctrl.launch(NEXTRET_TO_DOUBLE_RET_BINARY)
+    await ctrl.launch(bins.nextret_to_double_ret_chain)
 
     # WORKAROUND FOR LLDB BUG: https://github.com/pwndbg/pwndbg/issues/4097
     # Need to step once so that nextret works

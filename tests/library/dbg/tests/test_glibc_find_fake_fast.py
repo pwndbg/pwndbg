@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
-from . import pwndbg_test
 
-_FIND_FAKE_FAST_BINARIES = glibc_version_binaries("heap_find_fake_fast")
+_FIND_FAKE_FAST_BINARIES = glibc_version_binaries(bins.heap_find_fake_fast)
 
 target_address = None
 
@@ -49,7 +49,6 @@ def check_no_results(result: str) -> None:
 
 
 @glibc_version_params(_FIND_FAKE_FAST_BINARIES)
-@pwndbg_test
 async def test_find_fake_fast_command(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap

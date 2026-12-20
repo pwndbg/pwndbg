@@ -3,31 +3,29 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import gdb
 import pytest
 
-from . import get_binary
-
-PIE_BINARY_WITH_PLT = "reference_bin_pie.native.out"
-NOPIE_BINARY_WITH_PLT = "reference_bin_nopie.native.out"
-NOPIE_I386_BINARY_WITH_PLT = "reference_bin_nopie.i386.out"
+from ....buildsystem import bins
+from ....host import Controller
+from . import require_loader
 
 
 @pytest.mark.parametrize(
-    "binary_name,is_pie", ((PIE_BINARY_WITH_PLT, True), (NOPIE_BINARY_WITH_PLT, False))
+    "binary,is_pie",
+    ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
+    ids=lambda value: value.name if isinstance(value, Path) else None,
 )
-def test_command_got_for_target_binary(binary_name, is_pie):
-    binary = get_binary(binary_name)
-    gdb.execute(f"file {binary}")
+async def test_command_got_for_target_binary(ctrl: Controller, binary: Path, is_pie: bool) -> None:
+    await ctrl.load_binary(binary)
 
-    out = gdb.execute("got", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got")).splitlines()
 
     assert out == ["got: The program is not being run."]
 
-    gdb.execute("break main")
-    gdb.execute("starti")
+    await ctrl.execute("break main")
+    await ctrl.execute("starti")
 
-    out = gdb.execute("got", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got")).splitlines()
 
     # TODO/FIXME: We need to verify the addresses are correct or not
 
@@ -47,10 +45,10 @@ def test_command_got_for_target_binary(binary_name, is_pie):
     line_puts = next((line for line in out if "puts" in line), "")
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", line_puts)
 
-    gdb.execute("continue")
+    await ctrl.cont()
 
     # After resolving symbols' addresses, .got and .got.plt are read-only
-    out = gdb.execute("got -r", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -r")).splitlines()
     assert len(out) >= 5
     assert out[0] == f"State of the GOT of {Path.cwd() / binary}:"
     assert re.match(
@@ -64,7 +62,7 @@ def test_command_got_for_target_binary(binary_name, is_pie):
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", line_puts)
 
     # Try filtering out entries with "puts"
-    out = gdb.execute("got -r puts", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -r puts")).splitlines()
     assert len(out) == 5
     assert out[0] == "Filtering by symbol name: puts"
     assert out[1] == ""
@@ -75,34 +73,31 @@ def test_command_got_for_target_binary(binary_name, is_pie):
 
 
 @pytest.mark.parametrize(
-    "binary_name", (NOPIE_BINARY_WITH_PLT, NOPIE_I386_BINARY_WITH_PLT), ids=["x86-64", "i386"]
+    "binary", (bins.reference_bin_nopie, bins.reference_bin_nopie_i386), ids=["x86-64", "i386"]
 )
-def test_command_got_for_target_binary_and_loaded_library(binary_name):
-    binary = get_binary(binary_name)
-    gdb.execute(f"file {binary}")
-
-    gdb.execute("break main")
-    try:
-        gdb.execute("starti")
-    except gdb.error:
-        pytest.skip("Test not supported on this platform.")
+async def test_command_got_for_target_binary_and_loaded_library(
+    ctrl: Controller, binary: Path
+) -> None:
+    loader = require_loader(binary).name
+    await ctrl.launch(binary)
+    await ctrl.execute("break main")
 
     # Before loading libc, we can't find .got.plt of libc
-    out = gdb.execute("got -p libc", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -p libc")).splitlines()
     assert len(out) == 6
     assert out[0] == "Filtering by lib/objfile path: libc"
     assert out[1] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[2] == ""
     assert out[3] == "No shared library matching the path filter found."
     assert out[4] == "Available shared libraries:"
-    assert out[5].endswith(("/ld-linux-x86-64.so.2", "/ld-linux.so.2"))
+    assert out[5].endswith(f"/{loader}")
 
-    gdb.execute("continue")
+    await ctrl.cont()
 
     # TODO/FIXME: We need to verify the addresses are correct or not
 
     # After loading libc, we can find .got.plt of libc
-    out = gdb.execute("got -p libc", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -p libc")).splitlines()
     assert out[0] == "Filtering by lib/objfile path: libc"
     assert out[1] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[2] == ""
@@ -111,6 +106,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[4],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     # The count may be 0 on Arch Linux: it has bind now in glibc
     assert got_entries_count >= 0
@@ -119,7 +115,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         assert re.match(r"\[0x[0-9a-f]+\] .* -> .*", out[5 + i])
 
     # Try showing read-only entries of libc also
-    out = gdb.execute("got -p libc -r", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -p libc -r")).splitlines()
     assert out[0] == "Filtering by lib/objfile path: libc"
     assert out[1] == ""
     assert re.match(r"State of the GOT of .*/libc.so.6:", out[2])
@@ -127,6 +123,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[3],
     )
+    assert m is not None
     assert int(m.group(1)) > got_entries_count  # We should have more entries now
     got_entries_count = int(m.group(1))
     assert len(out) == (4 + got_entries_count)
@@ -134,7 +131,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         assert re.match(r"\[0x[0-9a-f]+\] .* -> .*", out[4 + i])
 
     # Try filtering out libc's entries with "ABS"
-    out = gdb.execute("got -p libc ABS", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -p libc ABS")).splitlines()
     assert out[0] == "Filtering by lib/objfile path: libc"
     assert out[1] == "Filtering by symbol name: ABS"
     assert out[2] == "Filtering out read-only entries (display them with -r or --show-readonly)"
@@ -144,22 +141,24 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[5],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     assert len(out) == (6 + got_entries_count)
     for i in range(got_entries_count):
         assert re.match(r"\[0x[0-9a-f]+\] .*ABS.* -> .*", out[6 + i])
 
     # Try filtering out path with "l", which should match every library
-    # First should be ld-linux(-x86-64)?.so.2
-    out = gdb.execute("got -p l", to_string=True).splitlines()
+    # The loader appears first.
+    out = (await ctrl.execute_and_capture("got -p l")).splitlines()
     assert out[0] == "Filtering by lib/objfile path: l"
     assert out[1] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[2] == ""
-    assert re.match(r"State of the GOT of .*/ld-linux(-x86-64)?.so.2:", out[3])
+    assert re.match(rf"State of the GOT of .*/{re.escape(loader)}:", out[3])
     m = re.match(
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[4],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     for i in range(got_entries_count):
         assert re.match(r"\[0x[0-9a-f]+\] .* -> .*", out[5 + i])
@@ -172,6 +171,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[1],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     assert len(out) == (2 + got_entries_count)
     for i in range(got_entries_count):
@@ -179,7 +179,7 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
 
     # Check -a option list target binary's GOT also all loaded libraries' GOT
     # First should be target binary
-    out = gdb.execute("got -a", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -a")).splitlines()
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
     assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
@@ -187,12 +187,13 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
     assert out[4] == ""
     out = out[5:]
 
-    # Second should be ld-linux(-x86-64)?.so.2
-    assert re.match(r"State of the GOT of .*/ld-linux(-x86-64)?.so.2:", out[0])
+    # The loader appears second.
+    assert re.match(rf"State of the GOT of .*/{re.escape(loader)}:", out[0])
     m = re.match(
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[1],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     for i in range(got_entries_count):
         assert re.match(r"\[0x[0-9a-f]+\] .* -> .*", out[2 + i])
@@ -205,20 +206,21 @@ def test_command_got_for_target_binary_and_loaded_library(binary_name):
         r"GOT protection: (?:Partial|Full) RELRO \| Found (\d+) GOT entries passing the filter",
         out[1],
     )
+    assert m is not None
     got_entries_count = int(m.group(1))
     assert len(out) == (2 + got_entries_count)
     for i in range(got_entries_count):
         assert re.match(r"\[0x[0-9a-f]+\] .* -> .*", out[2 + i])
 
     # Check got -a -r puts can show the puts entry in target binary's GOT
-    out = gdb.execute("got -a -r puts", to_string=True).splitlines()
+    out = (await ctrl.execute_and_capture("got -a -r puts")).splitlines()
     assert out[0] == "Filtering by symbol name: puts"
     assert out[1] == ""
     assert out[2] == f"State of the GOT of {Path.cwd() / binary}:"
     assert out[3] == "GOT protection: Full RELRO | Found 1 GOT entries passing the filter"
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", out[4])
     assert out[5] == ""
-    assert re.match(r"State of the GOT of .*/ld-linux(-x86-64)?.so.2:", out[6])
+    assert re.match(rf"State of the GOT of .*/{re.escape(loader)}:", out[6])
     assert re.match(
         r"GOT protection: (?:Partial|Full) RELRO \| Found 0 GOT entries passing the filter", out[7]
     )

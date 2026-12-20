@@ -1,52 +1,49 @@
 from __future__ import annotations
 
-import gdb
-from pwnlib.util.cyclic import cyclic
-
-import pwndbg.aglib
-import pwndbg.aglib.memory
-
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
+from ....buildsystem import bins
+from ....host import Controller
 
 
-# WARN: Function not yet ported to dbg/
-
-
-def test_command_cyclic_detect(start_binary):
+async def test_command_cyclic_detect(ctrl: Controller) -> None:
     """
     Tests the `cyclic --detect` command for:
     1. A direct value in a register.
     2. A pointer to a value on the stack.
     3. A value from a custom alphabet.
     """
-    start_binary(REFERENCE_BINARY)
+    from pwnlib.util.cyclic import cyclic
+
+    import pwndbg.aglib
+    import pwndbg.aglib.memory
+
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
     ptr_size = pwndbg.aglib.arch.ptrsize
     endian = pwndbg.aglib.arch.endian
 
-    offset_rax = 20
+    value_reg, pointer_reg, custom_reg = pwndbg.aglib.arch.reg_set.gpr[:3]
+    value_offset = 20
     pattern_default = cyclic(length=100)
-    value_rax = int.from_bytes(pattern_default[offset_rax : offset_rax + ptr_size], endian)
-    pwndbg.aglib.regs.write_reg("rax", value_rax)
+    value = int.from_bytes(pattern_default[value_offset : value_offset + ptr_size], endian)
+    pwndbg.aglib.regs.write_reg(value_reg, value)
 
-    offset_rbx_ptr = 40
+    pointer_offset = 40
     stack_addr = pwndbg.aglib.regs.sp
     pwndbg.aglib.memory.write(
-        stack_addr, pattern_default[offset_rbx_ptr : offset_rbx_ptr + ptr_size]
+        stack_addr, pattern_default[pointer_offset : pointer_offset + ptr_size]
     )
-    pwndbg.aglib.regs.write_reg("rbx", stack_addr)
+    pwndbg.aglib.regs.write_reg(pointer_reg, stack_addr)
 
-    offset_rcx = 15
+    custom_offset = 15
     alphabet_custom = b"0123456789ABCDEF"
     pattern_custom = cyclic(length=100, alphabet=alphabet_custom)
-    value_rcx = int.from_bytes(pattern_custom[offset_rcx : offset_rcx + ptr_size], endian)
-    pwndbg.aglib.regs.write_reg("rcx", value_rcx)
+    custom_value = int.from_bytes(pattern_custom[custom_offset : custom_offset + ptr_size], endian)
+    pwndbg.aglib.regs.write_reg(custom_reg, custom_value)
 
-    out_default = gdb.execute("cyclic --detect", to_string=True)
+    out_default = await ctrl.execute_and_capture("cyclic --detect")
 
-    out_custom = gdb.execute(f"cyclic --detect -a {alphabet_custom.decode()}", to_string=True)
+    out_custom = await ctrl.execute_and_capture(f"cyclic --detect -a {alphabet_custom.decode()}")
 
     results_default = {
         parts[0]: int(parts[-1])
@@ -60,17 +57,6 @@ def test_command_cyclic_detect(start_binary):
         if (parts := line.split())
     }
 
-    assert "rax" in results_default, "Pattern in RAX not detected"
-    assert results_default["rax"] == offset_rax, (
-        f"Incorrect offset for RAX: Got {results_default['rax']}, expected {offset_rax}"
-    )
-
-    assert "rbx->" in results_default, "Pattern pointed to by RBX not detected"
-    assert results_default["rbx->"] == offset_rbx_ptr, (
-        f"Incorrect offset for RBX->: Got {results_default['rbx->']}, expected {offset_rbx_ptr}"
-    )
-
-    assert "rcx" in results_custom, "Pattern in RCX with custom alphabet not detected"
-    assert results_custom["rcx"] == offset_rcx, (
-        f"Incorrect offset for RCX: Got {results_custom['rcx']}, expected {offset_rcx}"
-    )
+    assert results_default[value_reg] == value_offset
+    assert results_default[f"{pointer_reg}->"] == pointer_offset
+    assert results_custom[custom_reg] == custom_offset

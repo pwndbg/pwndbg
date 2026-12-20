@@ -5,23 +5,22 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
-from . import pwndbg_test
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux glibc fixtures")
 
 _BINARIES = [
     (version, binary)
-    for version, binary in glibc_version_binaries("heap_malloc_chunk", include_system=False)
+    for version, binary in glibc_version_binaries(bins.heap_malloc_chunk, include_system=False)
     if (2, 34) <= tuple(int(part) for part in version.split(".")) < (2, 42)
 ]
 
 
 @glibc_version_params(_BINARIES, with_version=True)
-@pwndbg_test
 async def test_glibc_initialized_flag(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc

@@ -2,17 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-HEAP_VIS = get_binary("heap_vis.native.out")
-HEAP_2_43 = get_binary("heap_glibc2.43.native.out")
 
 
-@pwndbg_test
 async def test_vis_heap_chunk_command(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
@@ -22,7 +17,7 @@ async def test_vis_heap_chunk_command(ctrl: Controller) -> None:
     # Disable collapsible output for existing test expectations
     await ctrl.execute("set vis-skip-repeating-val off")
 
-    await launch_to(ctrl, HEAP_VIS, "break_here")
+    await launch_to(ctrl, bins.heap_vis, "break_here")
 
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO multiarch")
@@ -316,7 +311,6 @@ async def test_vis_heap_chunk_command(ctrl: Controller) -> None:
     del full_result_no_collapse
 
 
-@pwndbg_test
 async def test_vis_heap_chunk_command_2_43(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
@@ -327,7 +321,9 @@ async def test_vis_heap_chunk_command_2_43(ctrl: Controller) -> None:
     # Disable collapsible output for existing test expectations
     await ctrl.execute("set vis-skip-repeating-val off")
 
-    await ctrl.launch(HEAP_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"})
+    await ctrl.launch(
+        bins.heap_glibc_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
+    )
     break_at_sym("break_step")
     await ctrl.cont()
 

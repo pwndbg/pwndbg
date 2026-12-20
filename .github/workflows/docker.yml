@@ -99,11 +99,10 @@ jobs:
 
       - name: Run Tests (GDB, DBG-GDB, DBG-LLDB in parallel) on ${{ matrix.image }}
         run: |
-          docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
+          docker compose run -T --rm --pull missing -v "$PWD:/pwndbg" ${{ matrix.image }} bash -c '
             set -euo pipefail
-            # Needed to prevent race conditions - prebuild binaries and create libpython symlink
-            make -C /pwndbg/tests/binaries/host -j4 all
-            gdb --batch
+            # Create the libpython symlink before both GDB runners start.
+            gdb --batch --nx
 
             set +e
             echo "Running generic tests on gdb, generic tests on lldb, and gdb-only tests on gdb at the same time. This should take ~6-9 minutes, results outputted at the end..."
@@ -198,12 +197,8 @@ jobs:
 
       - name: Run Tests (Cross, DBG-GDB, DBG-LLDB in parallel) on ${{ matrix.image }}
         run: |
-          docker compose run -T --rm --pull missing -v $(pwd):/pwndbg ${{ matrix.image }} bash -c '
-            set -euo pipefail
-            # Needed to prevent race conditions - prebuild binaries
-            make -C /pwndbg/tests/binaries/host -j4 all
-
-            set +e
+          docker compose run -T --rm --pull missing -v "$PWD:/pwndbg" ${{ matrix.image }} bash -c '
+            set -uo pipefail
             echo "Running generic tests on gdb, generic tests on lldb, and cross-arch tests at the same time. This should take ~6-9 minutes, results outputted at the end..."
             ./tests.sh -d gdb -g cross-arch-user > /tmp/cross.log 2>&1 & cross_pid=$!
             ./tests.sh -d gdb -g dbg > /tmp/dbg-gdb.log 2>&1 & dbg_gdb_pid=$!

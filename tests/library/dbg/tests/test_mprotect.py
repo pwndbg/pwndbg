@@ -1,13 +1,9 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-SMALL_BINARY = get_binary("crash_simple.native.out")
 
 
-@pwndbg_test
 async def test_mprotect_executes_properly(ctrl: Controller) -> None:
     """
     Tests the mprotect command
@@ -15,7 +11,7 @@ async def test_mprotect_executes_properly(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.vmmap
 
-    await ctrl.launch(SMALL_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     pc = pwndbg.aglib.regs.pc
 

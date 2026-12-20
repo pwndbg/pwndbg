@@ -1,17 +1,13 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-SYSCALL_ARGS_X64_BINARY = get_binary("syscall_args.x86-64.out")
 
 
-@pwndbg_test
 async def test_syscall_args(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(SYSCALL_ARGS_X64_BINARY)
+    await ctrl.launch(bins.syscall_args)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():

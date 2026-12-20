@@ -1,13 +1,9 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
-@pwndbg_test
 async def test_command_cyclic_value(ctrl: Controller) -> None:
     """
     Tests lookup on a constant value
@@ -16,7 +12,7 @@ async def test_command_cyclic_value(ctrl: Controller) -> None:
 
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     ptr_size = pwndbg.aglib.arch.ptrsize
     test_offset = 37
@@ -29,7 +25,6 @@ async def test_command_cyclic_value(ctrl: Controller) -> None:
     )
 
 
-@pwndbg_test
 async def test_command_cyclic_register(ctrl: Controller) -> None:
     """
     Tests lookup on a register
@@ -38,7 +33,7 @@ async def test_command_cyclic_register(ctrl: Controller) -> None:
 
     import pwndbg.aglib
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     reg_name = pwndbg.aglib.regs.gpr[0]
     ptr_size = pwndbg.aglib.arch.ptrsize
@@ -56,7 +51,6 @@ async def test_command_cyclic_register(ctrl: Controller) -> None:
     )
 
 
-@pwndbg_test
 async def test_command_cyclic_address(ctrl: Controller) -> None:
     """
     Tests lookup on a memory address
@@ -66,7 +60,7 @@ async def test_command_cyclic_address(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.memory
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     addr = pwndbg.aglib.regs.sp
     test_offset = 48
@@ -79,9 +73,8 @@ async def test_command_cyclic_address(ctrl: Controller) -> None:
     )
 
 
-@pwndbg_test
 async def test_command_cyclic_wrong_alphabet(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     out = await ctrl.execute_and_capture("cyclic -l 1234")
     assert out == (
@@ -90,9 +83,8 @@ async def test_command_cyclic_wrong_alphabet(ctrl: Controller) -> None:
     )
 
 
-@pwndbg_test
 async def test_command_cyclic_wrong_length(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     out = await ctrl.execute_and_capture("cyclic -l qwe")
     assert out == (

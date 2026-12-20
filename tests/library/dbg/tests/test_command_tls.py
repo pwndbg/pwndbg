@@ -4,24 +4,19 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-TLS_X86_64_BINARY = get_binary("tls.x86-64.out")
-TLS_I386_BINARY = get_binary("tls.i386.out")
 
 
 # TODO: Support other architectures
-@pwndbg_test
-@pytest.mark.parametrize("binary", [TLS_X86_64_BINARY, TLS_I386_BINARY], ids=["x86-64", "i386"])
+@pytest.mark.parametrize("binary", [bins.tls_x86_64, bins.tls_i386], ids=["x86-64", "i386"])
 async def test_tls_address_and_command(ctrl: Controller, binary: Path):
     import pwndbg.aglib.tls
     import pwndbg.aglib.vmmap
     from pwndbg.dbg_mod import DebuggerType
 
-    if pwndbg.dbg.name() == DebuggerType.LLDB and binary == TLS_I386_BINARY:
+    if pwndbg.dbg.name() == DebuggerType.LLDB and binary == bins.tls_i386:
         pytest.skip("TLS commands are flaky in LLDB on i386")
         return
 

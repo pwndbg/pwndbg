@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-import gdb
-
-import pwndbg
-import pwndbg.aglib.disasm.disassembly
-import pwndbg.aglib.symbol
-import pwndbg.color
-
-from . import get_binary
+from ....buildsystem import bins
+from ....host import Controller
+from .. import QemuBinaryLauncher
+from .. import QemuLauncher
+from . import context_disasm
 
 RISCV64_PREAMBLE = """
 .text
@@ -49,14 +46,13 @@ end:
 """
 
 
-def test_riscv64_jalr(qemu_assembly_run):
+async def test_riscv64_jalr(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Test that we resolve jalr branch correctly (don't crash) and that there are corresponding splits in the disassembly.
     """
-    qemu_assembly_run(RISCV64_JALR, "riscv64")
+    await qemu_assembly_run(ctrl, RISCV64_JALR, "riscv64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -117,25 +113,27 @@ end:
 """
 
 
-def test_riscv64_jalr_variants(qemu_assembly_run):
+async def test_riscv64_jalr_variants(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Ensure targets are resolved correctly for different variants of RISC-V JALR
     """
-    qemu_assembly_run(RISCV64_JALR_VARIANTS, "riscv64")
+    import pwndbg.aglib.disasm.disassembly
 
-    gdb.execute("stepuntilasm ret")
+    await qemu_assembly_run(ctrl, RISCV64_JALR_VARIANTS, "riscv64")
+
+    await ctrl.execute("stepuntilasm ret")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
     assert ins.target_string == "two"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
     assert ins.target_string == "three"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
     assert ins.target_string == "four"
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
     ins = pwndbg.aglib.disasm.disassembly.emulate_one()
     assert ins.target_string == "end"
 
@@ -174,19 +172,18 @@ data:
 """
 
 
-def test_riscv64_compressed_loads(qemu_assembly_run):
+async def test_riscv64_compressed_loads(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     RISC-V support in Capstone is fairly new, and the underlying metadata of the instructions can change between versions.
 
     This test ensures that we properly handle compressed load and stores instruction, as the data representation changed between v5 and v6.
     """
-    qemu_assembly_run(RISCV64_COMPRESSED_LOAD_STORE, "riscv64")
+    await qemu_assembly_run(ctrl, RISCV64_COMPRESSED_LOAD_STORE, "riscv64")
 
-    gdb.execute("b store")
-    gdb.execute("c")
+    await ctrl.execute("b store")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -208,15 +205,17 @@ def test_riscv64_compressed_loads(qemu_assembly_run):
     assert dis == expected
 
 
-def test_riscv64_att_syntax_non_x86(qemu_assembly_run):
+async def test_riscv64_att_syntax_non_x86(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     https://github.com/pwndbg/pwndbg/issues/3073
 
     `set disassembly-flavor att` should not have an effect on the disassembly or enhancement of non-x86 architectures.
     """
 
-    gdb.execute("set disassembly-flavor att")
-    test_riscv64_compressed_loads(qemu_assembly_run)
+    await ctrl.execute("set disassembly-flavor att")
+    await test_riscv64_compressed_loads(ctrl, qemu_assembly_run)
 
 
 RISCV64_JUMPS = f"""
@@ -247,14 +246,13 @@ end:
 """
 
 
-def test_riscv64_jumps(qemu_assembly_run):
+async def test_riscv64_jumps(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Make sure jumps are resolved and caching works correctly
     """
-    qemu_assembly_run(RISCV64_JUMPS, "riscv64")
+    await qemu_assembly_run(ctrl, RISCV64_JUMPS, "riscv64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -281,11 +279,10 @@ def test_riscv64_jumps(qemu_assembly_run):
     assert dis == expected
 
     # Make sure the instructions are cached correctly across jumps
-    gdb.execute("break *second+4")
-    gdb.execute("c")
+    await ctrl.execute("break *second+4")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -336,17 +333,16 @@ end:
 """
 
 
-def test_riscv64_jump_chain(qemu_assembly_run):
+async def test_riscv64_jump_chain(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     This test checks a sneaky edge case - when a jump target goes to the next address linearly in memory.
 
     Typically, we can determine jumps by seeing if the `next` address is NOT the address of the next instruction in memory, so this requires
     manual handling to make sure that the target is correctly displayed.
     """
-    qemu_assembly_run(RISCV64_JUMP_CHAIN, "riscv64")
+    await qemu_assembly_run(ctrl, RISCV64_JUMP_CHAIN, "riscv64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -374,26 +370,25 @@ def test_riscv64_jump_chain(qemu_assembly_run):
     assert dis == expected
 
 
-REFERENCE_BINARY = get_binary("reference-binary.riscv64.out")
+async def test_riscv64_reference(ctrl: Controller, qemu_start_binary: QemuBinaryLauncher) -> None:
+    import pwndbg.aglib.symbol
 
-
-def test_riscv64_reference(qemu_start_binary):
-    qemu_start_binary(REFERENCE_BINARY, "riscv64")
-    gdb.execute("break 4")
+    await qemu_start_binary(ctrl, bins.qemu_reference_riscv64, "riscv64")
+    await ctrl.execute("break 4")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
-    gdb.execute("continue")
+    await ctrl.execute("continue")
 
-    gdb.execute("stepuntilasm jalr")
+    await ctrl.execute("stepuntilasm jalr")
 
     # verify call argument are enriched
-    assembly = gdb.execute("emulate", to_string=True)
+    assembly = await ctrl.execute_and_capture("emulate")
     assert "'Not enough args'" in assembly
 
-    gdb.execute("stepuntilasm c.jalr")
+    await ctrl.execute("stepuntilasm c.jalr")
 
     # verify jump target is correct
-    assembly = gdb.execute("nearpc 1", to_string=True)
+    assembly = await ctrl.execute_and_capture("nearpc 1")
     target = assembly.splitlines()[0].split()[-1]
-    gdb.execute("stepi")
-    assembly = gdb.execute("nearpc 1", to_string=True)
+    await ctrl.execute("stepi")
+    assembly = await ctrl.execute_and_capture("nearpc 1")
     assert assembly.split()[2] == target, (assembly.split()[2], target)

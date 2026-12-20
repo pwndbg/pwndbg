@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import gdb
-
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
+from ....buildsystem import bins
+from ....host import Controller
 
 
-def test_function_base(start_binary):
-    start_binary(REFERENCE_BINARY)
+async def test_function_base(ctrl: Controller) -> None:
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
-    result = gdb.execute('p/x $base("reference-binary")', to_string=True).strip()
+    result = (await ctrl.execute_and_capture('p/x $base("reference-binary")')).strip()
 
     assert result.startswith("$1 = 0x") and result.endswith("000")

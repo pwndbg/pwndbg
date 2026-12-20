@@ -2,14 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-SYSCALLS_BINARY = get_binary("syscalls.x86-64.out")
-BRANCH_VISUALIZATION_BINARY = get_binary("branch_visualization.x86-64.out")
 
 OPCODE_BYTES_TESTS_EXPECTED_OUTPUT = {
     1: [
@@ -122,10 +118,9 @@ OPCODE_SEPERATOR_TESTS_EXPECTED_OUTPUT = {
 }
 
 
-@pwndbg_test
 @pytest.mark.parametrize("opcode_bytes", (1, 2, 3, 4, 5))
 async def test_nearpc_opcode_bytes(ctrl: Controller, opcode_bytes: int) -> None:
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
     await ctrl.execute("nextsyscall")
 
     await ctrl.execute(f"set nearpc-num-opcode-bytes {opcode_bytes}")
@@ -149,10 +144,9 @@ async def test_nearpc_opcode_bytes(ctrl: Controller, opcode_bytes: int) -> None:
     assert dis == expected
 
 
-@pwndbg_test
 @pytest.mark.parametrize("separator_bytes", (0, 1, 2))
 async def test_nearpc_opcode_seperator(ctrl: Controller, separator_bytes: int) -> None:
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
     await ctrl.execute("nextsyscall")
 
     await ctrl.execute("set nearpc-num-opcode-bytes 5")
@@ -178,11 +172,10 @@ async def test_nearpc_opcode_seperator(ctrl: Controller, separator_bytes: int) -
     assert dis == excepted
 
 
-@pwndbg_test
 async def test_nearpc_opcode_flag(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
 
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
     await ctrl.execute("nextsyscall")
 
     # The longest instruction shown is 5 bytes long
@@ -274,12 +267,11 @@ async def test_nearpc_opcode_flag(ctrl: Controller) -> None:
     assert await ctrl.execute_and_capture("nearpc -o 4") == expected
 
 
-@pwndbg_test
 async def test_nearpc_highlight_breakpoint(ctrl: Controller) -> None:
     import pwndbg.aglib.symbol
     from pwndbg.dbg_mod import BreakpointLocation
 
-    await ctrl.launch(SYSCALLS_BINARY)
+    await ctrl.launch(bins.syscalls)
 
     start_base = pwndbg.aglib.symbol.lookup_symbol_addr("_start")
 
@@ -407,11 +399,10 @@ async def test_nearpc_highlight_breakpoint(ctrl: Controller) -> None:
     assert dis == expected
 
 
-@pwndbg_test
 async def test_nearpc_branch_visualization(ctrl: Controller) -> None:
     import pwndbg.color
 
-    await ctrl.launch(BRANCH_VISUALIZATION_BINARY)
+    await ctrl.launch(bins.branch_visualization)
 
     dis = await ctrl.execute_and_capture("nearpc 11")
     dis = pwndbg.color.strip(dis)
@@ -436,9 +427,8 @@ async def test_nearpc_branch_visualization(ctrl: Controller) -> None:
     assert dis == expected
 
 
-@pwndbg_test
 async def test_nearpc_function(ctrl: Controller) -> None:
-    await launch_to(ctrl, get_binary("initialized_heap.x86-64.out"), "break_here")
+    await launch_to(ctrl, bins.initialized_heap, "break_here")
     await ctrl.execute("set disasm-annotations off")
     await ctrl.step_instruction()
 
@@ -469,14 +459,10 @@ async def test_nearpc_function(ctrl: Controller) -> None:
     assert dis == expected_break_here.replace("►", " ")
 
 
-STEPSYSCALL_X64_BINARY = get_binary("stepsyscall.x86-64.out")
-
-
-@pwndbg_test
 async def test_syscall_annotated_on_pc_address(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
 
     # Enable the heuristic
     await ctrl.execute_and_capture("set heuristic-backwards-disasm on")
@@ -506,10 +492,6 @@ async def test_syscall_annotated_on_pc_address(ctrl: Controller) -> None:
     assert dis == expected
 
 
-PLT_NO_RELRO_LAZY_BINDING_BINARY = get_binary("reference_bin_plt_pie_no_relro.x86-64.out")
-
-
-@pwndbg_test
 async def test_nearpc_plt_jumps_lazy_binding_x86_64(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:
@@ -519,7 +501,7 @@ async def test_nearpc_plt_jumps_lazy_binding_x86_64(
     import pwndbg.color
     from pwndbg.dbg_mod import DebuggerType
 
-    await launch_to(ctrl, PLT_NO_RELRO_LAZY_BINDING_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_bin_plt_pie_no_relro_x86_64, "break_here")
 
     if pwndbg.dbg.name() != DebuggerType.GDB:
         request.node.add_marker(
@@ -594,10 +576,6 @@ async def test_nearpc_plt_jumps_lazy_binding_x86_64(
     assert dis_1 == expected_1
 
 
-I386_PLT_NO_RELRO_LAZY_BINDING_BINARY = get_binary("reference_bin_plt_no_pie_no_relro.i386.out")
-
-
-@pwndbg_test
 async def test_nearpc_plt_jumps_lazy_binding_i386(
     ctrl: Controller, request: pytest.FixtureRequest
 ) -> None:
@@ -607,7 +585,7 @@ async def test_nearpc_plt_jumps_lazy_binding_i386(
     import pwndbg.color
     from pwndbg.dbg_mod import DebuggerType
 
-    await launch_to(ctrl, I386_PLT_NO_RELRO_LAZY_BINDING_BINARY, "break_here")
+    await launch_to(ctrl, bins.reference_bin_plt_no_pie_no_relro_i386, "break_here")
 
     if pwndbg.dbg.name() != DebuggerType.GDB:
         request.node.add_marker(
