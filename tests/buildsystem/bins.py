@@ -90,6 +90,7 @@ from .qemu_recipes import qemu_basic as qemu_basic
 from .qemu_recipes import qemu_reference_aarch64 as qemu_reference_aarch64
 from .qemu_recipes import qemu_reference_riscv64 as qemu_reference_riscv64
 from .recipes import DEFAULT_CFLAGS
+from .recipes import X86_TARGETS
 
 dt_bitfields = Binary(
     "dt_bitfields",
@@ -125,4 +126,11 @@ reference_binary = Binary(
     "reference-binary",
     "reference-binary.native.c",
     DEFAULT_CFLAGS,
+)
+
+reference_binary_x86_64_linux_gnu = Binary(
+    "reference-binary",
+    "reference-binary.native.c",
+    (*DEFAULT_CFLAGS, "-target", X86_TARGETS["x86-64"]),
+    variant=X86_TARGETS["x86-64"],
 )

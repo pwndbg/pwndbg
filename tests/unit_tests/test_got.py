@@ -1,17 +1,12 @@
 from __future__ import annotations
 
-import platform
-
-import pytest
-
 from ..buildsystem import bins
 
 
-@pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="Requires glibc symbol versions")
 def test_get_got_entry() -> None:
     import pwndbg.lib.got
 
-    binary = bins.reference_binary.build()
+    binary = bins.reference_binary_x86_64_linux_gnu.build()
     entries = pwndbg.lib.got.get_got_entry(str(binary))
 
     # Check structure
