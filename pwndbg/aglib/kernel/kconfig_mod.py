@@ -14,17 +14,14 @@ import pwndbg.aglib.symbol
 import pwndbg.lib.cache
 from pwndbg.color import message
 from pwndbg.dbg_mod import EventType
+from pwndbg.lib.kconfig_parse import parse_config_line
+from pwndbg.lib.kconfig_parse import parse_config_text
 
 
 def parse_config(config_text: bytes) -> dict[str, str]:
-    res: dict[str, str] = {}
-
-    for line in config_text.split(b"\n"):
-        if b"=" in line:
-            config_name, config_val = line.split(b"=", 1)
-            res[config_name.decode("ascii")] = config_val.decode("ascii")
-
-    return res
+    # decode only the settings, so a non-ASCII comment cannot make the whole parse fail
+    settings = "\n".join(line.decode("ascii") for line in config_text.split(b"\n") if b"=" in line)
+    return parse_config_text(settings)
 
 
 def parse_compresed_config(compressed_config: bytes | bytearray) -> dict[str, str]:
@@ -225,11 +222,11 @@ class Kconfig(UserDict):  # type: ignore[type-arg]
         return pwndbg.aglib.symbol.lookup_symbol("fs_reclaim_acquire") is not None
 
     def update_with_file(self, file_path) -> None:
-        for line in open(file_path).read().splitlines():
-            split = line.split("=")
-            if len(line) == 0 or line[0] == "#" or len(split) != 2:
-                continue
-            self.data[split[0]] = split[1]
+        with open(file_path) as f:
+            for line in f:
+                parsed = parse_config_line(line)
+                if parsed is not None:
+                    self.data[parsed[0]] = parsed[1]
 
 
 _kconfig: Kconfig | None = None
