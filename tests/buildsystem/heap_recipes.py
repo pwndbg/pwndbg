@@ -5,6 +5,7 @@ import platform
 import re
 import shlex
 import subprocess
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -23,6 +24,7 @@ from .recipes import THREADS
 from .recipes import X86_TARGETS
 from .recipes import ZigTarget
 from .recipes import compile_c
+from .recipes import compile_musl
 
 LibcArch = Literal["x86-64", "aarch64"]
 GLIBC_TARGETS: dict[LibcArch, tuple[ZigTarget, str]] = {
@@ -222,53 +224,34 @@ def glibc(binary: Binary, version: str, suffix: str = "") -> Binary:
 
 
 def heap_musl(version: str, linkage: str) -> Binary:
-    """Link the heap fixture with the headers, startup objects and libc of one musl release."""
+    """Select the musl release and linkage for the heap fixture."""
     variant = f"musl-{version}-{linkage}"
     if version not in libc_versions("musl") or linkage not in ("static", "dynamic"):
         _build_error(ValueError(f"No build recipe for heap_musl.{variant}.out"))
 
+    binary = Binary("heap_musl", "heap_musl.native.c", CFLAGS, variant=variant)
     arch = _libc_arch()
     if arch is None:
-        return Binary(
-            "heap_musl",
-            "heap_musl.native.c",
-            variant=variant,
+        return replace(
+            binary,
             unavailable_reason="Versioned musl builds require Linux x86-64 or aarch64",
         )
+
     lib = LIBCS_DIR / "musls" / version / "lib"
-    crt1 = lib / "crt1.o"
-    crti = lib / "crti.o"
-    crtn = lib / "crtn.o"
-    library = lib / ("libc.a" if linkage == "static" else "libc.so")
-    loader = lib / MUSL_LOADERS[arch] if linkage == "dynamic" else None
-    reason = None
-    if linkage == "static" and tuple(map(int, version.split("."))) < (1, 2, 1):
-        reason = "Static musl tests require musl 1.2.1 or later"
-    elif not library.is_file() or (loader is not None and not loader.is_file()):
-        reason = f"musl {version} ({linkage}) is not installed in {lib}"
-
-    if loader is None:
-        extra = ("-static", "-Wl,-u,__libc_version")
+    if linkage == "static":
+        if tuple(map(int, version.split("."))) < (1, 2, 1):
+            return replace(
+                binary, unavailable_reason="Static musl tests require musl 1.2.1 or later"
+            )
+        library = lib / "libc.a"
+        loader = None
     else:
-        extra = (f"-Wl,--dynamic-linker={loader}", f"-Wl,-rpath={lib}")
+        library = lib / "libc.so"
+        loader = lib / MUSL_LOADERS[arch]
 
-    return Binary(
-        "heap_musl",
-        "heap_musl.native.c",
-        (
-            *CFLAGS,
-            "-no-pie",
-            "-fno-pie",
-            "-nostdlibinc",
-            "-nostdlib",
-            "-isystem",
-            str(lib.parent / "include"),
-            *extra,
-            str(crt1),
-            str(crti),
-        ),
-        libs=(str(library), str(crtn)),
-        variant=variant,
-        inputs=(crt1, crti, crtn, library),
-        unavailable_reason=reason,
-    )
+    if not library.is_file() or (loader is not None and not loader.is_file()):
+        return replace(
+            binary, unavailable_reason=f"musl {version} ({linkage}) is not installed in {lib}"
+        )
+
+    return compile_musl(binary, library=library, loader=loader)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import shlex
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Literal
@@ -16,6 +17,8 @@ from .builder import Tool
 
 if TYPE_CHECKING:
     from pwndbg.lib.arch import PWNDBG_SUPPORTED_ARCHITECTURES_TYPE as Arch
+
+    from . import Binary
 
 
 CompatArch = Literal["i386", "arm"]
@@ -95,6 +98,38 @@ def compile_c(
     if strip:
         steps += (Step((Tool.STRIP, "--strip-debug", OUT)),)
     return BuildSpec(output, source, steps, inputs)
+
+
+def compile_musl(binary: Binary, *, library: Path, loader: Path | None) -> Binary:
+    """Use headers, startup objects and libc from the same musl installation."""
+    lib = library.parent
+    crt1 = lib / "crt1.o"
+    crti = lib / "crti.o"
+    crtn = lib / "crtn.o"
+
+    if loader is None:
+        link_flags = ("-static", "-Wl,-u,__libc_version")
+    else:
+        link_flags = (f"-Wl,--dynamic-linker={loader}", f"-Wl,-rpath={lib}")
+
+    # crt1 and crti must precede the program, and crtn must follow libc.
+    return replace(
+        binary,
+        flags=(
+            *binary.flags,
+            "-no-pie",
+            "-fno-pie",
+            "-nostdlibinc",
+            "-nostdlib",
+            "-isystem",
+            str(lib.parent / "include"),
+            *link_flags,
+            str(crt1),
+            str(crti),
+        ),
+        libs=(*binary.libs, str(library), str(crtn)),
+        inputs=(*binary.inputs, crt1, crti, crtn, library),
+    )
 
 
 def compile_go(source: Path, *, arch: HostArch, output: str) -> BuildSpec:
