@@ -46,7 +46,9 @@ def test_catalog_has_unique_outputs_and_existing_sources() -> None:
     programs = [value for value in vars(bins).values() if isinstance(value, Binary)]
     programs.extend(bins.qemu_basic(arch) for arch in QEMU_TARGETS)
     for version in libc_versions("musl"):
-        programs.extend(bins.heap_musl(version, linkage) for linkage in ("static", "dynamic"))
+        programs.extend(
+            bins.musl(bins.heap_musl, version, linkage) for linkage in ("static", "dynamic")
+        )
     for version in libc_versions("glibc"):
         programs.extend(
             bins.glibc(bins.heap_malloc_chunk, version, suffix) for suffix in ("", "-nodebug")
@@ -105,17 +107,34 @@ def test_missing_source_is_an_error_even_for_foreign_architectures(arch: HostArc
         binary.build()
 
 
+def test_libc_variants_preserve_the_program() -> None:
+    program = Binary("example", "reference-binary.native.c", ("-DTEST",), libs=("-lm",))
+    for binary in (
+        bins.musl(program, "1.2.5", "dynamic"),
+        bins.musl(program, "1.2.5", "static"),
+        bins.glibc(program, "2.39"),
+        bins.glibc(program, "2.39", "-nodebug"),
+    ):
+        assert binary.name == program.name
+        assert binary.source == program.source
+        assert "-DTEST" in binary.flags
+        assert "-lm" in binary.libs
+        assert binary.path != program.path
+
+
 def test_unknown_libc_variants_are_errors() -> None:
     with pytest.raises(ValueError, match="No build recipe"):
-        bins.glibc(bins.memory, "2.39")
+        bins.glibc(bins.memory, "2.39", "-unknown")
     with pytest.raises(ValueError, match="No build recipe"):
-        bins.heap_musl("1.2.4", "unknown")
+        bins.musl(bins.heap_musl, "1.2.4", "unknown")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="No build recipe"):
+        bins.musl(bins.heap_musl, "9.99", "dynamic")
     with pytest.raises(ValueError, match="No build recipe"):
         bins.glibc(bins.heap_malloc_chunk, "9.99")
 
 
 def test_unsupported_musl_variant_is_skipped() -> None:
-    binary = bins.heap_musl("1.1.24", "static")
+    binary = bins.musl(bins.heap_musl, "1.1.24", "static")
     reason = libc_skip_reason(binary)
     assert reason
     with pytest.raises(UnsupportedBinary) as error:

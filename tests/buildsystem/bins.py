@@ -70,6 +70,7 @@ from .heap_recipes import heap_tracker_symbols as heap_tracker_symbols
 from .heap_recipes import heap_vis as heap_vis
 from .heap_recipes import initialized_heap as initialized_heap
 from .heap_recipes import initialized_heap_big_i386 as initialized_heap_big_i386
+from .heap_recipes import musl as musl
 from .memory_recipes import canary_i386 as canary_i386
 from .memory_recipes import canary_x86_64 as canary_x86_64
 from .memory_recipes import issue_1565 as issue_1565

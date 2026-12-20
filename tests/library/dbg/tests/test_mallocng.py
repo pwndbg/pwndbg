@@ -26,7 +26,7 @@ def _mallocng_params() -> pytest.MarkDecorator:
         if tuple(int(p) for p in ver.split(".")) < (1, 2, 1):
             continue
         for linkage in ("dynamic", "static"):
-            binary = bins.heap_musl(ver, linkage)
+            binary = bins.musl(bins.heap_musl, ver, linkage)
             if libc_skip_reason(binary) is None:
                 binaries.append((f"{ver}-{linkage}", binary))
 

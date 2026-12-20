@@ -112,6 +112,12 @@ heap_malloc_chunk_dump = Binary(
     DEFAULT_CFLAGS,
 )
 
+heap_musl = Binary(
+    "heap_musl",
+    "heap_musl.native.c",
+    CFLAGS,
+)
+
 heap_musl_dyn = Binary(
     "heap_musl_dyn",
     "heap_musl.native.c",
@@ -161,12 +167,6 @@ initialized_heap_big_i386 = Binary(
     arch="i386",
 )
 
-# These programs can also be built against the libc versions in the test images.
-_GLIBC_PROGRAMS = {
-    "": (heap_malloc_chunk, heap_malloc_chunk_dump, heap_bins, heap_find_fake_fast),
-    "-nodebug": (heap_malloc_chunk,),
-}
-
 
 @cache
 def libc_versions(libc: str) -> tuple[str, ...]:
@@ -185,51 +185,48 @@ def _libc_arch() -> LibcArch | None:
 
 
 def glibc(binary: Binary, version: str, suffix: str = "") -> Binary:
-    """Select a glibc release and its matching loader for one heap program."""
+    """Build a C program with a glibc release and its matching loader."""
     variant = f"glibc-{version}{suffix}"
-    if version not in libc_versions("glibc") or binary not in _GLIBC_PROGRAMS.get(suffix, ()):
+    if version not in libc_versions("glibc") or suffix not in ("", "-nodebug"):
         _build_error(ValueError(f"No build recipe for {binary.name}.{variant}.out"))
 
+    binary = replace(binary, variant=variant)
     arch = _libc_arch()
     if arch is None:
-        return Binary(
-            binary.name,
-            binary.source,
-            variant=variant,
+        return replace(
+            binary,
             unavailable_reason="Versioned glibc builds require Linux x86-64 or aarch64",
         )
     target, ld_name = GLIBC_TARGETS[arch]
     lib = LIBCS_DIR / f"glibcs{suffix}" / version
     library = lib / "libc.so.6"
     loader = lib / ld_name
-    reason = None
     if not library.is_file() or not loader.is_file():
-        reason = f"glibc {version}{suffix} requires {library} and {loader}"
+        return replace(
+            binary, unavailable_reason=f"glibc {version}{suffix} requires {library} and {loader}"
+        )
 
-    return Binary(
-        binary.name,
-        binary.source,
-        (
-            *DEFAULT_CFLAGS,
+    return replace(
+        binary,
+        compiler=Tool.ZIG_CC,
+        flags=(
+            *binary.flags,
             "-target",
             f"{target}.{version}",
             f"-Wl,-rpath={lib}",
             f"-Wl,--dynamic-linker={loader}",
         ),
-        libs=THREADS,
-        variant=variant,
-        inputs=(loader, library),
-        unavailable_reason=reason,
+        inputs=(*binary.inputs, loader, library),
     )
 
 
-def heap_musl(version: str, linkage: str) -> Binary:
-    """Select the musl release and linkage for the heap fixture."""
+def musl(binary: Binary, version: str, linkage: Literal["static", "dynamic"]) -> Binary:
+    """Select a musl release and static or dynamic linkage for a C program."""
     variant = f"musl-{version}-{linkage}"
     if version not in libc_versions("musl") or linkage not in ("static", "dynamic"):
-        _build_error(ValueError(f"No build recipe for heap_musl.{variant}.out"))
+        _build_error(ValueError(f"No build recipe for {binary.name}.{variant}.out"))
 
-    binary = Binary("heap_musl", "heap_musl.native.c", CFLAGS, variant=variant)
+    binary = replace(binary, variant=variant)
     arch = _libc_arch()
     if arch is None:
         return replace(
