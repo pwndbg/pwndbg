@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,18 @@ def test_program_variants_keep_their_own_steps() -> None:
     assert regular.source == stripped.source
     assert regular.steps == stripped.steps[:-1]
     assert stripped.steps[-1].argv[0] == Tool.STRIP
+
+
+@pytest.mark.parametrize("filename", ["example.txt", "example.c.bak", "example"])
+@pytest.mark.parametrize(
+    "binary", [bins.reference_binary, bins.heap_jemalloc_heap], ids=lambda b: b.name
+)
+def test_unsupported_source_extension(tmp_path: Path, binary: Binary, filename: str) -> None:
+    source = tmp_path / filename
+    source.touch()
+    with pytest.raises(ValueError, match="Unsupported source extension") as error:
+        replace(binary, source=source).spec()
+    assert filename in str(error.value)
 
 
 @pytest.mark.parametrize("arch", ["native", "i386", "arm"])

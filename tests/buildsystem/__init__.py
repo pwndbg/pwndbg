@@ -118,6 +118,11 @@ class Binary:
             return compile_asm(source, output=self.path.name)
         if source.suffix == ".go":
             return compile_go(source, arch=self.arch, output=self.path.name)
+        if source.suffix in (".c", ".cpp"):
+            return self._compile_c(source)
+        raise ValueError(f"Unsupported source extension for {source.name!r}")
+
+    def _compile_c(self, source: Path) -> BuildSpec:
         return compile_c(
             source,
             self.flags,

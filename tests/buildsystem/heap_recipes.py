@@ -58,7 +58,7 @@ def _jemalloc_flags() -> tuple[tuple[str, ...], tuple[str, ...]] | None:
 
 
 class _JemallocBinary(Binary):
-    def _compile(self, source: Path) -> BuildSpec:
+    def _compile_c(self, source: Path) -> BuildSpec:
         # Keep pkg-config out of test collection and unrelated builds.
         options = _jemalloc_flags()
         if options is None:
