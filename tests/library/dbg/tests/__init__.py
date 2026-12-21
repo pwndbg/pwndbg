@@ -68,12 +68,12 @@ def break_at_sym(sym: str) -> None:
     inf.break_at(BreakpointLocation(int(addr)))
 
 
-async def launch_to(ctrl: Controller, target: Binary | Path, sym: str) -> None:
+async def launch_to(ctrl: Controller, target: Binary | Path, sym: str) -> Path:
     import pwndbg
     import pwndbg.aglib
     from pwndbg.dbg_mod import BreakpointLocation
 
-    await ctrl.launch(target)
+    path = await ctrl.launch(target)
 
     inf = pwndbg.dbg.selected_inferior()
     addr = inf.lookup_symbol(sym)
@@ -81,6 +81,7 @@ async def launch_to(ctrl: Controller, target: Binary | Path, sym: str) -> None:
     if pwndbg.aglib.regs.pc != int(addr):
         inf.break_at(BreakpointLocation(int(addr)))
         await ctrl.cont()
+    return path
 
 
 def get_expr(expr: str):

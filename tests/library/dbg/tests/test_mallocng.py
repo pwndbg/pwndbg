@@ -225,7 +225,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Binary):
     assert "not cyclic" in slotu_buffer2_out
     assert slotu_buffer2_out == slots_buffer2_out
 
-    if "static" in binary.path.name:
+    if "static" in binary.filename:
         assert "not cyclic" not in slotu_buffer5_out
         # Doing `ng slots buffer5` will give you garbage since buffer5 is not
         # a valid slot start.

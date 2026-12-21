@@ -62,9 +62,9 @@ class _JemallocBinary(Binary):
         # Keep pkg-config out of test collection and unrelated builds.
         options = _jemalloc_flags()
         if options is None:
-            raise UnsupportedBinary(f"{self.path.name} requires a static jemalloc library")
+            raise UnsupportedBinary(f"{self.filename} requires a static jemalloc library")
         flags, libs = options
-        return compile_c(source, (*self.flags, *flags), output=self.path.name, libraries=libs)
+        return compile_c(source, (*self.flags, *flags), output=self.filename, libraries=libs)
 
 
 heap_bins = Binary(

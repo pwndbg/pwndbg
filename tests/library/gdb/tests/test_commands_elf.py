@@ -13,12 +13,12 @@ from . import require_loader
 @pytest.mark.parametrize(
     "binary,is_pie",
     ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
-    ids=lambda value: value.path.name if isinstance(value, Binary) else None,
+    ids=lambda value: value.filename if isinstance(value, Binary) else None,
 )
 async def test_command_got_for_target_binary(
     ctrl: Controller, binary: Binary, is_pie: bool
 ) -> None:
-    await ctrl.load_binary(binary)
+    path = await ctrl.load_binary(binary)
 
     out = (await ctrl.execute_and_capture("got")).splitlines()
 
@@ -35,7 +35,7 @@ async def test_command_got_for_target_binary(
     assert len(out) >= 7
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {binary.path}:"
+    assert out[2] == f"State of the GOT of {path}:"
     assert re.match(
         r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[3]
     )
@@ -52,7 +52,7 @@ async def test_command_got_for_target_binary(
     # After resolving symbols' addresses, .got and .got.plt are read-only
     out = (await ctrl.execute_and_capture("got -r")).splitlines()
     assert len(out) >= 5
-    assert out[0] == f"State of the GOT of {binary.path}:"
+    assert out[0] == f"State of the GOT of {path}:"
     assert re.match(
         r"GOT protection: Full RELRO \| Found \d+ GOT entries passing the filter", out[1]
     )
@@ -68,7 +68,7 @@ async def test_command_got_for_target_binary(
     assert len(out) == 5
     assert out[0] == "Filtering by symbol name: puts"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {binary.path}:"
+    assert out[2] == f"State of the GOT of {path}:"
     assert out[3] == "GOT protection: Full RELRO | Found 1 GOT entries passing the filter"
     line_puts = next((line for line in out if "puts@" in line), "")
     assert re.match(r"\[0x[0-9a-f]+\] puts@GLIBC_[0-9.]+ -> .*", line_puts)

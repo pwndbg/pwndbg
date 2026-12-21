@@ -12,7 +12,6 @@ from ..buildsystem import bins
 from ..buildsystem import libc_skip_reason
 from ..buildsystem.builder import Tool
 from ..buildsystem.heap_recipes import libc_versions
-from ..buildsystem.paths import BUILD_DIR
 from ..buildsystem.paths import PROGRAM_SOURCES
 from ..buildsystem.qemu_recipes import QEMU_TARGETS
 from ..buildsystem.recipes import HostArch
@@ -22,14 +21,14 @@ def test_binary_declaration_is_lazy(tmp_path: Path) -> None:
     source = tmp_path / "example.c"
     binary = Binary("example", source, ("-g", "-O0"), libs=("-pthread",))
 
-    assert binary.path == BUILD_DIR / "example.native.out"
+    assert binary.filename == "example.native.out"
     with pytest.raises(FileNotFoundError):
         binary.build()
 
     source.write_text("int main(void) { return 0; }")
     spec = binary.spec()
     assert spec.source == source
-    assert spec.path == binary.path.name
+    assert spec.path == binary.filename
     assert spec.steps[0].argv[:3] == (Tool.ZIG_CC, "-g", "-O0")
     assert spec.steps[0].argv[-1] == "-pthread"
 
@@ -57,13 +56,14 @@ def test_catalog_has_unique_outputs_and_existing_sources() -> None:
     outputs = set()
     for binary in programs:
         assert (PROGRAM_SOURCES / binary.source).is_file()
-        assert binary.path not in outputs
-        outputs.add(binary.path)
+        assert binary.filename not in outputs
+        outputs.add(binary.filename)
 
 
-def test_qemu_and_native_binaries_share_the_output_directory() -> None:
+def test_qemu_binary_has_a_target_specific_filename() -> None:
     binary = bins.qemu_reference_riscv64
-    assert binary.path.parent == bins.reference_binary.path.parent
+    assert binary.filename == "reference-binary.riscv64.out"
+    assert bins.reference_binary.filename == "reference-binary.native.out"
     assert "--target=riscv64-linux-musl" in binary.spec().steps[0].argv
     assert "--target=arm-linux-musleabihf" in bins.qemu_basic("arm").spec().steps[0].argv
 
@@ -73,8 +73,8 @@ def test_select_one_output_when_variants_share_a_source() -> None:
     pie = bins.reference_bin_pie.spec()
 
     assert native.source == pie.source
-    assert native.path == bins.reference_binary.path.name
-    assert pie.path == bins.reference_bin_pie.path.name
+    assert native.path == bins.reference_binary.filename
+    assert pie.path == bins.reference_bin_pie.filename
     assert "-fpie" in pie.steps[0].argv
 
 
@@ -119,7 +119,7 @@ def test_libc_variants_preserve_the_program() -> None:
         assert binary.source == program.source
         assert "-DTEST" in binary.flags
         assert "-lm" in binary.libs
-        assert binary.path != program.path
+        assert binary.filename != program.filename
 
 
 def test_unknown_libc_variants_are_errors() -> None:

@@ -29,13 +29,14 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
         def __init__(self, pc: PwndbgController):
             self.pc = pc
 
-        async def load_binary(self, binary: Binary | Path) -> None:
+        async def load_binary(self, binary: Binary | Path) -> Path:
             path = binary_path(binary)
             await self.pc.execute(f"target create {shlex.quote(str(path))}")
+            return path
 
         async def launch(
             self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
-        ) -> None:
+        ) -> Path:
             if env is None:
                 env = {}
             if args is None:
@@ -50,12 +51,13 @@ async def _run(ctrl: Any, outer: Callable[..., Coroutine[Any, Any, None]]) -> No
             # on the fedora43 image, which ships LLDB 21 + system-wide
             # debuginfod URLs). See https://github.com/llvm/llvm-project/issues/184728
             await self.pc.execute("settings clear plugin.symbol-locator.debuginfod.server-urls")
-            await self.load_binary(binary)
+            path = await self.load_binary(binary)
             env_args = " ".join((f"-E{k}={v}" for k, v in env.items()))
             await self.pc.execute(
                 f"process launch -A true {env_args} -s -- "
                 + " ".join(shlex.quote(arg) for arg in args)
             )
+            return path
 
         async def cont(self) -> None:
             await self.pc.execute("continue")

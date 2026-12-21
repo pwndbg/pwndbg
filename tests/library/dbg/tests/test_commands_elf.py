@@ -10,7 +10,7 @@ from ....host import Controller
 
 
 async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> None:
-    await ctrl.launch(bins.gosample_i386)
+    path = await ctrl.launch(bins.gosample_i386)
 
     # elf.py commands
     assert (await ctrl.execute_and_capture("plt")) == "No .plt.* sections found\n"
@@ -21,14 +21,14 @@ async def test_commands_plt_gotplt_got_when_no_sections(ctrl: Controller) -> Non
     assert len(out) == 4
     assert out[0] == "Filtering out read-only entries (display them with -r or --show-readonly)"
     assert out[1] == ""
-    assert out[2] == f"State of the GOT of {bins.gosample_i386.path}:"
+    assert out[2] == f"State of the GOT of {path}:"
     assert out[3] == "GOT protection: No RELRO | Found 0 GOT entries passing the filter"
 
 
 @pytest.mark.parametrize(
     "binary,is_pie",
     ((bins.reference_bin_pie, True), (bins.reference_bin_nopie, False)),
-    ids=lambda value: value.path.name if isinstance(value, Binary) else None,
+    ids=lambda value: value.filename if isinstance(value, Binary) else None,
 )
 async def test_command_plt(ctrl: Controller, binary: Binary, is_pie: bool) -> None:
     import pwndbg
@@ -66,7 +66,7 @@ async def test_command_plt(ctrl: Controller, binary: Binary, is_pie: bool) -> No
 @pytest.mark.parametrize(
     "binary,is_pie",
     ((bins.reference_bin_nopie, False), (bins.reference_bin_pie, True)),
-    ids=lambda value: value.path.name if isinstance(value, Binary) else None,
+    ids=lambda value: value.filename if isinstance(value, Binary) else None,
 )
 async def test_command_elf(ctrl: Controller, binary: Binary, is_pie: bool) -> None:
     import pwndbg.aglib
@@ -109,7 +109,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     import pwndbg.aglib.elf
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(bins.static_ifunc)
+    path = await ctrl.launch(bins.static_ifunc)
 
     if pwndbg.aglib.arch.name != "x86-64":
         # pyelftools does not name IRELATIVE relocations correctly on aarch64, arm and riscv
@@ -117,7 +117,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
 
     # The slot of the ifunc is the only one in .got.plt. Its IRELATIVE relocation has no
     # symbol, so the entry is named after its addend: the address of the resolver
-    got_plt = pwndbg.aglib.elf.section_by_name(str(bins.static_ifunc.path), ".got.plt")
+    got_plt = pwndbg.aglib.elf.section_by_name(str(path), ".got.plt")
     assert got_plt is not None
     resolver = pwndbg.aglib.symbol.lookup_symbol_addr("resolve_one")
 
@@ -125,7 +125,7 @@ async def test_command_got_for_static_binary(ctrl: Controller) -> None:
     assert out == [
         "Filtering out read-only entries (display them with -r or --show-readonly)",
         "",
-        f"State of the GOT of {bins.static_ifunc.path}:",
+        f"State of the GOT of {path}:",
         "GOT protection: Partial RELRO | Found 1 GOT entries passing the filter",
         f"[{got_plt[0]:#x}] *ABS*+{resolver:#x} -> 0",
     ]

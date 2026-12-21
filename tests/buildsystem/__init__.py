@@ -92,8 +92,9 @@ class Binary:
     unavailable_reason: str | None = None
 
     @property
-    def path(self) -> Path:
-        return BUILD_DIR / f"{self.name}.{self.variant or self.arch}.out"
+    def filename(self) -> str:
+        """Return the output name without building. Use build() for the executable path."""
+        return f"{self.name}.{self.variant or self.arch}.out"
 
     def spec(self) -> BuildSpec:
         """Resolve this declaration without looking up other programs."""
@@ -104,7 +105,7 @@ class Binary:
             raise UnsupportedBinary(self.unavailable_reason)
         if not _host_supports(self.arch):
             raise UnsupportedBinary(
-                f"{self.path.name} requires {self.arch} support on "
+                f"{self.filename} requires {self.arch} support on "
                 f"{platform.system()} {platform.machine()}"
             )
         return self._compile(source)
@@ -115,9 +116,9 @@ class Binary:
                 raise ValueError(f"{source.name} has an invalid NASM target: {self.arch}")
             if platform.system() != "Linux":
                 raise UnsupportedBinary(f"{source.name} requires Linux x86-64")
-            return compile_asm(source, output=self.path.name)
+            return compile_asm(source, output=self.filename)
         if source.suffix == ".go":
-            return compile_go(source, arch=self.arch, output=self.path.name)
+            return compile_go(source, arch=self.arch, output=self.filename)
         if source.suffix in (".c", ".cpp"):
             return self._compile_c(source)
         raise ValueError(f"Unsupported source extension for {source.name!r}")
@@ -126,7 +127,7 @@ class Binary:
         return compile_c(
             source,
             self.flags,
-            output=self.path.name,
+            output=self.filename,
             compiler=self.compiler,
             libraries=self.libs,
             strip=self.strip_debug,

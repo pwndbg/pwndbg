@@ -162,16 +162,14 @@ class TestHost:
 
 
 class Controller:
-    async def load_binary(self, binary: Binary | Path) -> None:
-        """Load the executable and its symbols without starting the process."""
+    async def load_binary(self, binary: Binary | Path) -> Path:
+        """Load the executable and its symbols, then return its path without starting it."""
         raise NotImplementedError()
 
     async def launch(
         self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
-    ) -> None:
-        """
-        Launch a test program or an existing executable.
-        """
+    ) -> Path:
+        """Launch a test program or an existing executable and return its path."""
         raise NotImplementedError()
 
     async def execute_and_capture(self, command: str) -> str:
