@@ -19,7 +19,6 @@ from pathlib import Path
 class Tool(enum.Enum):
     ZIG_CC = "zig cc"
     ZIG_CXX = "zig c++"
-    CC = "gcc"
     MUSL_CC = "musl-gcc"
     NASM = "nasm"
     LD = "ld"

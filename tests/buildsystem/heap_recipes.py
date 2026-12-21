@@ -77,7 +77,6 @@ heap_find_fake_fast = Binary(
     "heap_find_fake_fast",
     "heap_find_fake_fast.native.c",
     DEFAULT_CFLAGS,
-    compiler=Tool.CC,
     libs=THREADS,
 )
 

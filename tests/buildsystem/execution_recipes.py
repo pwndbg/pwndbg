@@ -29,7 +29,6 @@ exithandlers = Binary(
     "exithandlers",
     "exithandlers.native.c",
     DEFAULT_CFLAGS,
-    compiler=Tool.CC,
     libs=THREADS,
 )
 
