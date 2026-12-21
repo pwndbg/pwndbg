@@ -4,22 +4,17 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-CANARY_X86_64_BINARY = get_binary("canary.x86-64.out")
-CANARY_I386_BINARY = get_binary("canary.i386.out")
 
 
-@pwndbg_test
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "binary, reg_name, skips",
     [
-        (CANARY_X86_64_BINARY, "rax", 0),
-        (CANARY_I386_BINARY, "eax", 2),
+        (bins.canary_x86_64, "rax", 0),
+        (bins.canary_i386, "eax", 2),
     ],
     ids=["x86-64", "i386"],
 )

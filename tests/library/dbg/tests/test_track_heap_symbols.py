@@ -4,12 +4,9 @@ import re
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("heap_tracker_symbols.native.out")
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -22,7 +19,6 @@ def _annotation_after(lines: list[str], marker: str) -> str:
     raise AssertionError(f"no line containing {marker!r} found in output:\n" + "\n".join(lines))
 
 
-@pwndbg_test
 async def test_track_heap_symbols_annotates_caller(ctrl: Controller) -> None:
     """`track-heap enable --where` annotates malloc, realloc, and free with the calling symbol (#3092)."""
     import pwndbg
@@ -32,7 +28,7 @@ async def test_track_heap_symbols_annotates_caller(ctrl: Controller) -> None:
         pytest.skip("track-heap hooks a GDB-only event (inferior_call_post)")
         return
 
-    await launch_to(ctrl, REFERENCE_BINARY, "main")
+    await launch_to(ctrl, bins.heap_tracker_symbols, "main")
 
     await ctrl.execute("track-heap enable --where")
     output = _ANSI.sub("", await ctrl.execute_and_capture("continue")).splitlines()
@@ -45,7 +41,6 @@ async def test_track_heap_symbols_annotates_caller(ctrl: Controller) -> None:
     assert sum(1 for line in output if line.startswith("[*] realloc(")) == 1
 
 
-@pwndbg_test
 async def test_track_heap_without_symbols_is_unchanged(ctrl: Controller) -> None:
     """Default output must not carry the `@` annotation."""
     import pwndbg
@@ -55,7 +50,7 @@ async def test_track_heap_without_symbols_is_unchanged(ctrl: Controller) -> None
         pytest.skip("track-heap hooks a GDB-only event (inferior_call_post)")
         return
 
-    await launch_to(ctrl, REFERENCE_BINARY, "main")
+    await launch_to(ctrl, bins.heap_tracker_symbols, "main")
 
     await ctrl.execute("track-heap enable")
     output = await ctrl.execute_and_capture("continue")

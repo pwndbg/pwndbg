@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shlex
 import sys
 from collections.abc import Callable
 from collections.abc import Coroutine
@@ -31,6 +32,11 @@ class _GDBController(host.Controller):
         """
         self._gdb_execute("context")
 
+    async def load_binary(self, binary: Path) -> None:
+        if not binary.exists():
+            pytest.skip(f"{binary.name} does not exist. Platform not supported.")
+        self._gdb_execute(f"file {shlex.quote(str(binary))}")
+
     async def launch(
         self, binary: Path, args: list[str] = None, env: dict[str, str] = None
     ) -> None:
@@ -44,11 +50,8 @@ class _GDBController(host.Controller):
             env = {}
         if args is None:
             args = []
-        if not os.path.exists(binary):
-            pytest.skip(f"{os.path.basename(binary)} does not exist. Platform not supported.")
-
         os.environ["PWNDBG_IN_TEST"] = "1"
-        self._gdb_execute(f"file {binary}")
+        await self.load_binary(binary)
         self._gdb_execute("set exception-verbose on")
         self._gdb_execute("set width 80")
         self._gdb_execute("set context-reserve-lines never")

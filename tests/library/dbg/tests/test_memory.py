@@ -1,15 +1,10 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
-NESTED_STRUCTS_BINARY = get_binary("nested_structs.native.out")
 
 
-@pwndbg_test
 async def test_memory_read_write(ctrl: Controller) -> None:
     """
     Tests simple pwndbg's memory read/write operations with different argument types
@@ -17,7 +12,7 @@ async def test_memory_read_write(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.stack
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
     stack_addr = next(iter(pwndbg.aglib.stack.get().values())).vaddr
 
     # Testing write(addr, str)
@@ -36,7 +31,6 @@ async def test_memory_read_write(ctrl: Controller) -> None:
     assert pwndbg.aglib.memory.read(stack_addr, len(val) + 4) == bytearray("Z" * 8 + "YYXX", "utf8")
 
 
-@pwndbg_test
 async def test_memory_peek_poke(ctrl: Controller) -> None:
     """
     This tests ensures that doing a peek, poke, peek round-robin operations
@@ -46,7 +40,7 @@ async def test_memory_peek_poke(ctrl: Controller) -> None:
     """
     import pwndbg.aglib.memory
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Address 0 is not mapped, so peek should return None
     # and poke should fail
@@ -70,7 +64,6 @@ async def test_memory_peek_poke(ctrl: Controller) -> None:
         assert pwndbg.aglib.memory.read(stack_addr, 4) == data
 
 
-@pwndbg_test
 async def test_fetch_struct_as_dictionary(ctrl: Controller) -> None:
     """
     Test pwndbg.aglib.memory.fetch_struct_as_dictionary()
@@ -79,7 +72,7 @@ async def test_fetch_struct_as_dictionary(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol
 
-    await launch_to(ctrl, NESTED_STRUCTS_BINARY, "break_here")
+    await launch_to(ctrl, bins.nested_structs, "break_here")
 
     expected_result = {
         "outer_x": 1,
@@ -99,7 +92,6 @@ async def test_fetch_struct_as_dictionary(ctrl: Controller) -> None:
     assert result == expected_result
 
 
-@pwndbg_test
 async def test_fetch_struct_as_dictionary_include_filter(ctrl: Controller) -> None:
     """
     Test pwndbg.aglib.memory.fetch_struct_as_dictionary()
@@ -108,7 +100,7 @@ async def test_fetch_struct_as_dictionary_include_filter(ctrl: Controller) -> No
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol
 
-    await launch_to(ctrl, NESTED_STRUCTS_BINARY, "break_here")
+    await launch_to(ctrl, bins.nested_structs, "break_here")
 
     expected_result = {
         "outer_x": 1,
@@ -129,7 +121,6 @@ async def test_fetch_struct_as_dictionary_include_filter(ctrl: Controller) -> No
     assert result == expected_result
 
 
-@pwndbg_test
 async def test_fetch_struct_as_dictionary_exclude_filter(ctrl: Controller) -> None:
     """
     Test pwndbg.aglib.memory.fetch_struct_as_dictionary()
@@ -139,7 +130,7 @@ async def test_fetch_struct_as_dictionary_exclude_filter(ctrl: Controller) -> No
     import pwndbg.aglib.memory
     import pwndbg.aglib.symbol
 
-    await launch_to(ctrl, NESTED_STRUCTS_BINARY, "break_here")
+    await launch_to(ctrl, bins.nested_structs, "break_here")
 
     expected_result = {
         "outer_y": 2,

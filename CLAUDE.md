@@ -156,17 +156,16 @@ The parameters can be set inside of a debugger with `set <param> <value>` or sho
 
 ### Dual-Debugger Tests
 
-Use this for new GDB/LLDB tests and for any architecture-agnostic things.
+Write shared GDB/LLDB and QEMU-user tests as async functions. The pytest hook in `tests/library/conftest.py` provides the debugger controller as `ctrl`.
 
 ```python
 # tests/library/dbg/tests/test_my_feature.py
 from __future__ import annotations
 from ....host import Controller
-from . import get_binary, pwndbg_test
+from . import get_binary
 
 BINARY = get_binary("reference-binary.native.out")
 
-@pwndbg_test
 async def test_my_feature(ctrl: Controller) -> None:
     await ctrl.launch(BINARY)
     result = await ctrl.execute_and_capture("my-command")

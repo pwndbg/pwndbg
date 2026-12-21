@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-XINFO_MMAP_BINARY = get_binary("xinfo_mmap.native.out")
 
 
 def _stop_at_break_here(ctrl: Controller) -> None:
@@ -19,7 +16,6 @@ def _stop_at_break_here(ctrl: Controller) -> None:
     inf.break_at(BreakpointLocation(int(addr)))
 
 
-@pwndbg_test
 async def test_xinfo_on_not_an_elf_mapped_file(ctrl: Controller, tmp_path: Path) -> None:
     """
     A mapping backed by a file that is not an ELF object (a data blob, a Mach-O
@@ -32,7 +28,7 @@ async def test_xinfo_on_not_an_elf_mapped_file(ctrl: Controller, tmp_path: Path)
     not_an_elf = tmp_path / "not-an-elf.bin"
     not_an_elf.write_bytes(b"pwndbg: this file does not start with the ELF magic\n")
 
-    await ctrl.launch(XINFO_MMAP_BINARY, args=[str(not_an_elf)])
+    await ctrl.launch(bins.xinfo_mmap, args=[str(not_an_elf)])
     _stop_at_break_here(ctrl)
     await ctrl.cont()
 

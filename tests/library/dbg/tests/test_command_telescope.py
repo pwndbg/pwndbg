@@ -2,23 +2,19 @@ from __future__ import annotations
 
 import re
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import get_expr
 from . import launch_to
-from . import pwndbg_test
-
-TELESCOPE_BINARY = get_binary("telescope_binary.native.out")
 
 
-@pwndbg_test
 async def test_command_telescope(ctrl: Controller) -> None:
     """
     Tests simple telescope
     """
     await ctrl.execute("set telescope-skip-repeating-val off")
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     await ctrl.execute("up")
 
     result_str = await ctrl.execute_and_capture("telescope &a")
@@ -32,14 +28,13 @@ async def test_command_telescope(ctrl: Controller) -> None:
         assert f"{expected_addr:x}" in result_lines[fields[i].bitpos // 64]
 
 
-@pwndbg_test
 async def test_command_telescope_reverse(ctrl: Controller) -> None:
     """
     Tests reversed telescope
     """
     await ctrl.execute("set telescope-skip-repeating-val off")
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     await ctrl.execute("up")
 
     result_str = await ctrl.execute_and_capture("telescope ((char*)&a)+0x38 -r")
@@ -53,24 +48,22 @@ async def test_command_telescope_reverse(ctrl: Controller) -> None:
         assert f"{expected_addr:x}" in result_lines[fields[i].bitpos // 64]
 
 
-@pwndbg_test
 async def test_command_telescope_n_records(ctrl: Controller) -> None:
     """
     Tests telescope defined number of records
     """
-    await ctrl.launch(TELESCOPE_BINARY)
+    await ctrl.launch(bins.telescope_binary)
 
     n = 3
     result = (await ctrl.execute_and_capture(f"telescope $sp {n}")).strip().splitlines()
     assert len(result) == n
 
 
-@pwndbg_test
 async def test_telescope_command_with_address_as_count(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.proc
 
-    await ctrl.launch(TELESCOPE_BINARY)
+    await ctrl.launch(bins.telescope_binary)
 
     out = (await ctrl.execute_and_capture("telescope 2")).splitlines()
     sp = pwndbg.aglib.regs.sp
@@ -84,11 +77,10 @@ async def test_telescope_command_with_address_as_count(ctrl: Controller) -> None
     assert re.search(expected, out[1])
 
 
-@pwndbg_test
 async def test_telescope_command_with_address_as_count_and_reversed_flag(ctrl: Controller) -> None:
     import pwndbg.aglib
 
-    await ctrl.launch(TELESCOPE_BINARY)
+    await ctrl.launch(bins.telescope_binary)
 
     out = (await ctrl.execute_and_capture("telescope -r 2")).splitlines()
     sp = pwndbg.aglib.regs.sp
@@ -99,7 +91,6 @@ async def test_telescope_command_with_address_as_count_and_reversed_flag(ctrl: C
     assert re.match(rf"01:0008│\s+\w+\s+{sp:#x} ◂— 1", out[1])
 
 
-@pwndbg_test
 async def test_command_telescope_reverse_skipped_records_shows_input_address(
     ctrl: Controller,
 ) -> None:
@@ -109,7 +100,7 @@ async def test_command_telescope_reverse_skipped_records_shows_input_address(
     import pwndbg.aglib
     import pwndbg.aglib.memory
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     await ctrl.execute("up")
 
     sp = pwndbg.aglib.regs.sp
@@ -124,14 +115,13 @@ async def test_command_telescope_reverse_skipped_records_shows_input_address(
     assert expected_value in result_lines[-1]
 
 
-@pwndbg_test
 async def test_command_telescope_frame(ctrl: Controller) -> None:
     """
     Tests telescope --frame
     """
     import pwndbg.aglib
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
 
     _rsp = pwndbg.aglib.regs.sp
     _frame = pwndbg.aglib.regs.frame
@@ -149,14 +139,13 @@ async def test_command_telescope_frame(ctrl: Controller) -> None:
     assert rbp in result_lines[-2]
 
 
-@pwndbg_test
 async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     """
     Tests telescope --frame when base pointer is below stack pointer
     """
     import pwndbg.aglib
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     await ctrl.execute("memoize")  # turn off cache
 
     frame = pwndbg.aglib.regs.frame
@@ -171,7 +160,6 @@ async def test_command_telescope_frame_bp_below_sp(ctrl: Controller) -> None:
     assert "Cannot display stack frame because base pointer is below stack pointer" in result_str
 
 
-@pwndbg_test
 async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) -> None:
     """
     Tests telescope --frame when base pointer and stack pointer are on different vmmap pages
@@ -179,7 +167,7 @@ async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) 
     import pwndbg.aglib
     import pwndbg.aglib.vmmap
 
-    await launch_to(ctrl, TELESCOPE_BINARY, "break_here")
+    await launch_to(ctrl, bins.telescope_binary, "break_here")
     await ctrl.execute("memoize")  # turn off cache
 
     pages = pwndbg.aglib.vmmap.get()
@@ -198,7 +186,6 @@ async def test_command_telescope_frame_bp_sp_different_vmmaps(ctrl: Controller) 
     )
 
 
-@pwndbg_test
 async def test_command_telescope_truncated_chain_uses_right_arrow(ctrl: Controller) -> None:
     """
     Tests that a deref chain cut off by dereference-limit ends with the right
@@ -206,7 +193,7 @@ async def test_command_telescope_truncated_chain_uses_right_arrow(ctrl: Controll
 
     See https://github.com/pwndbg/pwndbg/issues/4114
     """
-    await ctrl.launch(get_binary("linked-lists.native.out"))
+    await ctrl.launch(bins.linked_lists)
 
     # &node_a.next -> node_b -> node_b.value (1, not a pointer, chain ends here)
     await ctrl.execute("set dereference-limit 2")

@@ -1,18 +1,14 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-STEPSYSCALL_X64_BINARY = get_binary("stepsyscall.x86-64.out")
 
 
-@pwndbg_test
 async def test_command_stepsyscall(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():
@@ -32,12 +28,11 @@ async def test_command_stepsyscall(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.pc == address
 
 
-@pwndbg_test
 async def test_command_nextsyscall(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():
@@ -48,13 +43,12 @@ async def test_command_nextsyscall(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.pc == address
 
 
-@pwndbg_test
 async def test_command_stepsyscall_by_name(ctrl: Controller) -> None:
     """Test stepsyscall with syscall name filter (SYS_exit)"""
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():
@@ -66,13 +60,12 @@ async def test_command_stepsyscall_by_name(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.pc == address
 
 
-@pwndbg_test
 async def test_command_stepsyscall_by_number(ctrl: Controller) -> None:
     """Test stepsyscall with syscall number filter"""
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():
@@ -84,13 +77,12 @@ async def test_command_stepsyscall_by_number(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.pc == address
 
 
-@pwndbg_test
 async def test_command_stepsyscall_with_condition(ctrl: Controller) -> None:
     """Test stepsyscall with condition (stop at write to stderr)"""
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():
@@ -102,13 +94,12 @@ async def test_command_stepsyscall_with_condition(ctrl: Controller) -> None:
     assert pwndbg.aglib.regs.pc == address
 
 
-@pwndbg_test
 async def test_command_stepsyscall_condition_only(ctrl: Controller) -> None:
     """Test stepsyscall with condition only (no syscall filter)"""
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(STEPSYSCALL_X64_BINARY)
+    await ctrl.launch(bins.stepsyscall)
     # LLDB launches with -s flag which causes a SIGSTOP that can interfere with
     # stepping commands. Step once to move past the initial stop state.
     if not pwndbg.dbg.is_gdblib_available():

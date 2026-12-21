@@ -1,20 +1,16 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
-from . import pwndbg_test
-
-# We use the heap_vis binary as it enforces pthreads and so will have TLS on all distros
-REFERENCE_BINARY = get_binary("heap_vis.native.out")
 
 
-@pwndbg_test
 async def test_command_errno(ctrl: Controller) -> None:
     """
     Tests the errno command display
     """
-    await ctrl.launch(REFERENCE_BINARY)
+    # heap_vis links against pthreads so TLS is available on all distros.
+    await ctrl.launch(bins.heap_vis)
 
     break_at_sym("main")
     await ctrl.cont()

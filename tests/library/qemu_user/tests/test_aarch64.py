@@ -1,19 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-
-import gdb
 import pytest
-from capstone6pwndbg.aarch64_const import AARCH64_INS_BL
 
-import pwndbg
-import pwndbg.aglib.disasm.disassembly
-import pwndbg.aglib.memory
-import pwndbg.aglib.symbol
-import pwndbg.dbg_mod
-from pwndbg.aglib.disasm.instruction import InstructionCondition
-
-from . import get_binary
+from ....buildsystem import bins
+from ....host import Controller
+from .. import QemuBinaryLauncher
+from .. import QemuLauncher
+from . import context_disasm
 
 AARCH64_PREAMBLE = """
 .text
@@ -56,7 +49,9 @@ end:
 """
 
 
-def test_aarch64_branch_enhancement(qemu_assembly_run):
+async def test_aarch64_branch_enhancement(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     This test makes sures that the output of functions are correct in AArch64, and tests
     and case with AArch64 branches. BL and B instructions can be made conditional, and need
@@ -64,7 +59,11 @@ def test_aarch64_branch_enhancement(qemu_assembly_run):
 
     If the `b` instruction doesn't have a down arrow in the next line (the split), it means the detection to consider it an unconditional branch is broken.
     """
-    qemu_assembly_run(SIMPLE_FUNCTION, "aarch64")
+    from capstone6pwndbg.aarch64_const import AARCH64_INS_BL
+
+    import pwndbg.aglib.disasm.disassembly
+
+    await qemu_assembly_run(ctrl, SIMPLE_FUNCTION, "aarch64")
 
     instruction = pwndbg.aglib.disasm.disassembly.one_with_config()
 
@@ -74,8 +73,7 @@ def test_aarch64_branch_enhancement(qemu_assembly_run):
     assert instruction.is_unconditional_jump
     assert instruction.target_string == "my_function"
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -103,7 +101,7 @@ def test_aarch64_branch_enhancement(qemu_assembly_run):
     assert dis == expected
 
     # Now, ensure the `b` instruction is set correctly.
-    gdb.execute("ni")
+    await ctrl.execute("ni")
 
     instruction = pwndbg.aglib.disasm.disassembly.one_with_config()
     assert not instruction.is_conditional_jump
@@ -116,11 +114,16 @@ EXIT_SYSCALL = f"""
 """
 
 
-def test_aarch64_syscall_annotation(qemu_assembly_run):
+async def test_aarch64_syscall_annotation(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     Validate that we have enriched syscalls correctly.
     """
-    qemu_assembly_run(EXIT_SYSCALL, "aarch64")
+    import pwndbg.aglib
+    import pwndbg.aglib.disasm.disassembly
+
+    await qemu_assembly_run(ctrl, EXIT_SYSCALL, "aarch64")
 
     instructions = pwndbg.aglib.disasm.disassembly.near(
         address=pwndbg.aglib.regs.pc, forward_count=3, emulate=True
@@ -131,8 +134,7 @@ def test_aarch64_syscall_annotation(qemu_assembly_run):
     assert future_syscall_ins.syscall_name == "exit"
 
     # Verify that it shows up in the output
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -153,7 +155,7 @@ def test_aarch64_syscall_annotation(qemu_assembly_run):
 
     assert dis == expected
 
-    gdb.execute("stepuntilasm svc")
+    await ctrl.execute("stepuntilasm svc")
 
     # Both for emulation and non-emulation, ensure a syscall at current PC gets enriched
     instructions = (
@@ -166,17 +168,16 @@ def test_aarch64_syscall_annotation(qemu_assembly_run):
         assert i.syscall_name == "exit"
 
 
-def test_aarch64_be_disassembly(qemu_assembly_run):
+async def test_aarch64_be_disassembly(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Make sure disassembly of big-endian aarch64 is correct.
     aarch64 instructions are always little-endian. The endianness refers to memory/register data layout.
     """
 
-    qemu_assembly_run(EXIT_SYSCALL, "aarch64_be")
+    await qemu_assembly_run(ctrl, EXIT_SYSCALL, "aarch64_be")
 
     # Verify that it shows up in the output
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -232,14 +233,15 @@ F:
 """
 
 
-def test_aarch64_conditional_jump_output(qemu_assembly_run):
+async def test_aarch64_conditional_jump_output(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     Test that branches are resolved correctly, and make sure we have an annotation on the cmp instruction.
     """
-    qemu_assembly_run(CONDITIONAL_JUMPS, "aarch64")
+    await qemu_assembly_run(ctrl, CONDITIONAL_JUMPS, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -267,51 +269,56 @@ def test_aarch64_conditional_jump_output(qemu_assembly_run):
     assert dis == expected
 
 
-def test_aarch64_conditional_jumps(qemu_assembly_run):
+async def test_aarch64_conditional_jumps(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Uses the same assembly has above, but ensures that the underlying manual determinations of the branches
     are correct, which is important for non-emulation.
     """
-    qemu_assembly_run(CONDITIONAL_JUMPS, "aarch64")
+    import pwndbg.aglib.disasm.disassembly
+    from pwndbg.aglib.disasm.instruction import InstructionCondition
 
-    gdb.execute("stepuntilasm cbz")
+    await qemu_assembly_run(ctrl, CONDITIONAL_JUMPS, "aarch64")
+
+    await ctrl.execute("stepuntilasm cbz")
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.TRUE
 
-    gdb.execute("si")
+    await ctrl.execute("si")
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.TRUE
 
-    gdb.execute("si")
+    await ctrl.execute("si")
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.TRUE
 
-    gdb.execute("si")
+    await ctrl.execute("si")
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.TRUE
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.FALSE
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
     ins = pwndbg.aglib.disasm.disassembly.one_with_config()
 
     assert ins.condition == InstructionCondition.TRUE
 
 
-def test_conditional_jumps_no_emulate(qemu_assembly_run):
-    gdb.execute("set emulate off")
-    test_aarch64_conditional_jumps(qemu_assembly_run)
+async def test_conditional_jumps_no_emulate(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await ctrl.execute("set emulate off")
+    await test_aarch64_conditional_jumps(ctrl, qemu_assembly_run)
 
 
 AARCH64_BINARY_OPERATIONS = f"""
@@ -330,11 +337,10 @@ udiv x11, x1, x0
 """
 
 
-def test_aarch64_binary_operations(qemu_assembly_run):
-    qemu_assembly_run(AARCH64_BINARY_OPERATIONS, "aarch64")
+async def test_aarch64_binary_operations(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
+    await qemu_assembly_run(ctrl, AARCH64_BINARY_OPERATIONS, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -398,14 +404,15 @@ value8: .quad 0
 """
 
 
-def test_aarch64_store_instructions(qemu_assembly_run):
-    qemu_assembly_run(AARCH64_STORES, "aarch64")
+async def test_aarch64_store_instructions(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await qemu_assembly_run(ctrl, AARCH64_STORES, "aarch64")
 
-    gdb.execute("b stores")
-    gdb.execute("c")
+    await ctrl.execute("b stores")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -470,17 +477,16 @@ value8: .quad 0
 """
 
 
-def test_aarch64_load_instructions(qemu_assembly_run):
+async def test_aarch64_load_instructions(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Test load operations, taking into account sign-extension.
     """
-    qemu_assembly_run(AARCH64_LOADS, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_LOADS, "aarch64")
 
-    gdb.execute("b loads")
-    gdb.execute("c")
+    await ctrl.execute("b loads")
+    await ctrl.execute("c")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -521,7 +527,9 @@ exit:
 """
 
 
-def test_aarch64_write_cpsr_when_zero(qemu_assembly_run):
+async def test_aarch64_write_cpsr_when_zero(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     The purpose of this test is to ensure we writing our CPSR register to the Unicorn emulator always.
 
@@ -531,16 +539,15 @@ def test_aarch64_write_cpsr_when_zero(qemu_assembly_run):
     And therefore, the branch will be mispredicted.
     """
 
-    qemu_assembly_run(CPSR_REGISTER_TEST, "aarch64")
+    await qemu_assembly_run(ctrl, CPSR_REGISTER_TEST, "aarch64")
 
     # Warm up the instruction cache so when we step forward, we remember the earlier instructions
-    gdb.execute("context disasm")
+    await ctrl.execute("context disasm")
 
-    gdb.execute("si")
-    gdb.execute("si")
+    await ctrl.execute("si")
+    await ctrl.execute("si")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -585,7 +592,7 @@ msg:
 """
 
 
-def test_aarch64_memory_operands(qemu_assembly_run):
+async def test_aarch64_memory_operands(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Testing LDR instructions with interseting operands:
     - LDR a constant into a register
@@ -595,10 +602,9 @@ def test_aarch64_memory_operands(qemu_assembly_run):
     - Include shifts
     """
 
-    qemu_assembly_run(AARCH64_MEMORY_OPERAND_TEST, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_MEMORY_OPERAND_TEST, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -640,14 +646,15 @@ ADD X0, X1, X2, ASR 2
 """
 
 
-def test_aarch64_shifts_and_extends(qemu_assembly_run):
+async def test_aarch64_shifts_and_extends(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     Ensure our logic in register shifts + extends are working correctly
     """
-    qemu_assembly_run(AARCH64_SHIFTS_AND_EXTENDS, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_SHIFTS_AND_EXTENDS, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -683,11 +690,12 @@ msg:
 """
 
 
-def test_aarch64_shifts_and_extends_in_memory_operands(qemu_assembly_run):
-    qemu_assembly_run(AARCH64_MEMORY_OPERAND_SHIFT, "aarch64")
+async def test_aarch64_shifts_and_extends_in_memory_operands(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await qemu_assembly_run(ctrl, AARCH64_MEMORY_OPERAND_SHIFT, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -726,16 +734,17 @@ ROR x6, x4, x0
 """
 
 
-def test_aarch64_shift_instructions(qemu_assembly_run):
+async def test_aarch64_shift_instructions(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     Test annotations for shift instructions - the format of these has changed between Capstone versions.
     Special attention is paid to the shift-by-register amount
     - https://github.com/capstone-engine/capstone/issues/2631
     """
-    qemu_assembly_run(AARCH64_SHIFT_INSTRUCTIONS, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_SHIFT_INSTRUCTIONS, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -774,7 +783,9 @@ nop
 """
 
 
-def test_aarch64_banned_instructions(qemu_assembly_run):
+async def test_aarch64_banned_instructions(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     Certain instructions cannot be emulated, since they depend on coprocessors that Unicorn doesn't support,
     or system registers that we cannot reliably know the values of.
@@ -784,10 +795,9 @@ def test_aarch64_banned_instructions(qemu_assembly_run):
     This means that the "add" instruction should show no annotation,
     since our emulation should have stopped meaning we cannot reason about that instruction.
     """
-    qemu_assembly_run(AARCH64_BANNED_INSTRUCTION, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_BANNED_INSTRUCTION, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -818,14 +828,13 @@ AARCH64_CROSS_ARCH_PATCH_INSTRUCTIONS = f"""
 @pytest.mark.xfail(
     reason="qemu-user 8.2.2 (version on Ubuntu24.04) does not support GDB writing to memory. This succeeds on newer versions of qemu. Remove the xfail when qemu is upgraded."
 )
-def test_aarch64_cross_arch_patch(qemu_assembly_run):
+async def test_aarch64_cross_arch_patch(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     Make sure the `patch` command, which delegates to Zig to compile, works
     """
-    qemu_assembly_run(AARCH64_CROSS_ARCH_PATCH_INSTRUCTIONS, "aarch64")
+    await qemu_assembly_run(ctrl, AARCH64_CROSS_ARCH_PATCH_INSTRUCTIONS, "aarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected_before = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -846,10 +855,9 @@ def test_aarch64_cross_arch_patch(qemu_assembly_run):
 
     assert dis == expected_before
 
-    gdb.execute('patch $pc "nop; nop; nop"')
+    await ctrl.execute('patch $pc "nop; nop; nop"')
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected_after = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"
@@ -871,36 +879,40 @@ def test_aarch64_cross_arch_patch(qemu_assembly_run):
     assert dis == expected_after
 
 
-REFERENCE_BINARY = get_binary("reference-binary.aarch64.out")
+async def test_aarch64_reference(ctrl: Controller, qemu_start_binary: QemuBinaryLauncher) -> None:
+    import pwndbg.aglib.symbol
 
-
-def test_aarch64_reference(qemu_start_binary):
-    qemu_start_binary(REFERENCE_BINARY, "aarch64")
-    gdb.execute("break *main")
+    await qemu_start_binary(ctrl, bins.qemu_reference_aarch64, "aarch64")
+    await ctrl.execute("break *main")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
-    gdb.execute("continue")
+    await ctrl.execute("continue")
 
     # verify call argument are enriched
-    gdb.execute("stepuntilasm bl")
-    assembly = gdb.execute("emulate", to_string=True)
+    await ctrl.execute("stepuntilasm bl")
+    assembly = await ctrl.execute_and_capture("emulate")
     assert "'Not enough args'" in assembly
 
-    gdb.execute("argv", to_string=True)
-    assert gdb.execute("argc", to_string=True).strip() == "1"
-    gdb.execute("auxv", to_string=True)
+    await ctrl.execute_and_capture("argv")
+    assert (await ctrl.execute_and_capture("argc")).strip() == "1"
+    await ctrl.execute_and_capture("auxv")
     assert (
-        gdb.execute("cpsr", to_string=True, from_tty=False).strip()
-        == "cpsr 0x60000000 [ n Z C v q pan il d a i f el sp ]"
-    )
+        await ctrl.execute_and_capture("cpsr")
+    ).strip() == "cpsr 0x60000000 [ n Z C v q pan il d a i f el sp ]"
 
 
-def test_memory_read_error_handling(qemu_assembly_run):
+async def test_memory_read_error_handling(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
     """
     This test ensures that memory access errors are correctly handled and partial reads
     are attempted when possible. Specifically, it tests that the function can handle
     memory access failures at different address ranges and report the correct result.
     """
-    qemu_assembly_run(SIMPLE_FUNCTION, "aarch64")
+    import pwndbg
+    import pwndbg.aglib.vmmap
+    import pwndbg.dbg_mod
+
+    await qemu_assembly_run(ctrl, SIMPLE_FUNCTION, "aarch64")
 
     # Find the first memory page where there is a gap after it
     stack_end_addr = -1
@@ -957,20 +969,24 @@ __stack_chk_guard:
 """
 
 
-def test_aarch64_canary(qemu_assembly_run: Callable[[str, str], None]) -> None:
+async def test_aarch64_canary(ctrl: Controller, qemu_assembly_run: QemuLauncher) -> None:
     """
     On aarch64 the canary lives in the global __stack_chk_guard, not in TLS.
     """
-    qemu_assembly_run(AARCH64_CANARY, "aarch64")
+    import pwndbg.aglib.memory
+    import pwndbg.aglib.symbol
+    import pwndbg.color
 
-    gdb.execute("b check")
-    gdb.execute("c")
+    await qemu_assembly_run(ctrl, AARCH64_CANARY, "aarch64")
+
+    await ctrl.execute("b check")
+    await ctrl.execute("c")
 
     guard_addr = pwndbg.aglib.symbol.lookup_symbol_addr("__stack_chk_guard")
     assert guard_addr is not None
     assert pwndbg.aglib.memory.read_pointer_width(guard_addr) == 0x1122334455667700
 
-    out = pwndbg.color.strip(gdb.execute("canary", to_string=True))
+    out = pwndbg.color.strip(await ctrl.execute_and_capture("canary"))
     assert f"__stack_chk_guard @ {guard_addr:#x}" in out
     assert "Canary     = 0x1122334455667700" in out
     assert "Found valid canary" in out

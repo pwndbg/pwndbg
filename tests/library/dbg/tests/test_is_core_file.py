@@ -3,14 +3,10 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
 
 
-@pwndbg_test
 async def test_is_core_file(ctrl: Controller) -> None:
     """
     Ensure Process.is_core_file() correctly distinguishes between
@@ -18,7 +14,7 @@ async def test_is_core_file(ctrl: Controller) -> None:
     """
     import pwndbg
 
-    await ctrl.launch(CRASH_SIMPLE_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     proc = pwndbg.dbg.selected_inferior()
     assert proc is not None

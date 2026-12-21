@@ -1,23 +1,22 @@
 from __future__ import annotations
 
-import gdb
-
-import pwndbg.aglib
-import pwndbg.aglib.memory
-
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
+from ....buildsystem import bins
+from ....host import Controller
 
 
-def test_command_xor_with_gdb_execute(start_binary):
+async def test_command_xor_with_gdb_execute(ctrl: Controller) -> None:
     """
     Tests simple xoring
     """
-    start_binary(REFERENCE_BINARY)
+    import pwndbg.aglib
+    import pwndbg.aglib.memory
+
+    await ctrl.disable_debuginfod()
+    await ctrl.launch(bins.reference_binary)
 
     before = pwndbg.aglib.regs.sp
+    assert before is not None
     pwndbg.aglib.memory.write(before, b"aaaaaaaa")
-    gdb.execute('xor $rsp " " 4')
+    await ctrl.execute('xor $sp " " 4')
     after = pwndbg.aglib.memory.read(before, 8)
     assert after == b"AAAAaaaa"

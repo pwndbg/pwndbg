@@ -3,11 +3,8 @@ from __future__ import annotations
 from typing import Any
 from unittest import mock
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def set_param(ctrl: Controller, param_name: str, value: Any):
@@ -59,7 +56,6 @@ async def single_param(ctrl: Controller, param_name: str, triggers: Any):
     config.triggers[param_name] = orig_triggers
 
 
-@pwndbg_test
 async def test_triggers(ctrl: Controller) -> None:
     # The behavior of some triggers depend on the value of other parameters!
     #
@@ -76,7 +72,7 @@ async def test_triggers(ctrl: Controller) -> None:
     from pwndbg import config
 
     # Some triggers require an active inferior, so launch it.
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     deferred = []
     for param_name, triggers in config.triggers.items():

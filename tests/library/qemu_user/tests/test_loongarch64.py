@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import gdb
-
-import pwndbg.color
+from ....host import Controller
+from .. import QemuLauncher
+from . import context_disasm
 
 LOONGARCH64_PREAMBLE = """
 .text
@@ -39,11 +39,12 @@ end:
 """
 
 
-def test_loongarch64_simple_branches(qemu_assembly_run):
-    qemu_assembly_run(LOONGARCH64_BRANCHES, "loongarch64")
+async def test_loongarch64_simple_branches(
+    ctrl: Controller, qemu_assembly_run: QemuLauncher
+) -> None:
+    await qemu_assembly_run(ctrl, LOONGARCH64_BRANCHES, "loongarch64")
 
-    dis = gdb.execute("context disasm", to_string=True)
-    dis = pwndbg.color.strip(dis)
+    dis = await context_disasm(ctrl)
 
     expected = (
         "LEGEND: STACK | HEAP | CODE | DATA | WX | RODATA\n"

@@ -7,16 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-from . import pwndbg_test
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
-@pwndbg_test
 async def test_setrlimit_invalid_arguments(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
     for command, expected in (
         ("setrlimit unknown 1", "argument resource: invalid choice"),
         ("setrlimit cpu not-a-number", "Invalid limit 'not-a-number'"),
@@ -27,13 +23,12 @@ async def test_setrlimit_invalid_arguments(ctrl: Controller) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Checks Linux resource limit enforcement")
-@pwndbg_test
 async def test_setrlimit_applies_limits(ctrl: Controller, tmp_path: Path) -> None:
     import resource
 
     import pwndbg.aglib.proc
 
-    await ctrl.launch(REFERENCE_BINARY, env={"LC_ALL": "C"})
+    await ctrl.launch(bins.reference_binary, env={"LC_ALL": "C"})
     pid = pwndbg.aglib.proc.pid()
 
     out = await ctrl.execute_and_capture("setrlimit cpu 10")
