@@ -694,7 +694,7 @@ def malloc_chunk(
     if compact:
         # One line per chunk. Fixed-width columns first, variable-width ones last.
         hidden_if_zero = ("fd_nextsize", "bk_nextsize", "prev_size")
-        parts = [ljust_colored(" | ".join(chunk_headers), 30)]
+        parts = [ljust_colored(" | ".join(chunk_headers), 25)]
         if not simple:
             parts.append(f"Addr: {mem_color.get(chunk.address, text=pad(chunk.address))}")
             parts.append(f"Data: {mem_color.get(data_addr, text=pad(data_addr))}")
