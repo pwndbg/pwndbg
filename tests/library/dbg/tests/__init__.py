@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from ... import get_binary as get_binary
 
 
 def _dockerfile_versions(libc: str) -> list[str]:
@@ -23,21 +23,19 @@ def musl_test_versions() -> list[str]:
 
 
 def glibc_version_binaries(
-    stem: str, *, suffix: str = "", include_system: bool = True
+    binary: Path, *, suffix: str = "", include_system: bool = True
 ) -> list[tuple[str, Path]]:
-    """(id, path) for each expected build of `stem`; id is "system" or a glibc version.
+    """List the system and versioned glibc builds of a program such as bins.heap_malloc_chunk.
 
-    e.g. stem="heap_malloc_chunk" -> [("system", heap_malloc_chunk.native.out),
-    ("2.35", heap_malloc_chunk.glibc-2.35.out), ..., ("2.43", heap_malloc_chunk.glibc-2.43.out)].
-
-    suffix goes before .out (e.g. "-nodebug"); include_system=False drops the system glibc build.
+    Each pair contains "system" or a glibc version and the expected binary path.
+    For "-nodebug" builds, pass include_system=False.
     """
     assert not (suffix and include_system), "suffix builds have no system variant"
     targets: list[tuple[str, Path]] = []
     if include_system:
-        targets.append(("system", get_binary(f"{stem}.native.out")))
+        targets.append(("system", binary))
     for ver in glibc_test_versions():
-        targets.append((ver, get_binary(f"{stem}.glibc-{ver}{suffix}.out")))
+        targets.append((ver, bins.glibc(binary, ver, suffix)))
     return targets
 
 

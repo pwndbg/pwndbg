@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_test_versions
 from . import glibc_version_binaries
@@ -22,7 +23,7 @@ def version_tuple(ver: str) -> tuple[int, int]:
 
 
 parametrize_malloc_chunk_versions = glibc_version_params(
-    glibc_version_binaries("heap_malloc_chunk", include_system=False), with_version=True
+    glibc_version_binaries(bins.heap_malloc_chunk, include_system=False), with_version=True
 )
 
 
@@ -61,7 +62,9 @@ async def test_heap_allocator_setup(ctrl: Controller, glibc_version: str, binary
     assert allocator.mp is not None, f"mp (malloc_par) should be found for glibc {glibc_version}"
 
 
-@glibc_version_params(glibc_version_binaries("heap_bins", include_system=False), with_version=True)
+@glibc_version_params(
+    glibc_version_binaries(bins.heap_bins, include_system=False), with_version=True
+)
 async def test_heap_bins_glibc_version(ctrl: Controller, glibc_version: str, binary: Path) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap.glibc
@@ -216,7 +219,7 @@ async def test_heap_heuristic_glibc_version(
 
 @glibc_version_params(
     glibc_version_binaries(
-        "heap_malloc_chunk",
+        bins.heap_malloc_chunk,
         suffix="-nodebug",
         include_system=False,
     ),

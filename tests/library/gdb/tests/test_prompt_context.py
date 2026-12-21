@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 
 
 async def test_print_function_result_does_not_redraw_context(ctrl: Controller) -> None:
     import gdb
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(get_binary("reference-binary.native.out"))
+    await ctrl.launch(bins.reference_binary)
     await ctrl.execute("tbreak main")
     await ctrl.cont()
 

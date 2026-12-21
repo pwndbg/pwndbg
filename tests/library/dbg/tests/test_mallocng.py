@@ -6,41 +6,33 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import launch_to
 from . import musl_test_versions
 
 if TYPE_CHECKING:
     from pwndbg.dbg_mod import MemoryMap
 
-HEAP_MALLOCNG_DYN = get_binary("heap_musl_dyn.native.out")
-HEAP_MALLOCNG_STATIC = get_binary("heap_musl_static.native.out")
-_MUSL_VERSIONS = musl_test_versions()
 
-
-def _mallocng_binaries() -> list[Path]:
-    bins = [HEAP_MALLOCNG_DYN, HEAP_MALLOCNG_STATIC]
-    for ver in _MUSL_VERSIONS:
+def _mallocng_params() -> pytest.MarkDecorator:
+    binaries = [
+        ("system-dynamic", bins.heap_musl_dyn),
+        ("system-static", bins.heap_musl_static),
+    ]
+    for ver in musl_test_versions():
         if tuple(int(p) for p in ver.split(".")) < (1, 2, 1):
             continue
         for linkage in ("dynamic", "static"):
-            bins.append(get_binary(f"heap_musl.musl-{ver}-{linkage}.out"))
-    return [b for b in bins if b.exists()]
+            binaries.append((f"{ver}-{linkage}", bins.heap_musl(ver, linkage)))
+
+    return pytest.mark.parametrize(
+        "binary", [pytest.param(binary, id=ident) for ident, binary in binaries if binary.exists()]
+    )
 
 
-def _mallocng_id(binary: Path) -> str:
-    if binary == HEAP_MALLOCNG_DYN:
-        return "system-dynamic"
-    if binary == HEAP_MALLOCNG_STATIC:
-        return "system-static"
-    match = re.match(r"heap_musl\.musl-(.+)\.out", binary.name)
-    return match.group(1) if match else binary.name
-
-
-_MALLOCNG_BINARIES = _mallocng_binaries()
-_MALLOCNG_IDS = [_mallocng_id(b) for b in _MALLOCNG_BINARIES]
+parametrize_mallocng = _mallocng_params()
 
 # Userland only
 re_addr = r"0x[0-9a-fA-F]{1,12}"
@@ -61,7 +53,7 @@ async def _launch_and_record_mappings(ctrl: Controller, binary: Path) -> MemoryM
     return initial
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
     import pwndbg
     from pwndbg import color
@@ -211,7 +203,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
         assert "not readable" in buffer2_out
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -237,7 +229,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
         assert slotu_buffer5_out != slots_buffer5_out
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_group(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -310,7 +302,7 @@ async def test_mallocng_group(ctrl: Controller, binary: Path):
         assert "mmap()" in cur_group_out[pgline_idx]
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_meta(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -334,7 +326,7 @@ async def test_mallocng_meta(ctrl: Controller, binary: Path):
     assert meta_out == group_out
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -344,7 +336,7 @@ async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
     await ctrl.launch(binary)
 
     # Check that we do not find it at the first program instruction
-    if binary == HEAP_MALLOCNG_DYN:
+    if binary == bins.heap_musl_dyn:
         # Since our static binary is symbolicated, we would still find
         # __malloc_context by simply looking up the symbol. So we only
         # check this for the dynamically linked binary.
@@ -373,7 +365,7 @@ async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
     assert "init_done:" in ctx_out
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_find(ctrl: Controller, binary: Path):
     import pwndbg
     from pwndbg import color
@@ -420,7 +412,7 @@ async def test_mallocng_find(ctrl: Controller, binary: Path):
     assert "nested" not in find_out.splitlines()[-1]
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -451,7 +443,7 @@ async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
         assert re.match(expected_out[i], meta_area_out[i])
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_vis(ctrl: Controller, binary: Path):
     from pwndbg import color
 
@@ -523,7 +515,7 @@ async def test_mallocng_vis(ctrl: Controller, binary: Path):
     assert len(vis_out3) > len(vis_out)
 
 
-@pytest.mark.parametrize("binary", _MALLOCNG_BINARIES, ids=_MALLOCNG_IDS)
+@parametrize_mallocng
 async def test_mallocng_dump(ctrl: Controller, binary: Path):
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")

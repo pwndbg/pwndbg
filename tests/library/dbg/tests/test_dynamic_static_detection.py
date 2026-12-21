@@ -1,11 +1,8 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
-
-DYNAMIC = get_binary("heap_musl_dyn.native.out")
-STATIC = get_binary("heap_musl_static.native.out")
 
 # Regression test for #3643
 
@@ -15,7 +12,7 @@ async def test_dynamic_detection(ctrl: Controller) -> None:
 
     await ctrl.disable_debuginfod()
 
-    await launch_to(ctrl, DYNAMIC, "main")
+    await launch_to(ctrl, bins.heap_musl_dyn, "main")
 
     assert pwndbg.dbg.selected_inferior().is_dynamically_linked()
 
@@ -25,6 +22,6 @@ async def test_static_detection(ctrl: Controller) -> None:
 
     await ctrl.disable_debuginfod()
 
-    await launch_to(ctrl, STATIC, "main")
+    await launch_to(ctrl, bins.heap_musl_static, "main")
 
     assert not pwndbg.dbg.selected_inferior().is_dynamically_linked()

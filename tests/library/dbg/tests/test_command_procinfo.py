@@ -6,14 +6,9 @@ import time
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
-
-REFERENCE_BINARY_NET = get_binary("reference-binary-net.native.out")
-REFERENCE_BINARY_NETLINK = get_binary("reference-binary-netlink.native.out")
-REFERENCE_BINARY_SOCKETPAIR = get_binary("reference-binary-socketpair.native.out")
-REFERENCE_BINARY_PIPE = get_binary("reference-binary-pipe.native.out")
 
 
 class TCPServerThread(threading.Thread):
@@ -50,7 +45,7 @@ async def test_command_procinfo_net(ctrl: Controller, ip_connect: str) -> None:
     server = TCPServerThread(ip=ip_connect, port=0)
     server.start()
 
-    await ctrl.launch(REFERENCE_BINARY_NET, args=[ip_connect, str(server.port)])
+    await ctrl.launch(bins.reference_binary_net, args=[ip_connect, str(server.port)])
 
     bin_path = pwndbg.aglib.proc.exe()
     pid = str(pwndbg.aglib.proc.pid())
@@ -74,7 +69,7 @@ async def test_command_procinfo_net(ctrl: Controller, ip_connect: str) -> None:
 
 
 async def test_command_procinfo_netlink(ctrl: Controller) -> None:
-    await ctrl.launch(REFERENCE_BINARY_NETLINK)
+    await ctrl.launch(bins.reference_binary_netlink)
 
     break_at_sym("break_here")
     await ctrl.cont()
@@ -94,7 +89,7 @@ async def test_command_procinfo_netlink(ctrl: Controller) -> None:
 async def test_command_procinfo_unix_socketpair_peer(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
 
-    await ctrl.launch(REFERENCE_BINARY_SOCKETPAIR)
+    await ctrl.launch(bins.reference_binary_socketpair)
 
     break_at_sym("break_here")
     await ctrl.cont()
@@ -120,7 +115,7 @@ async def test_command_procinfo_unix_socketpair_peer(ctrl: Controller) -> None:
 async def test_command_procinfo_pipe(ctrl: Controller) -> None:
     import pwndbg.aglib.proc
 
-    await ctrl.launch(REFERENCE_BINARY_PIPE)
+    await ctrl.launch(bins.reference_binary_pipe)
 
     break_at_sym("break_here")
     await ctrl.cont()

@@ -3,10 +3,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 # Might be useful for future expansion of the test case
@@ -34,7 +32,7 @@ async def test_cymbol(ctrl: Controller) -> None:
     import pwndbg.aglib.structures
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     example_struct_body = """
         typedef struct example_struct {
@@ -86,7 +84,7 @@ async def test_cymbol_header_file(ctrl: Controller) -> None:
     import pwndbg.aglib.structures
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Define the content of the header file
     header_content: str = """

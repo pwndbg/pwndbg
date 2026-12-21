@@ -17,7 +17,6 @@ from pathlib import Path
 
 from .buildsystem import build_binaries
 from .buildsystem import clean_binaries
-from .buildsystem.paths import BUILD_DIR
 from .host import TestHost
 from .host import TestResult
 from .host import TestStatus
@@ -196,7 +195,6 @@ def get_gdb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost:
     return GDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        BUILD_DIR / args.group.binary_group(),
         gdb_path,
     )
 
@@ -214,7 +212,6 @@ def get_lldb_host(args: argparse.Namespace, local_pwndbg_root: Path) -> TestHost
     return LLDBTestHost(
         local_pwndbg_root,
         local_pwndbg_root / args.group.library(),
-        BUILD_DIR / args.group.binary_group(),
     )
 
 

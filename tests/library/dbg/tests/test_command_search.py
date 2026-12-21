@@ -4,11 +4,10 @@ import re
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 from . import launch_to
 
-SEARCH_BINARY = get_binary("search_memory.native.out")
 SEARCH_PATTERN = 0xD00DBEEF
 SEARCH_PATTERN2 = 0xABCDEF1234567890
 
@@ -19,7 +18,7 @@ async def test_command_search_literal(ctrl: Controller) -> None:
     """
     import pwndbg.aglib
 
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     if pwndbg.aglib.arch.name != "x86-64":
         pytest.skip("TODO weird bug only on github-ci")
@@ -40,7 +39,7 @@ async def test_command_search_limit_single_page(ctrl: Controller) -> None:
     """
     Tests simple search limit for single memory page
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     search_limit = 5
     result_str = await ctrl.execute_and_capture(
@@ -59,10 +58,10 @@ async def test_command_search_limit_multiple_pages(ctrl: Controller) -> None:
     """
     Tests simple search limit for multiple memory pages
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     def filter_results(line):
-        return "search_memory.native.out" in line.lower()
+        return bins.search_memory.name in line.lower()
 
     total_entries = 3
     result_str: str = await ctrl.execute_and_capture(f"search -8 {SEARCH_PATTERN2}")
@@ -79,7 +78,7 @@ async def test_command_search_alignment(ctrl: Controller) -> None:
     """
     Tests aligned search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     alignment = 8
     result_str = await ctrl.execute_and_capture(
@@ -95,7 +94,7 @@ async def test_command_search_step(ctrl: Controller) -> None:
     """
     Tests stepped search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     step = 0x1000
     result_str = await ctrl.execute_and_capture(f"search --dword {SEARCH_PATTERN} -s {step} -w")
@@ -112,7 +111,7 @@ async def test_command_search_byte_width(ctrl: Controller) -> None:
     """
     Tests 1-byte search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture("search --byte 0xef -w")
     result_count = 0
@@ -127,7 +126,7 @@ async def test_command_search_word_width(ctrl: Controller) -> None:
     """
     Tests 2-byte word search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture("search --word 0xbeef -w")
     result_count = 0
@@ -142,7 +141,7 @@ async def test_command_search_dword_width(ctrl: Controller) -> None:
     """
     Tests 4-byte dword search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture("search --dword 0xd00dbeef -w")
     result_count = 0
@@ -157,7 +156,7 @@ async def test_command_search_qword_width(ctrl: Controller) -> None:
     """
     Tests 8-byte qword search
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture("search --dword 0x00000000d00dbeef -w")
     result_count = 0
@@ -172,7 +171,7 @@ async def test_command_search_negative_value(ctrl: Controller) -> None:
     """
     Negative values should be searched as signed integers of the given width
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     # 0xef == -0x11 as a byte, 0xd00dbeef == -0x2ff24111 as a dword
     for width, positive, negative in (("-1", "0xef", "-0x11"), ("-4", "0xd00dbeef", "-0x2ff24111")):
@@ -189,7 +188,7 @@ async def test_command_search_rwx(ctrl: Controller) -> None:
     """
     Tests searching for rwx memory only
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture("search --dword 0x00000000d00dbeef -w -x")
     result_count = 0
@@ -204,7 +203,7 @@ async def test_command_search_asm(ctrl: Controller) -> None:
     """
     Tests searching for asm instructions
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture('search --asm "ret" search_memory')
     result_count = 0
@@ -218,7 +217,7 @@ async def test_command_set_breakpoint_search_asm(ctrl: Controller) -> None:
     """
     Tests setting breakpoints on found asm instructions
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     result_str = await ctrl.execute_and_capture('search --asmbp "ret" search_memory')
     result_count = 0
@@ -244,7 +243,7 @@ async def test_command_search_mapping(ctrl: Controller) -> None:
     """
     Tests restricting the search to a mapping name, an address range or "any"
     """
-    await launch_to(ctrl, SEARCH_BINARY, "break_here")
+    await launch_to(ctrl, bins.search_memory, "break_here")
 
     hits = _hit_addresses(await ctrl.execute_and_capture(f"search -8 {SEARCH_PATTERN2}"))
     assert len(hits) > 1

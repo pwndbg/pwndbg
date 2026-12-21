@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_command_cyclic_detect(ctrl: Controller) -> None:
@@ -19,7 +17,7 @@ async def test_command_cyclic_detect(ctrl: Controller) -> None:
     import pwndbg.aglib.memory
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     ptr_size = pwndbg.aglib.arch.ptrsize
     endian = pwndbg.aglib.arch.endian

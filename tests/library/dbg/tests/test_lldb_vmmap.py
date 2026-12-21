@@ -4,8 +4,8 @@ import os
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
 
 
 async def test_memory_map_coalesces_trailing_regions(ctrl: Controller) -> None:
@@ -19,7 +19,7 @@ async def test_memory_map_coalesces_trailing_regions(ctrl: Controller) -> None:
 
     from pwndbg.dbg_mod.lldb import LLDBProcess
 
-    await ctrl.launch(get_binary("reference-binary.native.out"))
+    await ctrl.launch(bins.reference_binary)
     inferior = pwndbg.dbg.selected_inferior()
     assert isinstance(inferior, LLDBProcess)
     # Include empty and singleton maps, a final run of two or three pages,

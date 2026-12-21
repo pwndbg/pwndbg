@@ -4,10 +4,8 @@ import os
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-BINARY = get_binary("heap_bins.native.out")
 
 # TODO: See if we can reduce the number of commands we need to skip
 disallowed_commands = {
@@ -54,7 +52,7 @@ async def test_commands(ctrl: Controller, name: str) -> None:
 
     print("Running command", name)
     await ctrl.disable_debuginfod()
-    await ctrl.launch(BINARY)
+    await ctrl.launch(bins.heap_bins)
     try:
         await ctrl.execute(name)
     except DebuggerError as e:

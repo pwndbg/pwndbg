@@ -4,12 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-GAPS_MAP_BINARY = get_binary("mmap_gaps.native.out")
-CRASH_SIMPLE_BINARY = get_binary("crash_simple.native.out")
-BINARY_ISSUE_1565 = get_binary("issue_1565.native.out")
 
 
 def get_proc_maps() -> list[list[str]]:
@@ -92,7 +88,7 @@ async def test_command_vmmap_on_coredump_on_crash_simple_binary(
     MAPPINGS_NOT_IN_CORE_DUMP = ["[vvar]", "[vvar_vclock]"]
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(CRASH_SIMPLE_BINARY)
+    await ctrl.launch(bins.crash_simple)
 
     # Trigger binary crash
     await ctrl.cont()
@@ -146,7 +142,7 @@ async def test_command_vmmap_on_coredump_on_crash_simple_binary(
         # E.g. on Debian 10 with GDB 8.2.1 the core dump does not contain mappings info
         # (note: we don't support Debian 10 anymore, so this code may be removed in the future)
         assert len(vmmaps) == old_len_vmmaps - (count_of_non_coredump_mappings + 1)
-        binary_map = next(i for i in expected_maps if str(CRASH_SIMPLE_BINARY) in i[-1])
+        binary_map = next(i for i in expected_maps if str(bins.crash_simple) in i[-1])
         expected_maps.remove(binary_map)
 
     # Remove mappings that aren't in the coredump
@@ -205,7 +201,7 @@ async def test_vmmap_issue_1565(ctrl: Controller) -> None:
     In a normal GDB session this is reported as:
         Exception occurred: context: maximum recursion depth exceeded while calling a Python object (<class 'RecursionError'>)
     """
-    await ctrl.load_binary(BINARY_ISSUE_1565)
+    await ctrl.load_binary(bins.issue_1565)
     await ctrl.execute("break thread_function")
     await ctrl.execute("run")
     await ctrl.execute("next")
@@ -214,7 +210,7 @@ async def test_vmmap_issue_1565(ctrl: Controller) -> None:
 
 async def test_vmmap_gaps_option(ctrl: Controller) -> None:
     await ctrl.disable_debuginfod()
-    await ctrl.launch(GAPS_MAP_BINARY)
+    await ctrl.launch(bins.mmap_gaps)
 
     await ctrl.execute("break break_here")
     await ctrl.cont()

@@ -3,10 +3,8 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from collections.abc import Callable
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-LOOP_INSTRUCTION_BINARY = get_binary("loop_instruction.x86-64.out")
 
 
 async def context_disasm_loop_instruction_helper(
@@ -18,7 +16,7 @@ async def context_disasm_loop_instruction_helper(
     """
     import pwndbg.color
 
-    await ctrl.launch(LOOP_INSTRUCTION_BINARY)
+    await ctrl.launch(bins.loop_instruction)
 
     await ctrl.execute("set context-disasm-lines 30")
     dis = await ctrl.execute_and_capture("context disasm")
@@ -127,9 +125,6 @@ async def test_context_disasm_loop_instruction_with_multiple_ctx_disasm_calls(ct
     await context_disasm_loop_instruction_helper(ctrl, ctx_disasm)
 
 
-ADD_TO_RSP_BINARY = get_binary("add_to_rsp.x86-64.out")
-
-
 async def test_context_disasm_non_global_cache(ctrl: Controller) -> None:
     """
     This checks that a call to `nearpc` does not interfere with the `context disasm` instruction flow cache.
@@ -143,7 +138,7 @@ async def test_context_disasm_non_global_cache(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.color
 
-    await ctrl.launch(ADD_TO_RSP_BINARY)
+    await ctrl.launch(bins.add_to_rsp)
 
     rsp: int = pwndbg.aglib.regs.sp
 
@@ -180,14 +175,11 @@ async def test_context_disasm_non_global_cache(ctrl: Controller) -> None:
     assert dis_0 == expected_0
 
 
-RET_TO_UNMAPPED_PAGE_BINARY = get_binary("ret_to_unmapped_page.x86-64.out")
-
-
 async def test_context_disasm_ret_to_unmapped_page(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.color
 
-    await ctrl.launch(RET_TO_UNMAPPED_PAGE_BINARY)
+    await ctrl.launch(bins.ret_to_unmapped_page)
 
     dis_0 = await ctrl.execute_and_capture("context disasm")
     dis_0 = pwndbg.color.strip(dis_0)
@@ -242,14 +234,11 @@ async def test_context_disasm_ret_to_unmapped_page(ctrl: Controller) -> None:
         assert dis_1 == expected_1
 
 
-JMP_TO_UNMAPPED_PAGE_BINARY = get_binary("jmp_to_unmapped_page.x86-64.out")
-
-
 async def test_context_disasm_jmp_to_unmapped_page(ctrl: Controller) -> None:
     import pwndbg.aglib
     import pwndbg.color
 
-    await ctrl.launch(JMP_TO_UNMAPPED_PAGE_BINARY)
+    await ctrl.launch(bins.jmp_to_unmapped_page)
 
     dis_0 = await ctrl.execute_and_capture("context disasm")
     dis_0 = pwndbg.color.strip(dis_0)
@@ -304,17 +293,12 @@ async def test_context_disasm_jmp_to_unmapped_page(ctrl: Controller) -> None:
         assert dis_1 == expected_1
 
 
-MEMORY_INDIRECT_JMP_UNMAPPED_JUMP_TARGET = get_binary(
-    "memory_indirect_jmp_unmapped_jump_target.x86-64.out"
-)
-
-
 async def test_context_disasm_memory_indirect_jmp_unmapped_jump_target(ctrl: Controller) -> None:
 
     import pwndbg.aglib
     import pwndbg.color
 
-    await ctrl.launch(MEMORY_INDIRECT_JMP_UNMAPPED_JUMP_TARGET)
+    await ctrl.launch(bins.memory_indirect_jmp_unmapped_jump_target)
 
     dis_0 = await ctrl.execute_and_capture("context disasm")
     dis_0 = pwndbg.color.strip(dis_0)
@@ -397,16 +381,11 @@ async def test_context_disasm_memory_indirect_jmp_unmapped_jump_target(ctrl: Con
         assert dis_2 == expected_2
 
 
-MEMORY_INDIRECT_JMP_UNMAPPED_MEMORY_ADDRESS = get_binary(
-    "memory_indirect_jmp_unmapped_memory_address.x86-64.out"
-)
-
-
 async def test_context_disasm_memory_indirect_jmp_unmapped_memory_address(ctrl: Controller) -> None:
 
     import pwndbg.color
 
-    await ctrl.launch(MEMORY_INDIRECT_JMP_UNMAPPED_MEMORY_ADDRESS)
+    await ctrl.launch(bins.memory_indirect_jmp_unmapped_memory_address)
 
     # With and without emulation, we should determine the same address
     for emulate_option in ("on", "off"):
@@ -467,14 +446,11 @@ async def test_context_disasm_memory_indirect_jmp_unmapped_memory_address(ctrl: 
         assert dis_1 == expected_1
 
 
-RET_WITH_RSP_AT_UNMAPPED_ADDRESS = get_binary("ret_with_rsp_at_unmapped_address.x86-64.out")
-
-
 async def test_context_disasm_ret_with_rsp_at_unmapped_address(ctrl: Controller) -> None:
 
     import pwndbg.color
 
-    await ctrl.launch(RET_WITH_RSP_AT_UNMAPPED_ADDRESS)
+    await ctrl.launch(bins.ret_with_rsp_at_unmapped_address)
 
     dis_0 = await ctrl.execute_and_capture("context disasm")
     dis_0 = pwndbg.color.strip(dis_0)

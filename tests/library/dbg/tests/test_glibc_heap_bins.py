@@ -4,19 +4,16 @@ from pathlib import Path
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
 from . import break_at_sym
-from . import get_binary
 from . import glibc_version_binaries
 from . import glibc_version_params
 from . import launch_to
 
-_BINS_BINARIES = glibc_version_binaries("heap_bins")
+_BINS_BINARIES = glibc_version_binaries(bins.heap_bins)
 
 parametrize_glibc_versions = glibc_version_params(_BINS_BINARIES)
-
-BINARY = get_binary("heap_bins.native.out")
-GLIBC_2_43 = get_binary("heap_glibc2.43.native.out")
 
 
 @parametrize_glibc_versions
@@ -215,7 +212,7 @@ async def test_tcache_bins_respects_heap_dereference_limit(ctrl: Controller) -> 
     await ctrl.execute("set context-output /dev/null")
     # Glibc 2.43 changed tcache binsize to 16.
     # GLIBC_TUNABLES allows for testing that on the standard binary
-    await ctrl.launch(BINARY, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_count=16"})
+    await ctrl.launch(bins.heap_bins, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_count=16"})
 
     # Free 11 chunks into one tcache bin
     break_at_sym("breakpoint")
@@ -227,9 +224,9 @@ async def test_tcache_bins_respects_heap_dereference_limit(ctrl: Controller) -> 
 
     await ctrl.execute("set heap-dereference-limit 12")
 
-    bins = allocator.tcachebins()
-    assert bins is not None
-    tcache_bin = bins.bins[allocator._request2size(0x20)]
+    tcache = allocator.tcachebins()
+    assert tcache is not None
+    tcache_bin = tcache.bins[allocator._request2size(0x20)]
     assert tcache_bin.count == 11
     assert len(tcache_bin.fd_chain) == 12
     assert tcache_bin.fd_chain[-1] == 0
@@ -252,7 +249,9 @@ async def test_heap_bins_2_43(ctrl: Controller) -> None:
     import pwndbg.libc
     from pwndbg.aglib.heap.glibc import BinType
 
-    await ctrl.launch(GLIBC_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"})
+    await ctrl.launch(
+        bins.heap_glibc_2_43, env={"GLIBC_TUNABLES": "glibc.malloc.tcache_max=0x1000"}
+    )
 
     break_at_sym("break_here")
     await ctrl.cont()
@@ -344,7 +343,7 @@ async def test_largebins_size_range_64bit(ctrl: Controller) -> None:
     Ensure the "largebins" command displays the correct largebin size ranges.
     This test targets 64-bit architectures.
     """
-    await launch_to(ctrl, get_binary("initialized_heap.x86-64.out"), "break_here")
+    await launch_to(ctrl, bins.initialized_heap, "break_here")
 
     command_output = (await ctrl.execute_and_capture("largebins --verbose")).splitlines()[1:]
 
@@ -423,7 +422,7 @@ async def test_largebins_size_range_32bit_big(ctrl: Controller) -> None:
     Ensure the "largebins" command displays the correct largebin size ranges.
     This test targets 32-bit architectures with MALLOC_ALIGNMENT == 16.
     """
-    await launch_to(ctrl, get_binary("initialized_heap_big.i386.out"), "break_here")
+    await launch_to(ctrl, bins.initialized_heap_big_i386, "break_here")
 
     command_output = (await ctrl.execute_and_capture("largebins --verbose")).splitlines()[1:]
 
@@ -502,7 +501,7 @@ async def test_smallbins_sizes_64bit(ctrl: Controller) -> None:
     Ensure the "smallbins" command displays the correct smallbin sizes.
     This test targets 64-bit architectures.
     """
-    await launch_to(ctrl, get_binary("initialized_heap.x86-64.out"), "break_here")
+    await launch_to(ctrl, bins.initialized_heap, "break_here")
 
     command_output = (await ctrl.execute_and_capture("smallbins --verbose")).splitlines()[1:]
 
@@ -581,7 +580,7 @@ async def test_smallbins_sizes_32bit_big(ctrl: Controller) -> None:
     This test targets 32-bit architectures with MALLOC_ALIGNMENT == 16.
     """
 
-    await launch_to(ctrl, get_binary("initialized_heap_big.i386.out"), "break_here")
+    await launch_to(ctrl, bins.initialized_heap_big_i386, "break_here")
 
     command_output = (await ctrl.execute_and_capture("smallbins --verbose")).splitlines()[1:]
 

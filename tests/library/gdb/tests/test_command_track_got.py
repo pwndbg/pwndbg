@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import re
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-TRACK_GOT_BINARY = get_binary("track_got.native.out")
 
 
 async def start_tracking(ctrl: Controller) -> None:
     """Enable tracking before the loop calls puts three times."""
     await ctrl.disable_debuginfod()
-    await ctrl.launch(TRACK_GOT_BINARY)
+    await ctrl.launch(bins.track_got)
     await ctrl.execute("break main")
     await ctrl.cont()
     # Step off the breakpoint without entering a call before enabling the tracker.

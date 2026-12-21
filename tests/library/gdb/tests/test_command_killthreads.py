@@ -3,10 +3,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY_THREADS = get_binary("multiple_threads.native.out")
 
 
 def wait_until(predicate: Callable[[], bool], timeout: int = 10) -> None:
@@ -24,7 +22,7 @@ async def test_command_killthreads_kills_all_threads_except_current(ctrl: Contro
     import pwndbg
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY_THREADS)
+    await ctrl.launch(bins.multiple_threads)
 
     await ctrl.execute("break break_here")
     await ctrl.cont()
@@ -40,7 +38,7 @@ async def test_command_killthreads_kills_specific_thread(ctrl: Controller) -> No
     import pwndbg
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY_THREADS)
+    await ctrl.launch(bins.multiple_threads)
 
     await ctrl.execute("break break_here")
     await ctrl.cont()
@@ -83,7 +81,7 @@ async def test_command_killthreads_produces_error_when_unknown_thread_passed(
     import pwndbg
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(REFERENCE_BINARY_THREADS)
+    await ctrl.launch(bins.multiple_threads)
 
     await ctrl.execute("break break_here")
     await ctrl.cont()

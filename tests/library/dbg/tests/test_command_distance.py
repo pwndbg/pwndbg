@@ -1,16 +1,14 @@
 from __future__ import annotations
 
+from ....buildsystem import bins
 from ....host import Controller
-from . import get_binary
-
-REFERENCE_BINARY = get_binary("reference-binary.native.out")
 
 
 async def test_command_distance(ctrl: Controller):
     import pwndbg.aglib
     import pwndbg.aglib.symbol
 
-    await ctrl.launch(REFERENCE_BINARY)
+    await ctrl.launch(bins.reference_binary)
 
     # Test against regs
     sp = pwndbg.aglib.regs.sp

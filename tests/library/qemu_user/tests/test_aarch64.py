@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import bins
 from ....host import Controller
+from .. import QemuBinaryLauncher
 from .. import QemuLauncher
 from . import context_disasm
-from . import get_binary
 
 AARCH64_PREAMBLE = """
 .text
@@ -878,13 +879,10 @@ async def test_aarch64_cross_arch_patch(ctrl: Controller, qemu_assembly_run: Qem
     assert dis == expected_after
 
 
-REFERENCE_BINARY = get_binary("reference-binary.aarch64.out")
-
-
-async def test_aarch64_reference(ctrl: Controller, qemu_start_binary: QemuLauncher) -> None:
+async def test_aarch64_reference(ctrl: Controller, qemu_start_binary: QemuBinaryLauncher) -> None:
     import pwndbg.aglib.symbol
 
-    await qemu_start_binary(ctrl, REFERENCE_BINARY, "aarch64")
+    await qemu_start_binary(ctrl, bins.qemu_reference_aarch64, "aarch64")
     await ctrl.execute("break *main")
     assert pwndbg.aglib.symbol.lookup_symbol("main") is not None
     await ctrl.execute("continue")
