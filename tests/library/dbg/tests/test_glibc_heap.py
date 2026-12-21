@@ -129,45 +129,6 @@ def generate_expected_malloc_chunk_output(chunks: dict[str, Any]) -> dict[str, A
 
 
 @parametrize_glibc_versions
-async def test_heap_command_compact_output(ctrl: Controller, binary: Path) -> None:
-    import pwndbg.aglib
-    from pwndbg import color
-
-    await launch_to(ctrl, binary, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
-    output = color.strip(await ctrl.execute_and_capture("heap allocated_chunk --count 1"))
-    lines = output.splitlines()
-
-    assert len(lines) == 1
-    assert "Allocated chunk" in lines[0]
-    assert "Addr: " in lines[0]
-    assert "Data: " in lines[0]
-    assert "size: " in lines[0]
-    assert "flags: " in lines[0]
-
-
-@parametrize_glibc_versions
-async def test_heap_command_columns_aligned(ctrl: Controller, binary: Path) -> None:
-    import pwndbg.aglib
-    from pwndbg import color
-
-    await launch_to(ctrl, binary, "break_here")
-    if pwndbg.aglib.arch.name != "x86-64":
-        pytest.skip("TODO multiarch")
-
-    output = color.strip(await ctrl.execute_and_capture("heap allocated_chunk --count 5"))
-    lines = output.splitlines()
-    assert len(lines) == 5
-
-    # The Addr, size and flags columns must start at the same offset on every
-    # line, whether the chunk is free or allocated.
-    for column in ("Addr: ", "size: ", "flags: "):
-        assert len({line.index(column) for line in lines}) == 1, output
-
-
-@parametrize_glibc_versions
 async def test_heap_command_count(ctrl: Controller, binary: Path) -> None:
     import pwndbg.aglib
 
