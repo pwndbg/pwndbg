@@ -612,9 +612,9 @@ def malloc_chunk(
 
     Args:
         addr: Address of the chunk (start of the malloc_chunk struct).
-        fake: The chunk may not be real; implies `verbose`.
-        verbose: Print all chunk fields, even unused ones.
-        simple: Only print the raw struct contents; implies `verbose`.
+        fake: Not reachable by crawling the actual heap in order. Implies `verbose`.
+        verbose: Print all chunk fields.
+        simple: Only print the raw struct contents. Implies `verbose`.
         next: Also print this many chunks after the given one.
         dump: Also print a hexdump of the chunk.
         compact: Print one column-aligned line per chunk (used by `heap`)
@@ -626,13 +626,6 @@ def malloc_chunk(
 
     if fake or simple:
         verbose = True  # print all fields for fake chunks and simple mode
-
-    # Compact output pads with spaces so the columns line up. 6 bytes covers
-    # userspace addresses on 64-bit; pointers are only 4 bytes on 32-bit.
-    pad_width = min(pwndbg.aglib.arch.ptrsize, 6) * 2 + 2  # +2 for "0x"
-
-    def pad(value: int) -> str:
-        return f"{value & pwndbg.aglib.arch.ptrmask:#{pad_width}x}"
 
     headers_to_print: list[str] = []  # both state (free/allocated) and flags
     fields_to_print: set[str] = set()  # in addition to addr and size
@@ -692,7 +685,15 @@ def malloc_chunk(
         flag_names.append("NON_MAIN_ARENA")
 
     if compact:
-        # One line per chunk. Fixed-width columns first, variable-width ones last.
+        # compact means every chunk is one line
+        # to make the output more parseable and more columns aligned, we put the
+        # fixed-with columns first and the variable-width ones last
+
+        pad_width = min(pwndbg.aglib.arch.ptrsize, 6) * 2 + 2  # +2 for "0x"
+
+        def pad(value: int) -> str:
+            return f"{value & pwndbg.aglib.arch.ptrmask:#{pad_width}x}"
+
         hidden_if_zero = ("fd_nextsize", "bk_nextsize", "prev_size")
         parts = [ljust_colored(" | ".join(chunk_headers), 25)]
         if not simple:
@@ -706,13 +707,13 @@ def malloc_chunk(
         for name in ("fd", "bk", "fd_nextsize", "bk_nextsize", "prev_size"):
             if name not in fields_to_print:
                 continue
-            # fd/bk are only meaningful on free chunks; `-s` shows everything.
+            # show fd/bk only on free chunks (or 'simple')
             if not (is_free or simple) and name != "prev_size":
                 continue
             value = getattr(chunk, name)
             if name in hidden_if_zero and value == 0:
                 continue
-            # prev_size is a size, not a pointer, so don't pad it.
+            # don't pad prev_size
             text = f"{value:#x}" if name == "prev_size" else pad(value)
             parts.append(f"{message.system(name)}: {text}")
         print(" | ".join(parts))
