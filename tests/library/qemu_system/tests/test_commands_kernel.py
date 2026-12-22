@@ -141,11 +141,19 @@ def test_command_slab_info() -> None:
         res = gdb.execute("slab info kmalloc-512", to_string=True)
         assert "may only be run when debugging a Linux kernel with debug" in res
         return
+    krelease = pwndbg.aglib.kernel.krelease()
+    # good enough heuristic for our tests
+    sheaf_kernel = krelease is not None and krelease >= (7, 0)
     for cache in pwndbg.aglib.kernel.slab.caches():
         cache_name = cache.name
         res = gdb.execute(f"slab info {cache_name}", to_string=True)
         assert cache_name in res
-        assert "Freelist" in res
+        if sheaf_kernel:
+            # on kernel > 7.0
+            assert "percpu_sheaves" in res
+        else:
+            # on older kernels
+            assert "Freelist" in res
         for cpu in range(pwndbg.aglib.kernel.nproc()):
             assert f"[CPU {cpu}]" in res
 
