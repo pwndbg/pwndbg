@@ -34,6 +34,7 @@ jobs:
               - '**'
               - '!mkdocs.yml'
               - '!docs/**'
+              - '!**/*.md'
               - '!*.md'
 
   docker_x86-64:

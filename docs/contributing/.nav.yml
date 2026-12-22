@@ -2,6 +2,7 @@
 # Allows us to specify the order of these pages.
 nav:
   - index.md
+  - ai-policy.md
   - setup-pwndbg-dev.md
   - dev-notes.md
   - writing-tests.md

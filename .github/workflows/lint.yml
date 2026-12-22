@@ -24,6 +24,7 @@ jobs:
               - '**'
               - '!mkdocs.yml'
               - '!docs/**'
+              - '!**/*.md'
               - '!*.md'
 
   lint:

@@ -28,6 +28,7 @@ jobs:
               - '**'
               - '!mkdocs.yml'
               - '!docs/**'
+              - '!**/*.md'
               - '!*.md'
 
   tests-using-nix:

@@ -5,6 +5,8 @@ Thank you for your interest in contributing to Pwndbg!
 
 Note that while it is recommended that your pull request (PR) links to an issue (which can be used for discussing the bug / feature), you do not need to be assigned to it - just create the PR and it will be reviewed.
 
+Make sure to read our [AI policy](ai-policy.md).
+
 To start, [install Pwndbg from source and set it up for development](setup-pwndbg-dev.md).
 For common tasks see:
 

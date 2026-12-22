@@ -9,5 +9,5 @@
   and add any PR description before or after them.
 -->
 
-+ [ ] I read the contributing documentation
-+ [ ] I include before and after screenshots (or relevant outputs) of the new feature/fixed bug
++ [ ] I read the [contributing documentation](https://pwndbg.re/dev/contributing/) (incl. the [ai policy](https://pwndbg.re/dev/contributing/ai-policy/))
++ [ ] I include before and after screenshots of the new feature/fixed bug
