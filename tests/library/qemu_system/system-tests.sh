@@ -296,6 +296,36 @@ test_system() {
 
 }
 
+# we use order:
+# mainline newest, hardened newest, ack newest, mainline 2nd newest, hardened 2nd newest,
+# ack 2nd newest, mainline 3rd newest, ...
+# because we exit the test as soon as any kernel test fails and so
+# we prefer newer first because they are more likely to fail
+# we prefer mainline > hardened > ack, to make it clear if the issue is in mainline or the fork
+order_kernels() {
+    local vmlinux kernel category
+    for vmlinux in "$@"; do
+        kernel="${vmlinux#vmlinux-}"
+        case "${kernel}" in
+            linux-*) category=0 ;;
+            hardened-*) category=1 ;;
+            ack-*) category=2 ;;
+            *) category=3 ;;
+        esac
+        printf '%s\t%s\t%s\t%s\t%s\n' "${category}" \
+            "$(echo "${kernel}" | grep -oP "\d+\.\d+(\.\d+)?(-lts)?")" \
+            "${kernel%-*}" "${kernel##*-}" "${vmlinux}"
+    done | sort -t $'\t' -k1,1n -k2,2Vr -k3,3 -k4,4 \
+        | awk -F '\t' '
+            $1 != category { category = $1; rank = 0; name = "" }
+            $3 != name { name = $3; rank++ }
+            { print rank "\t" $0 }' \
+        | sort -s -t $'\t' -k1,1n -k2,2n \
+        | cut -f 6
+}
+
+VMLINUX_LIST=($(order_kernels "${VMLINUX_LIST[@]}"))
+
 for vmlinux in "${VMLINUX_LIST[@]}"; do
     KERNEL=$(echo "${vmlinux}" | sed "s/vmlinux-//")
     # extract architecture as last dash-separated group of the kernels name
