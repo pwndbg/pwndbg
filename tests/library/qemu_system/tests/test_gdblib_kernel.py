@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import os
 
+import gdb
 import pytest
 
 import pwndbg
 import pwndbg.aglib.kernel
 import pwndbg.aglib.kernel.kallsyms
+import pwndbg.aglib.proc
 import pwndbg.aglib.symbol
+import pwndbg.lib.cache
 
 ARCH = os.getenv("PWNDBG_ARCH")
 KERNEL_TYPE = os.getenv("PWNDBG_KERNEL_TYPE")
@@ -64,6 +67,29 @@ def test_gdblib_kernel_kbase():
     assert base == pwndbg.aglib.symbol.lookup_symbol_addr(
         "_text"
     ) or base == pwndbg.aglib.symbol.lookup_symbol_addr("_stext")
+
+
+@pytest.mark.skipif(
+    not pwndbg.aglib.kernel.has_debug_symbols(),
+    reason="test requires debug symbols"
+)
+def test_gdblib_kernel_kbase_without_symbols():
+    # check that kbase lands on _text or _stext even without symbols
+    # (landing kbase always on _text on aarch64 is hard so we don't do it)
+    text = pwndbg.aglib.symbol.lookup_symbol_addr("_text")
+    stext = pwndbg.aglib.symbol.lookup_symbol_addr("_stext")
+    # when we have symbols, we can snap it to _text correctly
+    base = pwndbg.aglib.kernel.paging.kbase
+    assert base == text
+
+    symbol_file = pwndbg.aglib.proc.exe()
+    assert symbol_file is not None
+    gdb.execute("symbol-file", to_string=True) # disables symbols
+    pwndbg.lib.cache.clear_caches()
+    # are symbols actually gone?
+    assert pwndbg.aglib.symbol.lookup_symbol_addr("_text") is None
+    # lands sanely
+    assert pwndbg.aglib.kernel.paging.kbase in (text, stext)
 
 
 @pytest.mark.skipif(
