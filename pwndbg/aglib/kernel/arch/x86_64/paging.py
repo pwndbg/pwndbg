@@ -11,6 +11,7 @@ from pwndbg.lib.memory import Page
 from pwndbg.lib.regs import BitFlags
 
 from ..paging import BIT
+from ..paging import INVALID_ADDR
 from ..paging import PageTableLevel
 from ..paging import PagewalkResult
 from ..paging import Paging
@@ -91,12 +92,22 @@ class x86_64Paging(Paging):
             vmalloc = pwndbg.aglib.memory.u64(result - 0x8)
         return vmalloc, vmemmap
 
-    @property
     @pwndbg.lib.cache.cache_until("stop")
-    def physmap(self) -> int:
+    def _physmap(self) -> int | None:
         result: int | None = pwndbg.aglib.kernel.try_usymbol("page_offset_base")
         if not result:
-            result = first_kernel_page_start()
+            page = first_kernel_page_start()
+            result = page if page != INVALID_ADDR else None
+        return result
+
+    @property
+    def physmap(self) -> int:
+        result = self._physmap()
+        if result is None:
+            # this can happen when the kernel is booting
+            # make sure None doesn't stick, try to resolve it again later
+            pwndbg.lib.cache.clear_function_cache(self._physmap)
+            return INVALID_ADDR
         return result
 
     @property

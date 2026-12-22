@@ -104,7 +104,6 @@ class aarch64Paging(Paging):
         return self._PAGE_END(self.va_bits_min)
 
     @property
-    @pwndbg.lib.cache.cache_until("stop")
     def physmap(self) -> int:
         return first_kernel_page_start()
 

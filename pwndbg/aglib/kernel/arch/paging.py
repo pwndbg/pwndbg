@@ -26,11 +26,21 @@ def BIT(shift: int):
 
 
 @pwndbg.lib.cache.cache_until("stop")
-def first_kernel_page_start() -> int:
+def _first_kernel_page_start() -> int | None:
     for page in pwndbg.aglib.kernel.vmmap.kernel_vmmap_pages():
         if page.start and pwndbg.aglib.memory.is_kernel(page.start):
             return page.start
-    return INVALID_ADDR
+    return None
+
+
+def first_kernel_page_start() -> int:
+    page = _first_kernel_page_start()
+    if page is None:
+        # this can happen when the kernel is booting
+        # make sure None doesn't stick, try to resolve it again later
+        pwndbg.lib.cache.clear_function_cache(_first_kernel_page_start)
+        return INVALID_ADDR
+    return page
 
 
 @dataclass
