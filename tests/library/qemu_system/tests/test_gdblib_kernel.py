@@ -72,7 +72,7 @@ def test_gdblib_kernel_kbase():
 @pytest.mark.skipif(
     not pwndbg.aglib.kernel.has_debug_symbols(), reason="test requires debug symbols"
 )
-def test_gdblib_kernel_kbase_without_symbols():
+def test_gdblib_kernel_kbase_without_symbols() -> None:
     # check that kbase lands on _text or _stext even without symbols
     # (landing kbase always on _text on aarch64 is hard so we don't do it)
     text = pwndbg.aglib.symbol.lookup_symbol_addr("_text")
