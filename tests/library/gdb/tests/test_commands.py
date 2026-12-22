@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -89,3 +90,12 @@ async def test_only_when_running_checked_before_argparse(ctrl: Controller) -> No
     out = await ctrl.execute_and_capture("telescope --help")
     assert expected not in out
     assert "Recursively dereferences pointers" in out
+
+
+@pytest.mark.parametrize("command", ["start", "entry"])
+async def test_quoted_output_redirection(ctrl: Controller, tmp_path: Path, command: str) -> None:
+    await ctrl.load_binary(bins.reference_binary)
+    output = tmp_path / "daily report.txt"
+    await ctrl.execute(f'{command} report > "{output}"')
+    await ctrl.cont()
+    assert output.read_text() == "Hello World\n"

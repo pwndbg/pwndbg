@@ -6,7 +6,6 @@ entry point.
 from __future__ import annotations
 
 import argparse
-from shlex import quote
 
 import pwndbg
 import pwndbg.aglib
@@ -22,6 +21,14 @@ from pwndbg.dbg_mod import DebuggerType
 
 if pwndbg.dbg.is_gdblib_available():
     import gdb
+
+
+def _gdb_run_args(command_line: str) -> list[str]:
+    # GDB's run/starti interprets quoting and redirections. Pass its command line intact.
+    parts = command_line.split(maxsplit=1)
+    if not parts or parts[0] in ("-h", "--help", "--"):
+        return parts
+    return ["--", command_line]
 
 
 def breakpoint_at_entry():
@@ -76,6 +83,7 @@ parser.add_argument(
     aliases=["main", "init"],
     only_debuggers={DebuggerType.GDB},
     category=CommandCategory.START,
+    lex_args=_gdb_run_args,
 )
 @pwndbg.commands.OnlyWhenLocal
 def start(args=None) -> None:
@@ -125,7 +133,11 @@ parser.add_argument(
 )
 
 
-@pwndbg.commands.Command(parser, category=CommandCategory.START)
+@pwndbg.commands.Command(
+    parser,
+    category=CommandCategory.START,
+    lex_args=_gdb_run_args if pwndbg.dbg.is_gdblib_available() else None,
+)
 @pwndbg.commands.OnlyWithFile
 @pwndbg.commands.OnlyWhenLocal
 def entry(args=None) -> None:
@@ -134,7 +146,7 @@ def entry(args=None) -> None:
 
     if pwndbg.dbg.is_gdblib_available():
         # If this is GDB, just start the process ourselves.
-        run = "starti " + " ".join(map(quote, args))
+        run = "starti " + " ".join(args)
         gdb.execute(run, from_tty=False)
     # For now, there is no debugger-agnostic way to start a process from
     # inside a command, so the best we can do is expect that the back-end
