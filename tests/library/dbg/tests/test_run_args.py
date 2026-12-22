@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from ....buildsystem import bins
 from ....host import Controller
 
@@ -50,3 +54,23 @@ async def test_launch_saves_args(ctrl: Controller) -> None:
         result = await ctrl.execute_and_capture("settings show target.run-args")
         assert '[0]: "foo"' in result
         assert '[1]: "bar"' in result
+
+
+@pytest.mark.parametrize("command", ["start", "entry"])
+async def test_quoted_output_redirection(ctrl: Controller, tmp_path: Path, command: str) -> None:
+    """
+    `start` and `entry` hand their arguments to the shell as typed
+    """
+    import pwndbg
+
+    if not pwndbg.dbg.is_gdblib_available():
+        pytest.skip("GDB-only")
+
+    await ctrl.load_binary(bins.reference_binary)
+    output = tmp_path / "daily report.txt"
+    await ctrl.execute(f'{command} -v \'a b\' "c d" > "{output}"')
+    assert inferior_args() == ["-v", "a b", "c d"]
+
+    await ctrl.cont()
+    assert [p.name for p in tmp_path.iterdir()] == [output.name]
+    assert output.read_text() == "Hello World\n"
