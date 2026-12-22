@@ -69,6 +69,11 @@ class PageTableScan:
         self.PAGE_INDEX_LEN = pi.PAGE_INDEX_LEN
         self.PAGE_INDEX_MASK = pi.PAGE_INDEX_MASK
         self.page_shift = pi.page_shift
+        # The top level may index fewer than PAGE_INDEX_LEN bits (e.g. aarch64 lpa2)
+        # so we mask it separately
+        top_bits = pi.top_index_bits
+        self.TOP_INDEX_MASK = (1 << top_bits) - 1
+        self.va_used_bits = pi.page_shift + pi.PAGE_INDEX_LEN * (pi.paging_level - 1) + top_bits
         self.should_stop_pagewalk = pi.should_stop_pagewalk
         # for scanning
         self.pagesz = pi.page_size
@@ -97,7 +102,7 @@ class PageTableScan:
             self._scan(entry, self.paging_level)
         result = []
         curr = None
-        kernel_prefix_shift = self.paging_level * self.PAGE_INDEX_LEN + self.page_shift
+        kernel_prefix_shift = self.va_used_bits
         # assumes the elements in self.cache[*] are sorted and non-overlapping
         for offset, size, flags in self.cache[(entry, self.paging_level)]:
             if self.arch == "x86-64":
@@ -210,7 +215,8 @@ class PageTableScan:
         for i in range(self.paging_level - 1, -1, -1):
             resolved = None
             shift = page_shift + self.PAGE_INDEX_LEN * i
-            idx = (target >> shift) & self.PAGE_INDEX_MASK
+            mask = self.TOP_INDEX_MASK if i == self.paging_level - 1 else self.PAGE_INDEX_MASK
+            idx = (target >> shift) & mask
             addr = entry & self.PAGE_ENTRY_MASK
             if addr not in self.entry_cache:
                 self.entry_cache[addr] = struct.unpack(self.fmt, self.read(addr, self.pagesz))
@@ -388,6 +394,13 @@ class Paging:
     @property
     def PAGE_INDEX_MASK(self) -> int:
         return (1 << (self.PAGE_INDEX_LEN)) - 1
+
+    @property
+    def top_index_bits(self) -> int:
+        """
+        How many bits the first (top) translation level indexes.
+        """
+        return self.PAGE_INDEX_LEN
 
     @pwndbg.lib.cache.cache_until("stop")
     def pagetablescan(self, entry: int) -> PageTableScan | None:

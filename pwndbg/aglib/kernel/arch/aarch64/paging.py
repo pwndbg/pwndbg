@@ -65,6 +65,9 @@ class aarch64Paging(Paging):
     @pwndbg.lib.cache.cache_until("stop")
     def pagetable_level_names(self) -> tuple[str, ...]:
         match self.paging_level:
+            case 5:
+                # level -1 is arm LPA2 terminology (it has only 16 entries)
+                return ("Page", "L3", "L2", "L1", "L0", "L-1")
             case 4:
                 return ("Page", "L3", "L2", "L1", "L0")
             case 3:
@@ -96,6 +99,28 @@ class aarch64Paging(Paging):
     @pwndbg.lib.cache.cache_until("stop")
     def va_bits_min(self) -> int:
         return min(self.va_bits, 48)
+
+    @property
+    def _lpa2(self) -> bool:
+        # LPA2 does 48bit -> 52bit VAs and PAs
+        # for 4kb and 16kb page sizes
+        # DS can be set with 48bit VAs too (to get 52bit PAs)
+        return self.tcr_el1["DS"] == 1 and self.page_shift in (12, 14)
+
+    @property
+    def top_index_bits(self) -> int:
+        # The first level may have fewer than PAGE_INDEX_LEN bits:
+        #   4kb pages, 52bit VAs -> l-1 has 4 bits
+        #   16kb pages, 48bit VAs -> l0 has 1 bit
+        #   16kb pages, 52bit VAs -> l0 has 5 bits
+        bits = self.va_bits - self.page_shift - self.PAGE_INDEX_LEN * (self.paging_level - 1)
+        return bits if 0 < bits < self.PAGE_INDEX_LEN else self.PAGE_INDEX_LEN
+
+    @property
+    def PAGE_ENTRY_MASK(self) -> int:
+        # if LPA2 is enabled the output address is in descriptor bits [49:page_shift]
+        hi = 50 if self._lpa2 else self.va_bits
+        return ~(self.page_size - 1) & ((1 << hi) - 1)
 
     @property
     @pwndbg.lib.cache.cache_until("stop")
