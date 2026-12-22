@@ -27,13 +27,13 @@ parametrize_glibc_versions_mp = glibc_version_params(
     _HEAP_MALLOC_CHUNK_BINARIES, {"2.42": _MP_HEURISTIC_242}
 )
 
-ADDR_RE = re.compile(r"^Addr: (0x[0-9a-f]+)$")
+ADDR_RE = re.compile(r"\bAddr:\s+(0x[0-9a-f]+)\b")
 
 
 def extract_chunk_addrs(output: str) -> list[int]:
     chunk_addrs: list[int] = []
     for line in output.splitlines():
-        match = ADDR_RE.match(line)
+        match = ADDR_RE.search(line)
         if match:
             chunk_addrs.append(int(match.group(1), 16))
     return chunk_addrs

@@ -347,7 +347,7 @@ def heap(
         while chunk is not None:
             if should_stop(chunk.address):
                 break
-            malloc_chunk(chunk.address, verbose=verbose, simple=simple)
+            malloc_chunk(chunk.address, verbose=verbose, simple=simple, compact=True)
             printed_chunks += 1
             chunk = chunk.next_chunk()
         return
@@ -362,7 +362,7 @@ def heap(
     for chunk in h:
         if should_stop(chunk.address):
             break
-        malloc_chunk(chunk.address, verbose=verbose, simple=simple)
+        malloc_chunk(chunk.address, verbose=verbose, simple=simple, compact=True)
         printed_chunks += 1
 
 
@@ -606,26 +606,38 @@ def malloc_chunk(
     simple: bool = False,
     next: int = 0,
     dump: bool = False,
+    compact: bool = False,
 ) -> None:
-    """Print a malloc_chunk struct's contents."""
+    """Print a malloc_chunk struct's contents.
+
+    Args:
+        addr: Address of the chunk (start of the malloc_chunk struct).
+        fake: Not reachable by crawling the actual heap in order. Implies `verbose`.
+        verbose: Print all chunk fields.
+        simple: Only print the raw struct contents. Implies `verbose`.
+        next: Also print this many chunks after the given one.
+        dump: Also print a hexdump of the chunk.
+        compact: Print one column-aligned line per chunk (used by `heap`)
+            instead of the multi-line format (used by `malloc-chunk`, `hi`).
+    """
     allocator = pwndbg.aglib.heap.glibc.get_allocator()
 
     chunk = Chunk(addr)
 
+    if fake or simple:
+        verbose = True  # print all fields for fake chunks and simple mode
+
     headers_to_print: list[str] = []  # both state (free/allocated) and flags
     fields_to_print: set[str] = set()  # in addition to addr and size
-    out_fields = f"Addr: {mem_color.get(chunk.address)}\n"
+    data_addr = chunk.address + 2 * pwndbg.aglib.arch.ptrsize
+    is_free = False
 
     if fake:
         headers_to_print.append(message.on("Fake chunk"))
-        verbose = True  # print all fields for fake chunks
 
     if simple:
         if not headers_to_print:
             headers_to_print.append(message.hint(mem_color.get(chunk.address)))
-
-        out_fields = ""
-        verbose = True
     else:
         arena = chunk.arena
         if not fake and arena:
@@ -648,6 +660,7 @@ def malloc_chunk(
                 b = bins.contains_chunk(chunk.real_size, chunk.address)
                 if b:
                     no_match = False
+                    is_free = True
                     if b.variant is not BinVariant.PLAIN:
                         msg = f"Free chunk ({bins.bin_type} {b.variant})"
                     else:
@@ -660,32 +673,70 @@ def malloc_chunk(
 
     if verbose:
         fields_to_print.update(["prev_size", "size", "fd", "bk", "fd_nextsize", "bk_nextsize"])
-    else:
-        out_fields += f"Size: 0x{chunk.real_size:02x} (with flag bits: 0x{chunk.size:02x})\n"
 
+    chunk_headers = headers_to_print.copy()
     prev_inuse, is_mmapped, non_main_arena = allocator.chunk_flags(chunk.size)
+    flag_names = []
     if prev_inuse:
-        headers_to_print.append(message.hint("PREV_INUSE"))
+        flag_names.append("PREV_INUSE")
     if is_mmapped:
-        headers_to_print.append(message.hint("IS_MMAPED"))
+        flag_names.append("IS_MMAPED")
     if non_main_arena:
-        headers_to_print.append(message.hint("NON_MAIN_ARENA"))
+        flag_names.append("NON_MAIN_ARENA")
 
-    fields_ordered = ["prev_size", "size", "fd", "bk", "fd_nextsize", "bk_nextsize"]
-    for field_to_print in fields_ordered:
-        if field_to_print not in fields_to_print:
-            continue
-        if field_to_print == "size":
-            out_fields += (
-                message.system("size")
-                + f": 0x{chunk.real_size:02x} (with flag bits: 0x{chunk.size:02x})\n"
-            )
-        else:
-            out_fields += (
-                message.system(field_to_print) + f": 0x{getattr(chunk, field_to_print):02x}\n"
-            )
+    if compact:
+        # compact means every chunk is one line
+        # to make the output more parseable and more columns aligned, we put the
+        # fixed-with columns first and the variable-width ones last
 
-    print(" | ".join(headers_to_print) + "\n" + out_fields)
+        pad_width = min(pwndbg.aglib.arch.ptrsize, 6) * 2 + 2  # +2 for "0x"
+
+        def pad(value: int) -> str:
+            return f"{value & pwndbg.aglib.arch.ptrmask:#{pad_width}x}"
+
+        hidden_if_zero = ("fd_nextsize", "bk_nextsize", "prev_size")
+        parts = [ljust_colored(" | ".join(chunk_headers), 25)]
+        if not simple:
+            parts.append(f"Addr: {mem_color.get(chunk.address, text=pad(chunk.address))}")
+            parts.append(f"Data: {mem_color.get(data_addr, text=pad(data_addr))}")
+        parts.append(f"{message.system('size')}: {chunk.real_size:#6x}")
+
+        flags = ", ".join(flag_names) or "-"
+        parts.append(f"{message.system('flags')}: " + ljust_colored(message.hint(flags), 10))
+
+        for name in ("fd", "bk", "fd_nextsize", "bk_nextsize", "prev_size"):
+            if name not in fields_to_print:
+                continue
+            # show fd/bk only on free chunks (or 'simple')
+            if not (is_free or simple) and name != "prev_size":
+                continue
+            value = getattr(chunk, name)
+            if name in hidden_if_zero and value == 0:
+                continue
+            # don't pad prev_size
+            text = f"{value:#x}" if name == "prev_size" else pad(value)
+            parts.append(f"{message.system(name)}: {text}")
+        print(" | ".join(parts))
+    else:
+        out_fields = f"Addr: {mem_color.get(chunk.address)}\n"
+        if simple:
+            out_fields = ""
+        if not verbose:
+            out_fields += f"Size: 0x{chunk.real_size:02x} (with flag bits: 0x{chunk.size:02x})\n"
+
+        for name in ("prev_size", "size", "fd", "bk", "fd_nextsize", "bk_nextsize"):
+            if name not in fields_to_print:
+                continue
+            if name == "size":
+                out_fields += (
+                    message.system("size")
+                    + f": 0x{chunk.real_size:02x} (with flag bits: 0x{chunk.size:02x})\n"
+                )
+            else:
+                out_fields += message.system(name) + f": 0x{getattr(chunk, name):02x}\n"
+
+        headers = chunk_headers + [message.hint(f) for f in flag_names]
+        print(" | ".join(headers) + "\n" + out_fields)
 
     if dump:
         print(ctx_color.banner("hexdump"))
