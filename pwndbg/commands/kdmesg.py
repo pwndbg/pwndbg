@@ -126,6 +126,10 @@ def kdmesg(ctime: bool = False) -> None:
                 tk_core_addr = pwndbg.aglib.symbol.lookup_symbol_addr("tk_core")
 
                 if tk_core_addr is None:
+                    # renamed since linux 7.x
+                    tk_core_addr = pwndbg.aglib.symbol.lookup_symbol_addr("timekeeper_data")
+
+                if tk_core_addr is None:
                     print(
                         message.error(
                             "The tk_core symbol was not found. This may indicate that the kernel is an older version or that the symbol is not available in the current build."
