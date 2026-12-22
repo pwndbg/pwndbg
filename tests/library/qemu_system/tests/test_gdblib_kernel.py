@@ -70,8 +70,7 @@ def test_gdblib_kernel_kbase():
 
 
 @pytest.mark.skipif(
-    not pwndbg.aglib.kernel.has_debug_symbols(),
-    reason="test requires debug symbols"
+    not pwndbg.aglib.kernel.has_debug_symbols(), reason="test requires debug symbols"
 )
 def test_gdblib_kernel_kbase_without_symbols():
     # check that kbase lands on _text or _stext even without symbols
@@ -84,7 +83,7 @@ def test_gdblib_kernel_kbase_without_symbols():
 
     symbol_file = pwndbg.aglib.proc.exe()
     assert symbol_file is not None
-    gdb.execute("symbol-file", to_string=True) # disables symbols
+    gdb.execute("symbol-file", to_string=True)  # disables symbols
     pwndbg.lib.cache.clear_caches()
     # are symbols actually gone?
     assert pwndbg.aglib.symbol.lookup_symbol_addr("_text") is None

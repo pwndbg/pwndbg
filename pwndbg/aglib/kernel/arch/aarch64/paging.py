@@ -114,7 +114,35 @@ class aarch64Paging(Paging):
         # AArch64 vector base: QEMU >= ~8.x exposes it as `vbar_el1`; older
         # QEMU releases (and some non-EL1 contexts) expose it as the generic
         # `vbar`. See #3869 / #3875.
-        return self._kbase(pwndbg.aglib.regs.read_reg("vbar_el1", "vbar"))
+        vbar = pwndbg.aglib.regs.read_reg("vbar_el1", "vbar")
+        if vbar is None:
+            return None
+
+        # give the start of the mapping where exception vectors are
+        base = self._kbase(vbar)
+        if base is None:
+            return None
+
+        # usually now `base == &_stext` which is the start of the executable section.
+        # ideally we would like to return &_text because it is the actual start of the
+        # kernel (the [_text, _stext) region is read-only).
+        # however, it is hard to do this without symbols (regions differ during boot,
+        # and older kernels work a bit differently), so we make no guarantees, and thus
+        # on aarch64 kbase will either be &_text or &_stext.
+
+        # when we have symbols, we snap it to &_text.
+
+        # important: we use only symbol differences here, because the addresses
+        # may be wrong, because we haven't rebased the kernel yet
+        vectors = pwndbg.aglib.symbol.lookup_symbol_addr("vectors")  # = vbar_el1
+        text = pwndbg.aglib.symbol.lookup_symbol_addr("_text")
+        stext = pwndbg.aglib.symbol.lookup_symbol_addr("_stext")
+        if vectors is not None and text is not None and stext is not None:
+            candidate = vbar - (vectors - text)
+            if base in (candidate, candidate + (stext - text)):  # sanity check
+                return candidate
+
+        return base
 
     @property
     @pwndbg.lib.cache.cache_until("stop")
