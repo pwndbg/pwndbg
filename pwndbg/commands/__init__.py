@@ -163,10 +163,12 @@ class CommandObj:
         aliases: list[str],
         examples: str,
         notes: str,
+        lex_args: Callable[[str], list[str]] | None,
         /,  # All parameters must be passed in positionally
     ) -> None:
         assert function
         self.function: Callable[..., str | None] = function
+        self.lex_args = lex_args or pwndbg.dbg.lex_args
 
         if command_name is None:
             # Take the command name from the name of the function
@@ -453,7 +455,7 @@ class CommandObj:
 
         # Put the arguments through the debugger
         try:
-            arg_list = pwndbg.dbg.lex_args(argument)
+            arg_list = self.lex_args(argument)
         except (TypeError, pwndbg.dbg_mod.DebuggerError):
             pwndbg.exception.handle(self.function.__name__)
             return
@@ -587,6 +589,7 @@ class Command:
         notes: str = "",
         only_debuggers: set[pwndbg.dbg_mod.DebuggerType] | None = None,
         exclude_debuggers: set[pwndbg.dbg_mod.DebuggerType] | None = None,
+        lex_args: Callable[[str], list[str]] | None = None,
     ) -> None:
         # Setup an ArgumentParser even if we were only passed a description.
         if aliases is None:
@@ -604,6 +607,7 @@ class Command:
         self.notes = notes
         self.only_debuggers = only_debuggers
         self.exclude_debuggers = exclude_debuggers
+        self.lex_args = lex_args
 
     def __call__(self, function: Callable[..., Any]) -> CommandObj:
         # Since this is the __call__ of a parametrized decorator, it is
@@ -642,6 +646,7 @@ class Command:
             self.aliases,
             self.examples,
             self.notes,
+            self.lex_args,
         )
 
 

@@ -34,6 +34,7 @@ Let's see what arguments the `@pwndbg.commands.Command` decorator takes. It is d
         notes: str = "",
         only_debuggers: Set[pwndbg.dbg_mod.DebuggerType] = None,
         exclude_debuggers: Set[pwndbg.dbg_mod.DebuggerType] = None,
+        lex_args: Callable[[str], List[str]] | None = None,
 	) -> None:
 		# ...
 ```
@@ -132,6 +133,7 @@ Coming back to the arguments of the `pwndbg.commands.Command` constructor:
         notes: str = "",
         only_debuggers: Set[pwndbg.dbg_mod.DebuggerType] = None,
         exclude_debuggers: Set[pwndbg.dbg_mod.DebuggerType] = None,
+        lex_args: Callable[[str], List[str]] | None = None,
 	) -> None:
 		# ...
 ```
@@ -164,6 +166,9 @@ def setflag(flag: str, value: int) -> None:
 When writing this (and the command description for that matter), you should consider what it will [look like in the documentation](../commands/register/setflag.md) after being parsed as markdown.
 
 As for `only_debuggers` and `exclude_debuggers`, you must use (usually one of) them if your command does not work an all debuggers that Pwndbg supports. For instance, if it uses some features from `pwndbg.gdblib` (which should be avoided if at all possible). In such a case, you probably also need to conditionally import it in the `load_commands` function.
+
+You may use `lex_args` to pass a custom lexer to use for parsing the arguments (instead of `pwndbg.dbg.lex_args`). Usually you shouldn't need this.
+
 ## Can your command be invoked all the time?
 In most cases a command cannot be legally invoked at every moment in a debugging session, or for every debugging session. For instance, you can't use heap commands if the heap isn't initialized yet, you can't use kernel commands if you're not debugging a kernel.
 
