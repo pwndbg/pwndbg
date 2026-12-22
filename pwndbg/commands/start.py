@@ -24,7 +24,7 @@ if pwndbg.dbg.is_gdblib_available():
 
 
 def _gdb_run_args(command_line: str) -> list[str]:
-    # GDB's run/starti interprets quoting and redirections. Pass its command line intact.
+    # don't do any parsing and let gdb do it
     parts = command_line.split(maxsplit=1)
     if not parts or parts[0] in ("-h", "--help", "--"):
         return parts

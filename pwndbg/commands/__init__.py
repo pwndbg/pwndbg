@@ -163,7 +163,7 @@ class CommandObj:
         aliases: list[str],
         examples: str,
         notes: str,
-        lex_args: Callable[[str], list[str]] | None = None,
+        lex_args: Callable[[str], list[str]] | None,
         /,  # All parameters must be passed in positionally
     ) -> None:
         assert function
