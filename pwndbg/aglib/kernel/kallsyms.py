@@ -72,8 +72,8 @@ class Kallsyms:
             self.token_index = self.find_token_index()
             self.markers = self.find_markers()
 
-        self.num_syms = self.find_num_syms()
         self.is_pc_relative = self.detect_pc_relative()
+        self.num_syms = self.find_num_syms()
         self.offsets = self.find_offsets()
 
         if self.is_offsets and not self.is_pc_relative:
@@ -281,13 +281,10 @@ class Kallsyms:
             if position == -1:
                 return None
 
-            while True:
-                position = position + 1
-                if self.kernel_ro_mem[position] == 0:
-                    break
-
-            position = (position + 7) & ~7  # alignment
-            return position
+            position = self.kernel_ro_mem.index(b"\0", position) + 1
+            # pointer aligned, or 4 byte aligned with pc-relative kallsyms (kernel a081b5789255)
+            align = 4 if self.is_pc_relative else pwndbg.aglib.arch.ptrsize
+            return position + (-position % align)
 
     def detect_pc_relative(self) -> bool:
         """
