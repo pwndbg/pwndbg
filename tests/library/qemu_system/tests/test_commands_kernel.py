@@ -95,7 +95,7 @@ def test_command_ksyscalls() -> None:
 def test_command_ktask() -> None:
     res = gdb.execute("ktask", to_string=True)
     assert "task @" in res
-    p = re.compile(r"\[pid (\d)+\]")
+    p = re.compile(r"\[pid (\d+)\]")
     userpid = None
     for line in res.splitlines():
         match = re.search(p, line)
@@ -248,14 +248,15 @@ def test_command_kernel_vmmap() -> None:
     )
 
 
-def get_buddy_freelist_elements(out) -> list[tuple[int, int]]:
+def get_buddy_freelist_elements(out: str) -> list[tuple[int, int | None]]:
+    # buddydump: "[0x00] <vaddr> [page: <page>, phys: <phys>]", slab: "[0x--] <vaddr> (in-use)"
     out = pwndbg.color.strip(out)
-    result = []
-    for e in re.findall(r"\[0x[0-9a-fA-F\-]{2}\] (0x[0-9a-fA-F]{16} \[0x[0-9a-fA-F]{16}\])", out):
-        vaddr = int(e[0], 16)
-        page = int(e[1].strip("[]"), 16)
-        result.append((vaddr, page))
-    return result
+    return [
+        (int(vaddr, 16), int(page, 16) if page else None)
+        for vaddr, page in re.findall(
+            r"\[0x[0-9a-f\-]+\] (0x[0-9a-f]+)(?: \[page: (0x[0-9a-f]+))?", out
+        )
+    ]
 
 
 @KernelTest
@@ -272,13 +273,13 @@ def test_command_buddydump() -> None:
 
     # find the starting addresses of all entries within the freelists
     matches = get_buddy_freelist_elements(res)
-    for i in range(len(matches)):
-        vaddr, page = matches[i]
+    assert matches
+    for vaddr, page in matches:
         res = gdb.execute(f"bud -f {hex(vaddr + random.randint(0, 0x1000 - 1))}", to_string=True)
         _matches = get_buddy_freelist_elements(res)
         # asserting `bud -f` behaviour -- should be able to find the corresponding entry to an address
         # even if the address is not aligned
-        assert len(_matches) == 1 and _matches[i][0] == vaddr
+        assert len(_matches) == 1 and _matches[0][0] == vaddr
         assert page == pwndbg.aglib.kernel.paging.virt_to_page(vaddr)
 
     # nonexistent node index should not contain any entries
@@ -367,8 +368,9 @@ def test_command_paging() -> None:
         # the virtual address should be the physmap address
         assert physmap_addr == int(out.splitlines()[0].split()[-1], 16)
         out = gdb.execute(f"pageinfo {page}", to_string=True)
-        # the virtual address should be the physmap address
-        assert physmap_addr == int(out.splitlines()[0].split()[-1], 16)
+        # the virtual address should be the start of the physmap page
+        page_mask = ~(pwndbg.aglib.kernel.paging.page_size - 1)
+        assert physmap_addr & page_mask == int(out.splitlines()[0].split()[-1], 16)
 
     pi = pwndbg.aglib.kernel.paging
     assert pi is not None
@@ -379,10 +381,11 @@ def test_command_paging() -> None:
     if pwndbg.aglib.arch.name == "aarch64":
         vmemmap += pi.ram_phys_start >> (pi.page_shift - pi.STRUCT_PAGE_SHIFT)
     test_command_paging_helper("initialized", vmemmap)
-    res = gdb.execute("buddydump", to_string=True)
-    matches = get_buddy_freelist_elements(res)
-    if len(matches) > 0 and "free_area" in res:  # only pages in free_area is marked "buddy"
-        test_command_paging_helper("buddy", matches[-1][0])
+    res = pwndbg.color.strip(gdb.execute("buddydump", to_string=True))
+    # only pages in free_area are marked "buddy", per-cpu lists come before it
+    matches = get_buddy_freelist_elements(res.partition("free_area")[2])
+    if matches:
+        test_command_paging_helper("buddy", matches[0][0])
 
     krelease = pwndbg.aglib.kernel.krelease()
     assert krelease is not None
