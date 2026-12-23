@@ -173,6 +173,9 @@ init_gdb() {
     local arch="$3"
 
     gdb_connect_qemu=(-ex "file ${TESTING_KERNEL_IMAGES_DIR}/vmlinux-${kernel_type}-${kernel_version}-${arch}" -ex "target remote :${GDB_PORT}")
+    # break on rcu_end_inkernel_boot() to make sure the kernel has booted and finished initialization
+    # so we can test it properly
+    gdb_args=("${gdb_connect_qemu[@]}" -ex 'tbreak rcu_end_inkernel_boot' -ex 'continue')
     # using 'rest_init' instead of 'start_kernel' to make sure that kernel
     # initialization has progressed sufficiently for testing purposes
     gdb_args=("${gdb_connect_qemu[@]}" -ex 'break *rest_init' -ex 'continue')
