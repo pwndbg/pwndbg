@@ -200,7 +200,10 @@ class x86_64Paging(Paging):
             (self.KERNELLAND, self.kbase),
             ("fixmap", 0xFFFFFFFFFF000000),
             ("legacy abi", 0xFFFFFFFFFF600000),  # [vsyscall]
-            ("fixmap", 0xFFFFFFFFFF601000),  # when CONFIG_X86_VSYSCALL_EMULATION is disabled (android)
+            (
+                "fixmap",
+                0xFFFFFFFFFF601000,
+            ),  # when CONFIG_X86_VSYSCALL_EMULATION is disabled (android)
             (None, 0xFFFFFFFFFF800000),
         )
 
