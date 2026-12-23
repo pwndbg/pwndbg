@@ -1,0 +1,30 @@
+name: Trigger linux-exploit-dev-env Kernel Build
+on:
+  schedule:
+    # 1st and 15th of the month at 06:00 UTC
+    - cron: "0 6 1,15 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      # github disables workflows from inactive repos after 60 days of inactivity
+      # we don't touch pwndbg/linux-exploit-dev-env that much, so we trigger it's workflow
+      # from pwndbg/pwndbg which does have activity
+      - name: Generate token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.KERNEL_BUILD_APP_CLIENT_ID }}
+          private-key: ${{ secrets.KERNEL_BUILD_APP_PRIVATE_KEY }}
+          owner: pwndbg
+          repositories: linux-exploit-dev-env
+          permission-actions: write
+
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: gh workflow run build.yml --repo pwndbg/linux-exploit-dev-env --ref main
