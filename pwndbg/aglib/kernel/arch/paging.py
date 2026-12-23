@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import math
 import struct
 from collections.abc import Callable
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pwndbg
@@ -406,50 +408,58 @@ class Paging:
     def pagetablescan(self, entry: int) -> PageTableScan | None:
         return PageTableScan(self)
 
-    def switch_to_phymem_mode(self) -> tuple[str, bool]:
-        oldval = pwndbg.dbg.selected_inferior().send_remote("qqemu.PhyMemMode").decode()
-        pwndbg.dbg.selected_inferior().send_remote("Qqemu.PhyMemMode:1")
-        # only two possible return values: https://qemu-project.gitlab.io/qemu/system/gdb.html
-        success = pwndbg.dbg.selected_inferior().send_remote("qqemu.PhyMemMode") == b"1"
-        return oldval, success
+    @contextlib.contextmanager
+    def phymem_mode(self) -> Iterator[bool]:
+        """
+        Make QEMU treat debugger memory accesses as physical.
+
+        Virtual addresses are unreadable while this is active.
+
+        Return whether we successfully enabled the mode or not.
+        """
+        inf = pwndbg.dbg.selected_inferior()
+        oldval = inf.send_remote("qqemu.PhyMemMode").decode()
+        try:
+            inf.send_remote("Qqemu.PhyMemMode:1")
+            # only two possible return values: https://qemu-project.gitlab.io/qemu/system/gdb.html
+            yield inf.send_remote("qqemu.PhyMemMode") == b"1"
+        finally:
+            inf.send_remote(f"Qqemu.PhyMemMode:{oldval}")
 
     def _pagewalk(self, target: int, entry: int, virt: bool) -> PagewalkResult:
         scan = self.pagetablescan(entry)
-        oldval, success = self.switch_to_phymem_mode()
-        if not success or not scan:
+        if not scan:
             return PagewalkResult()
-        result = PagewalkResult()
-        try:
-            result = scan.walk(target, entry)
-            if not virt:
-                return result
-            levels = result.levels
-            for level in levels:
-                if level.phys is None or level.level is None:
-                    continue
-                level.virt = level.phys + self.physmap - self.ram_phys_start
-                level.name = self.pagetable_level_names[level.level]
-            if result.phys is not None:
-                result.virt = result.phys + self.physmap - self.ram_phys_start
-        except Exception:
-            pass
-        finally:  # so that the PhyMemMode value is always restored
-            pwndbg.dbg.selected_inferior().send_remote(f"Qqemu.PhyMemMode:{oldval}")
+        with self.phymem_mode() as success:
+            if not success:
+                return PagewalkResult()
+            try:
+                result = scan.walk(target, entry)
+            except Exception:
+                return PagewalkResult()
+        if not virt:
+            return result
+        physmap_offset = self.physmap - self.ram_phys_start
+        for level in result.levels:
+            if level.phys is None or level.level is None:
+                continue
+            level.virt = level.phys + physmap_offset
+            level.name = self.pagetable_level_names[level.level]
+        if result.phys is not None:
+            result.virt = result.phys + physmap_offset
         return result
 
     def _pagescan(self, entry: int, is_kernel: bool = False) -> list[Page]:
         scan = self.pagetablescan(entry)
-        oldval, success = self.switch_to_phymem_mode()
-        if not success or not scan:
+        if not scan:
             return []
-        result = []
-        try:
-            result = scan.scan(entry, is_kernel)
-        except Exception:
-            pass
-        finally:  # so that the PhyMemMode value is always restored
-            pwndbg.dbg.selected_inferior().send_remote(f"Qqemu.PhyMemMode:{oldval}")
-        return result
+        with self.phymem_mode() as success:
+            if not success:
+                return []
+            try:
+                return scan.scan(entry, is_kernel)
+            except Exception:
+                return []
 
     def bitflags(self, level: PageTableLevel) -> BitFlags:
         raise NotImplementedError()
