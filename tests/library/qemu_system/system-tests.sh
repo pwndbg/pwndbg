@@ -336,7 +336,7 @@ for vmlinux in "${VMLINUX_LIST[@]}"; do
 
     test_system "${KERNEL_TYPE}" "${KERNEL_VERSION}" "${ARCH}" ${QEMU_ARGS}
 
-    # hardened v7.2 can't boot with 5-level paging 
+    # hardened v7.2 can't boot with 5-level paging
     # https://github.com/thejh/linux/blob/slub-virtual-v7.2-rc5/arch/x86/mm/init_64.c#L1338
     if [[ "${ARCH}" == @("x86_64") && "${KERNEL_TYPE}" != hardened-* ]]; then
         # additional test with extra QEMU flags

@@ -71,9 +71,6 @@ def memdesc_flag_or_int(val: pwndbg.dbg_mod.Value) -> int:
     return int(val)
 
 
-def _compound_head_field(page: pwndbg.dbg_mod.Value) -> int:
-    # renamed from compound_head to compound_info in linux 7.x
-    for name in ("compound_head", "compound_info"):
 def _compound_head_field(page: pwndbg.dbg_mod.Value) -> int | None:
     # renamed from compound_head to compound_info in linux 7.x
     for name in ("compound_head", "compound_info"):
