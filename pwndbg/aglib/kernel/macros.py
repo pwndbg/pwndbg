@@ -74,10 +74,21 @@ def memdesc_flag_or_int(val: pwndbg.dbg_mod.Value) -> int:
 def _compound_head_field(page: pwndbg.dbg_mod.Value) -> int:
     # renamed from compound_head to compound_info in linux 7.x
     for name in ("compound_head", "compound_info"):
+def _compound_head_field(page: pwndbg.dbg_mod.Value) -> int | None:
+    # renamed from compound_head to compound_info in linux 7.x
+    for name in ("compound_head", "compound_info"):
         try:
-            return int(page[name])
+            value = int(page[name])
         except pwndbg.dbg_mod.DebuggerError:
             continue
+        if value & 1:
+            # Since kernel v7.1 this can be a mask instead of the head's address.
+            # https://elixir.bootlin.com/linux/v7.3/source/include/linux/page-flags.h#L202
+            # https://elixir.bootlin.com/linux/v7.3/source/arch/arm64/include/asm/memory.h#L51
+            if name == "compound_info" and value >= 0xFFFFFFFFC0000000:
+                return int(page.address) & value
+            return value - 1
+        return None
     raise pwndbg.dbg_mod.DebuggerError("struct page has no compound head field")
 
 
@@ -86,8 +97,8 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
     assert page.type.code == pwndbg.dbg_mod.TypeCode.STRUCT and page.type.name_identifier == "page"
     # https://elixir.bootlin.com/linux/v6.2/source/include/linux/page-flags.h#L249
     head = _compound_head_field(page)
-    if head & 1:
-        return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
+    if head is not None:
+        return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head)
 
     pg_headty = pwndbg.aglib.typeinfo.load("enum pageflags")
     assert pg_headty is not None, "Type 'enum pageflags' not found"
@@ -99,7 +110,7 @@ def compound_head(page: pwndbg.dbg_mod.Value) -> pwndbg.dbg_mod.Value:
         next_page = _arr(page, 1)
 
         head = _compound_head_field(next_page)
-        if head & 1:
-            return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head - 1)
+        if head is not None:
+            return pwndbg.aglib.memory.get_typed_pointer_value(page.type, head)
 
     return page
