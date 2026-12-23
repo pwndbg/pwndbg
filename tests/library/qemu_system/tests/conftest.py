@@ -9,7 +9,7 @@ import pwndbg.aglib.memory
 import pwndbg.lib.cache
 
 
-@pytest.fixture(autouse=True) # run for every test
+@pytest.fixture(autouse=True)  # run for every test
 def kernel_context() -> None:
     # Because of a qemu bug, on aarch64 we cannot read/write kernel memory if
     # the CPU is in userspace. Go into kernel space before proceeding with
