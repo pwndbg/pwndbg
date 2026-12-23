@@ -20,6 +20,7 @@ def kernel_context() -> None:
         # for some reasons i don't understand, we sometimes attach to the kernel
         # at the exact moment the CPU (re)sets (addr 0x40000000)
         # this needs to be investigated, but for now, just let the test proceed & fail
+        # (maybe fixed by `set tcp connect-timeout 70` in system-tests.sh ?)
         return
     if pwndbg.aglib.memory.is_kernel(pwndbg.aglib.regs.pc):
         # if we are in kernel, let the test proceed normally

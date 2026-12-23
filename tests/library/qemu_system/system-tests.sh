@@ -174,8 +174,8 @@ init_gdb() {
 
     gdb_connect_qemu=(-ex "file ${TESTING_KERNEL_IMAGES_DIR}/vmlinux-${kernel_type}-${kernel_version}-${arch}" -ex "target remote :${GDB_PORT}")
     # break on rcu_end_inkernel_boot() to make sure the kernel has booted and finished initialization
-    # so we can test it properly
-    gdb_args=(-ex 'set tcp connect-timeout 69' "${gdb_connect_qemu[@]}" -ex 'tbreak rcu_end_inkernel_boot' -ex 'continue' -ex 'disconnect')
+    # so we can test it properly. higher timeout so qemu has time to initialize.
+    gdb_args=(-ex 'set tcp connect-timeout 70' "${gdb_connect_qemu[@]}" -ex 'tbreak rcu_end_inkernel_boot' -ex 'continue' -ex 'disconnect')
     run_gdb "${arch}" 0 "${gdb_args[@]}" > /dev/null 2>&1
 }
 
