@@ -309,11 +309,14 @@ def test_command_buddydump() -> None:
     assert "free_area" not in filter_res
 
 
-def check_0x100_bytes(address, physmap_addr):
+def check_0x100_bytes(address: int, physmap_addr: int) -> None:
     # compare the first 0x100 bytes of the page (e.g. first kernel image page) with its physmap conterpart
-    expected = pwndbg.aglib.memory.read(address, 0x100)
-    actual = pwndbg.aglib.memory.read(physmap_addr, 0x100)
-    assert all(expected[i] == actual[i] for i in range(0x100))
+    # (make sure not to leave the page since the next one may not be mapped (e.g. on SLAB_VIRTUAL))
+    page_size = pwndbg.aglib.kernel.paging.page_size
+    size = min(0x100, page_size - address % page_size)
+    expected = pwndbg.aglib.memory.read(address, size)
+    actual = pwndbg.aglib.memory.read(physmap_addr, size)
+    assert expected == actual
 
 
 @KernelTest
