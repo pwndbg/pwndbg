@@ -368,7 +368,14 @@ def current_task(cpu: int | None = None) -> int | None:
         return None
     if pwndbg.aglib.arch.name == "aarch64":
         # TODO: how to get the kcurrent for different cpus
-        return int(result)
+        sp_el0 = int(result)
+        if pwndbg.aglib.memory.is_kernel(sp_el0):
+            return sp_el0
+        # sp_el0 holds the user stack pointer in userspace and around exception entry/exit
+        entry_task = pwndbg.aglib.symbol.lookup_symbol_addr("__entry_task")
+        if entry_task is None:
+            return None
+        return _per_cpu_kernel_ptr(entry_task, cpu)
 
     task = _per_cpu_kernel_ptr(result, cpu)
     if task is not None:
