@@ -326,6 +326,9 @@ order_kernels() {
 
 VMLINUX_LIST=($(order_kernels "${VMLINUX_LIST[@]}"))
 
+# kernel categories (linux, ack, ...) that already had their la57 run
+declare -A LA57_TESTED=()
+
 for vmlinux in "${VMLINUX_LIST[@]}"; do
     KERNEL=$(echo "${vmlinux}" | sed "s/vmlinux-//")
     # extract architecture as last dash-separated group of the kernels name
@@ -336,10 +339,12 @@ for vmlinux in "${VMLINUX_LIST[@]}"; do
 
     test_system "${KERNEL_TYPE}" "${KERNEL_VERSION}" "${ARCH}" ${QEMU_ARGS}
 
+    # only the first (newest) x86_64 kernel of each category is also tested with 5-level paging
     # hardened v7.2 can't boot with 5-level paging
     # https://github.com/thejh/linux/blob/slub-virtual-v7.2-rc5/arch/x86/mm/init_64.c#L1338
-    if [[ "${ARCH}" == @("x86_64") && "${KERNEL_TYPE}" != hardened-* ]]; then
-        # additional test with extra QEMU flags
+    KERNEL_CATEGORY="${KERNEL_TYPE%%-*}"
+    if [[ "${ARCH}" == @("x86_64") && "${KERNEL_TYPE}" != hardened-* && -z "${LA57_TESTED[${KERNEL_CATEGORY}]}" ]]; then
+        LA57_TESTED[${KERNEL_CATEGORY}]=1
         QEMU_ARGS+=(-cpu qemu64,+la57)
         test_system "${KERNEL_TYPE}" "${KERNEL_VERSION}" "${ARCH}" "${QEMU_ARGS[@]}"
     fi
