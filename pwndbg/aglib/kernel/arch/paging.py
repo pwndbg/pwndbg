@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import math
 import struct
 from collections.abc import Callable
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pwndbg
@@ -26,11 +28,21 @@ def BIT(shift: int):
 
 
 @pwndbg.lib.cache.cache_until("stop")
-def first_kernel_page_start() -> int:
+def _first_kernel_page_start() -> int | None:
     for page in pwndbg.aglib.kernel.vmmap.kernel_vmmap_pages():
         if page.start and pwndbg.aglib.memory.is_kernel(page.start):
             return page.start
-    return INVALID_ADDR
+    return None
+
+
+def first_kernel_page_start() -> int:
+    page = _first_kernel_page_start()
+    if page is None:
+        # this can happen when the kernel is booting
+        # make sure None doesn't stick, try to resolve it again later
+        pwndbg.lib.cache.clear_function_cache(_first_kernel_page_start)
+        return INVALID_ADDR
+    return page
 
 
 @dataclass
@@ -59,6 +71,11 @@ class PageTableScan:
         self.PAGE_INDEX_LEN = pi.PAGE_INDEX_LEN
         self.PAGE_INDEX_MASK = pi.PAGE_INDEX_MASK
         self.page_shift = pi.page_shift
+        # The top level may index fewer than PAGE_INDEX_LEN bits (e.g. aarch64 lpa2)
+        # so we mask it separately
+        top_bits = pi.top_index_bits
+        self.TOP_INDEX_MASK = (1 << top_bits) - 1
+        self.va_used_bits = pi.page_shift + pi.PAGE_INDEX_LEN * (pi.paging_level - 1) + top_bits
         self.should_stop_pagewalk = pi.should_stop_pagewalk
         # for scanning
         self.pagesz = pi.page_size
@@ -87,7 +104,7 @@ class PageTableScan:
             self._scan(entry, self.paging_level)
         result = []
         curr = None
-        kernel_prefix_shift = self.paging_level * self.PAGE_INDEX_LEN + self.page_shift
+        kernel_prefix_shift = self.va_used_bits
         # assumes the elements in self.cache[*] are sorted and non-overlapping
         for offset, size, flags in self.cache[(entry, self.paging_level)]:
             if self.arch == "x86-64":
@@ -200,7 +217,8 @@ class PageTableScan:
         for i in range(self.paging_level - 1, -1, -1):
             resolved = None
             shift = page_shift + self.PAGE_INDEX_LEN * i
-            idx = (target >> shift) & self.PAGE_INDEX_MASK
+            mask = self.TOP_INDEX_MASK if i == self.paging_level - 1 else self.PAGE_INDEX_MASK
+            idx = (target >> shift) & mask
             addr = entry & self.PAGE_ENTRY_MASK
             if addr not in self.entry_cache:
                 self.entry_cache[addr] = struct.unpack(self.fmt, self.read(addr, self.pagesz))
@@ -379,54 +397,69 @@ class Paging:
     def PAGE_INDEX_MASK(self) -> int:
         return (1 << (self.PAGE_INDEX_LEN)) - 1
 
+    @property
+    def top_index_bits(self) -> int:
+        """
+        How many bits the first (top) translation level indexes.
+        """
+        return self.PAGE_INDEX_LEN
+
     @pwndbg.lib.cache.cache_until("stop")
     def pagetablescan(self, entry: int) -> PageTableScan | None:
         return PageTableScan(self)
 
-    def switch_to_phymem_mode(self) -> tuple[str, bool]:
-        oldval = pwndbg.dbg.selected_inferior().send_remote("qqemu.PhyMemMode").decode()
-        pwndbg.dbg.selected_inferior().send_remote("Qqemu.PhyMemMode:1")
-        # only two possible return values: https://qemu-project.gitlab.io/qemu/system/gdb.html
-        success = pwndbg.dbg.selected_inferior().send_remote("qqemu.PhyMemMode") == b"1"
-        return oldval, success
+    @contextlib.contextmanager
+    def phymem_mode(self) -> Iterator[bool]:
+        """
+        Make QEMU treat debugger memory accesses as physical.
+
+        Virtual addresses are unreadable while this is active.
+
+        Return whether we successfully enabled the mode or not.
+        """
+        inf = pwndbg.dbg.selected_inferior()
+        oldval = inf.send_remote("qqemu.PhyMemMode").decode()
+        try:
+            inf.send_remote("Qqemu.PhyMemMode:1")
+            # only two possible return values: https://qemu-project.gitlab.io/qemu/system/gdb.html
+            yield inf.send_remote("qqemu.PhyMemMode") == b"1"
+        finally:
+            inf.send_remote(f"Qqemu.PhyMemMode:{oldval}")
 
     def _pagewalk(self, target: int, entry: int, virt: bool) -> PagewalkResult:
         scan = self.pagetablescan(entry)
-        oldval, success = self.switch_to_phymem_mode()
-        if not success or not scan:
+        if not scan:
             return PagewalkResult()
-        result = PagewalkResult()
-        try:
-            result = scan.walk(target, entry)
-            if not virt:
-                return result
-            levels = result.levels
-            for level in levels:
-                if level.phys is None or level.level is None:
-                    continue
-                level.virt = level.phys + self.physmap - self.ram_phys_start
-                level.name = self.pagetable_level_names[level.level]
-            if result.phys is not None:
-                result.virt = result.phys + self.physmap - self.ram_phys_start
-        except Exception:
-            pass
-        finally:  # so that the PhyMemMode value is always restored
-            pwndbg.dbg.selected_inferior().send_remote(f"Qqemu.PhyMemMode:{oldval}")
+        with self.phymem_mode() as success:
+            if not success:
+                return PagewalkResult()
+            try:
+                result = scan.walk(target, entry)
+            except Exception:
+                return PagewalkResult()
+        if not virt:
+            return result
+        physmap_offset = self.physmap - self.ram_phys_start
+        for level in result.levels:
+            if level.phys is None or level.level is None:
+                continue
+            level.virt = level.phys + physmap_offset
+            level.name = self.pagetable_level_names[level.level]
+        if result.phys is not None:
+            result.virt = result.phys + physmap_offset
         return result
 
     def _pagescan(self, entry: int, is_kernel: bool = False) -> list[Page]:
         scan = self.pagetablescan(entry)
-        oldval, success = self.switch_to_phymem_mode()
-        if not success or not scan:
+        if not scan:
             return []
-        result = []
-        try:
-            result = scan.scan(entry, is_kernel)
-        except Exception:
-            pass
-        finally:  # so that the PhyMemMode value is always restored
-            pwndbg.dbg.selected_inferior().send_remote(f"Qqemu.PhyMemMode:{oldval}")
-        return result
+        with self.phymem_mode() as success:
+            if not success:
+                return []
+            try:
+                return scan.scan(entry, is_kernel)
+            except Exception:
+                return []
 
     def bitflags(self, level: PageTableLevel) -> BitFlags:
         raise NotImplementedError()

@@ -622,6 +622,7 @@ aarch64_sctlr_flags = BitFlags(
 
 aarch64_tcr_flags = BitFlags(
     [
+        ("DS", 59),
         ("TG1", (30, 31)),
         ("T1SZ", (16, 21)),
         ("TG0", (14, 15)),

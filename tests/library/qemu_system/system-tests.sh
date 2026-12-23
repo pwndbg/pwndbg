@@ -173,9 +173,9 @@ init_gdb() {
     local arch="$3"
 
     gdb_connect_qemu=(-ex "file ${TESTING_KERNEL_IMAGES_DIR}/vmlinux-${kernel_type}-${kernel_version}-${arch}" -ex "target remote :${GDB_PORT}")
-    # using 'rest_init' instead of 'start_kernel' to make sure that kernel
-    # initialization has progressed sufficiently for testing purposes
-    gdb_args=("${gdb_connect_qemu[@]}" -ex 'break *rest_init' -ex 'continue')
+    # break on rcu_end_inkernel_boot() to make sure the kernel has booted and finished initialization
+    # so we can test it properly. higher timeout so qemu has time to initialize.
+    gdb_args=(-ex 'set tcp connect-timeout 70' "${gdb_connect_qemu[@]}" -ex 'tbreak rcu_end_inkernel_boot' -ex 'continue' -ex 'disconnect')
     run_gdb "${arch}" 0 "${gdb_args[@]}" > /dev/null 2>&1
 }
 
@@ -296,6 +296,36 @@ test_system() {
 
 }
 
+# we use order:
+# mainline newest, hardened newest, ack newest, mainline 2nd newest, hardened 2nd newest,
+# ack 2nd newest, mainline 3rd newest, ...
+# because we exit the test as soon as any kernel test fails and so
+# we prefer newer first because they are more likely to fail
+# we prefer mainline > hardened > ack, to make it clear if the issue is in mainline or the fork
+order_kernels() {
+    local vmlinux kernel category
+    for vmlinux in "$@"; do
+        kernel="${vmlinux#vmlinux-}"
+        case "${kernel}" in
+            linux-*) category=0 ;;
+            hardened-*) category=1 ;;
+            ack-*) category=2 ;;
+            *) category=3 ;;
+        esac
+        printf '%s\t%s\t%s\t%s\t%s\n' "${category}" \
+            "$(echo "${kernel}" | grep -oP "\d+\.\d+(\.\d+)?(-lts)?")" \
+            "${kernel%-*}" "${kernel##*-}" "${vmlinux}"
+    done | sort -t $'\t' -k1,1n -k2,2Vr -k3,3 -k4,4 \
+        | awk -F '\t' '
+            $1 != category { category = $1; rank = 0; name = "" }
+            $3 != name { name = $3; rank++ }
+            { print rank "\t" $0 }' \
+        | sort -s -t $'\t' -k1,1n -k2,2n \
+        | cut -f 6
+}
+
+VMLINUX_LIST=($(order_kernels "${VMLINUX_LIST[@]}"))
+
 for vmlinux in "${VMLINUX_LIST[@]}"; do
     KERNEL=$(echo "${vmlinux}" | sed "s/vmlinux-//")
     # extract architecture as last dash-separated group of the kernels name
@@ -306,7 +336,9 @@ for vmlinux in "${VMLINUX_LIST[@]}"; do
 
     test_system "${KERNEL_TYPE}" "${KERNEL_VERSION}" "${ARCH}" ${QEMU_ARGS}
 
-    if [[ "${ARCH}" == @("x86_64") ]]; then
+    # hardened v7.2 can't boot with 5-level paging
+    # https://github.com/thejh/linux/blob/slub-virtual-v7.2-rc5/arch/x86/mm/init_64.c#L1338
+    if [[ "${ARCH}" == @("x86_64") && "${KERNEL_TYPE}" != hardened-* ]]; then
         # additional test with extra QEMU flags
         QEMU_ARGS+=(-cpu qemu64,+la57)
         test_system "${KERNEL_TYPE}" "${KERNEL_VERSION}" "${ARCH}" "${QEMU_ARGS[@]}"

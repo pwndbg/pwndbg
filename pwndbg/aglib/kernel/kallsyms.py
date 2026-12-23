@@ -72,8 +72,8 @@ class Kallsyms:
             self.token_index = self.find_token_index()
             self.markers = self.find_markers()
 
-        self.num_syms = self.find_num_syms()
         self.is_pc_relative = self.detect_pc_relative()
+        self.num_syms = self.find_num_syms()
         self.offsets = self.find_offsets()
 
         if self.is_offsets and not self.is_pc_relative:
@@ -281,13 +281,10 @@ class Kallsyms:
             if position == -1:
                 return None
 
-            while True:
-                position = position + 1
-                if self.kernel_ro_mem[position] == 0:
-                    break
-
-            position = (position + 7) & ~7  # alignment
-            return position
+            position = self.kernel_ro_mem.index(b"\0", position) + 1
+            # pointer aligned, or 4 byte aligned with pc-relative kallsyms (kernel a081b5789255)
+            align = 4 if self.is_pc_relative else pwndbg.aglib.arch.ptrsize
+            return position + (-position % align)
 
     def detect_pc_relative(self) -> bool:
         """
@@ -306,10 +303,13 @@ class Kallsyms:
         if start + 4 > len(self.kernel_ro_mem):
             return False
 
-        # the first entry is _text == kbase
+        # for pc-relative kallsyms first_addr will have the value &_text, we compare this to kbase
+        # on aarch64 kbase may not be &_text, but slightly afterwards (&_stext) (because correct detection is hard)
+        # so we allow for 0x200000 bytes of difference.
+        # on pc absolute kallsyms builds this always fails (the table doesn't start here, the value always ends up negative)
         first_offset = int(unpack_from("<i", self.kernel_ro_mem, start)[0])
         first_addr = (self.r_base + start + first_offset) & 0xFFFFFFFFFFFFFFFF
-        return bool(first_addr == self.kbase)
+        return 0 <= self.kbase - first_addr < 0x200000
 
     def find_offsets(self) -> int:
         """

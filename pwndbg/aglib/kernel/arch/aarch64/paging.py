@@ -65,6 +65,9 @@ class aarch64Paging(Paging):
     @pwndbg.lib.cache.cache_until("stop")
     def pagetable_level_names(self) -> tuple[str, ...]:
         match self.paging_level:
+            case 5:
+                # level -1 is arm LPA2 terminology (it has only 16 entries)
+                return ("Page", "L3", "L2", "L1", "L0", "L-1")
             case 4:
                 return ("Page", "L3", "L2", "L1", "L0")
             case 3:
@@ -98,13 +101,34 @@ class aarch64Paging(Paging):
         return min(self.va_bits, 48)
 
     @property
+    def _lpa2(self) -> bool:
+        # LPA2 does 48bit -> 52bit VAs and PAs
+        # for 4kb and 16kb page sizes
+        # DS can be set with 48bit VAs too (to get 52bit PAs)
+        return self.tcr_el1["DS"] == 1 and self.page_shift in (12, 14)
+
+    @property
+    def top_index_bits(self) -> int:
+        # The first level may have fewer than PAGE_INDEX_LEN bits:
+        #   4kb pages, 52bit VAs -> l-1 has 4 bits
+        #   16kb pages, 48bit VAs -> l0 has 1 bit
+        #   16kb pages, 52bit VAs -> l0 has 5 bits
+        bits = self.va_bits - self.page_shift - self.PAGE_INDEX_LEN * (self.paging_level - 1)
+        return bits if 0 < bits < self.PAGE_INDEX_LEN else self.PAGE_INDEX_LEN
+
+    @property
+    def PAGE_ENTRY_MASK(self) -> int:
+        # if LPA2 is enabled the output address is in descriptor bits [49:page_shift]
+        hi = 50 if self._lpa2 else self.va_bits
+        return ~(self.page_size - 1) & ((1 << hi) - 1)
+
+    @property
     @pwndbg.lib.cache.cache_until("stop")
     def vmalloc(self) -> int:
         # also includes KASAN and kernel module regions
         return self._PAGE_END(self.va_bits_min)
 
     @property
-    @pwndbg.lib.cache.cache_until("stop")
     def physmap(self) -> int:
         return first_kernel_page_start()
 
@@ -114,7 +138,35 @@ class aarch64Paging(Paging):
         # AArch64 vector base: QEMU >= ~8.x exposes it as `vbar_el1`; older
         # QEMU releases (and some non-EL1 contexts) expose it as the generic
         # `vbar`. See #3869 / #3875.
-        return self._kbase(pwndbg.aglib.regs.read_reg("vbar_el1", "vbar"))
+        vbar = pwndbg.aglib.regs.read_reg("vbar_el1", "vbar")
+        if vbar is None:
+            return None
+
+        # give the start of the mapping where exception vectors are
+        base = self._kbase(vbar)
+        if base is None:
+            return None
+
+        # usually now `base == &_stext` which is the start of the executable section.
+        # ideally we would like to return &_text because it is the actual start of the
+        # kernel (the [_text, _stext) region is read-only).
+        # however, it is hard to do this without symbols (regions differ during boot,
+        # and older kernels work a bit differently), so we make no guarantees, and thus
+        # on aarch64 kbase will either be &_text or &_stext.
+
+        # when we have symbols, we snap it to &_text.
+
+        # important: we use only symbol differences here, because the addresses
+        # may be wrong, because we haven't rebased the kernel yet
+        vectors = pwndbg.aglib.symbol.lookup_symbol_addr("vectors")  # = vbar_el1
+        text = pwndbg.aglib.symbol.lookup_symbol_addr("_text")
+        stext = pwndbg.aglib.symbol.lookup_symbol_addr("_stext")
+        if vectors is not None and text is not None and stext is not None:
+            candidate = vbar - (vectors - text)
+            if base in (candidate, candidate + (stext - text)):  # sanity check
+                return candidate
+
+        return base
 
     @property
     @pwndbg.lib.cache.cache_until("stop")

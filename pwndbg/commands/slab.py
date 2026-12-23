@@ -383,6 +383,23 @@ def slab_list(filter_: str | None) -> None:
     print(tabulate(results, headers=["Name", "# Objects", "Size", "Obj Size", "# inuse", "order"]))
 
 
+def find_object_in_sheaves(slab_cache: SlabCache, addr: int) -> str | None:
+    """Locate a free object held in a percpu sheaf or node barn, if any."""
+    for sheaves in slab_cache.percpu_sheaves:
+        for name, sheaf in (
+            ("main", sheaves.main),
+            ("spare", sheaves.spare),
+            ("rcu_free", sheaves.rcu_free),
+        ):
+            if sheaf is not None and sheaf.size and addr in sheaf.objects:
+                return f"{name} sheaf, cpu {sheaves.cpu}"
+    for barn in slab_cache.node_barns:
+        for sheaf in (*barn.sheaves_full, *barn.sheaves_empty):
+            if sheaf.size and addr in sheaf.objects:
+                return f"barn sheaf, node {barn.node}"
+    return None
+
+
 def slab_contains(addr: int) -> None:
     """prints the slab_cache associated with the provided address"""
 
@@ -410,8 +427,13 @@ def slab_contains(addr: int) -> None:
                 objcnt = f"{slab.inuse}/{slab.object_count} in-use"
             desc = f"[{location}, {objcnt}]"
         else:
-            inuse = "in-use"
-            desc = "[inactive, full]"
+            sheaf_location = find_object_in_sheaves(slab_cache, addr)
+            if sheaf_location is not None:
+                inuse = "free"
+                desc = f"[{sheaf_location}]"
+            else:
+                inuse = "in-use"
+                desc = "[inactive, full]"
         indent.print("slab:", message.hint(f"{hex(base)}"), desc)
         indent.print("status:", message.hint(inuse))
     except Exception as e:
