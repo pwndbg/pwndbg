@@ -199,8 +199,9 @@ class x86_64Paging(Paging):
             ("EFI", 0xFFFFFFEF00000000),
             (self.KERNELLAND, self.kbase),
             ("fixmap", 0xFFFFFFFFFF000000),
-            ("legacy abi", 0xFFFFFFFFFF600000),
-            (None, 0xFFFFFFFFFFFFFFFF),
+            ("legacy abi", 0xFFFFFFFFFF600000),  # [vsyscall]
+            ("fixmap", 0xFFFFFFFFFF601000),  # when CONFIG_X86_VSYSCALL_EMULATION is disabled (android)
+            (None, 0xFFFFFFFFFF800000),
         )
 
     def adjust(self, name: str) -> str:
