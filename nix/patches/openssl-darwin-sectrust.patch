@@ -1,0 +1,232 @@
+--- a/ssl/build.info
++++ b/ssl/build.info
+@@ -10,7 +10,7 @@
+         methods.c t1_lib.c  t1_enc.c tls13_enc.c \
+         d1_lib.c d1_msg.c \
+         statem/statem_dtls.c d1_srtp.c \
+-        ssl_lib.c ssl_cert.c ssl_sess.c \
++        ssl_lib.c ssl_cert.c ssl_sectrust.c ssl_sess.c \
+         ssl_ciph.c ssl_stat.c ssl_rsa.c \
+         ssl_asn1.c ssl_txt.c ssl_init.c ssl_conf.c  ssl_mcnf.c \
+         bio_ssl.c ssl_err_legacy.c tls_srp.c t1_trce.c ssl_utst.c \
+--- a/ssl/ssl_cert.c
++++ b/ssl/ssl_cert.c
+@@ -417,6 +417,9 @@
+     c->cert_cb_arg = arg;
+ }
+
++int ossl_pwndbg_sectrust(X509_STORE_CTX *ctx, STACK_OF(X509) *peer,
++    STACK_OF(X509) *intermediates, STACK_OF(X509) *anchors);
++
+ /*
+  * Verify a certificate chain/raw public key
+  * Return codes:
+@@ -428,6 +431,7 @@
+ {
+     X509 *x;
+     int i = 0;
++    STACK_OF(X509) *intermediates = NULL, *anchors = NULL;
+     X509_STORE *verify_store;
+     X509_STORE_CTX *ctx = NULL;
+     X509_VERIFY_PARAM *param;
+@@ -503,12 +507,32 @@
+     if (sctx->app_verify_callback != NULL) {
+         i = sctx->app_verify_callback(ctx, sctx->app_verify_arg);
+     } else {
++        if (sctx->use_sectrust && !s->server && sk != NULL
++            && (s->verify_mode & SSL_VERIFY_PEER)
++            && s->cert->verify_store == NULL && !DANETLS_ENABLED(&s->dane)) {
++            intermediates = sk_X509_new_null();
++            anchors = sk_X509_new_null();
++            if (intermediates != NULL && anchors != NULL
++                && ossl_pwndbg_sectrust(ctx, sk, intermediates, anchors)) {
++                X509_STORE_CTX_set0_trusted_stack(ctx, anchors);
++                X509_STORE_CTX_set0_untrusted(ctx, intermediates);
++                X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_PARTIAL_CHAIN);
++            } else if (sctx->method->ssl_accept != ssl_undefined_function
++                || X509_STORE_CTX_get_error(ctx) != X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY) {
++                if (X509_STORE_CTX_get_error(ctx) == X509_V_OK)
++                    X509_STORE_CTX_set_error(ctx, X509_V_ERR_UNSPECIFIED);
++                goto verified;
++            } else {
++                X509_STORE_CTX_set_error(ctx, X509_V_OK);
++            }
++        }
+         i = X509_verify_cert(ctx);
+         /* We treat an error in the same way as a failure to verify */
+         if (i < 0)
+             i = 0;
+     }
+
++verified:
+     s->verify_result = X509_STORE_CTX_get_error(ctx);
+     OSSL_STACK_OF_X509_free(s->verified_chain);
+     s->verified_chain = NULL;
+@@ -526,6 +550,8 @@
+
+ end:
+     X509_STORE_CTX_free(ctx);
++    sk_X509_pop_free(intermediates, X509_free);
++    sk_X509_pop_free(anchors, X509_free);
+     return i;
+ }
+
+--- a/ssl/ssl_lib.c
++++ b/ssl/ssl_lib.c
+@@ -5572,6 +5572,11 @@
+
+ int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx)
+ {
++    ctx->use_sectrust = OPENSSL_issetugid()
++        || (getenv("NIX_SSL_CERT_FILE") == NULL && getenv("SSL_CERT_FILE") == NULL
++            && getenv("SSL_CERT_DIR") == NULL);
++    if (ctx->use_sectrust && ctx->method->ssl_accept == ssl_undefined_function)
++        return 1;
+     return X509_STORE_set_default_paths_ex(ctx->cert_store, ctx->libctx,
+         ctx->propq);
+ }
+@@ -5787,6 +5792,7 @@
+ void SSL_CTX_set_cert_store(SSL_CTX *ctx, X509_STORE *store)
+ {
+     X509_STORE_free(ctx->cert_store);
++    ctx->use_sectrust = 0;
+     ctx->cert_store = store;
+ }
+
+--- a/ssl/ssl_local.h
++++ b/ssl/ssl_local.h
+@@ -800,6 +800,7 @@
+     /* TLSv1.3 specific ciphersuites */
+     STACK_OF(SSL_CIPHER) *tls13_ciphersuites;
+     struct x509_store_st /* X509_STORE */ *cert_store;
++    int use_sectrust;
+     LHASH_OF(SSL_SESSION) *sessions;
+     /*
+      * Most session-ids that will be cached, default is
+--- /dev/null
++++ b/ssl/ssl_sectrust.c
+@@ -0,0 +1,124 @@
++#include <Security/Security.h>
++#include <openssl/ssl.h>
++
++static SecCertificateRef to_apple(X509 *cert)
++{
++    unsigned char *der = NULL;
++    int len = i2d_X509(cert, &der);
++    CFDataRef data;
++    SecCertificateRef result;
++
++    if (len <= 0) {
++        OPENSSL_free(der);
++        return NULL;
++    }
++    data = CFDataCreate(NULL, der, len);
++    OPENSSL_free(der);
++    if (data == NULL)
++        return NULL;
++    result = SecCertificateCreateWithData(NULL, data);
++    CFRelease(data);
++    return result;
++}
++
++static X509 *from_apple(SecCertificateRef cert)
++{
++    CFDataRef data = SecCertificateCopyData(cert);
++    const unsigned char *der;
++    X509 *result;
++
++    if (data == NULL)
++        return NULL;
++    der = CFDataGetBytePtr(data);
++    result = d2i_X509(NULL, &der, CFDataGetLength(data));
++    CFRelease(data);
++    return result;
++}
++
++static int sectrust_error(CFErrorRef error, int is_ip)
++{
++    if (error == NULL)
++        return X509_V_ERR_CERT_REJECTED;
++    switch (CFErrorGetCode(error)) {
++    case errSecNotTrusted:
++    case errSecCreateChainFailed:
++        return X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
++    case errSecHostNameMismatch:
++        return is_ip ? X509_V_ERR_IP_ADDRESS_MISMATCH : X509_V_ERR_HOSTNAME_MISMATCH;
++    case errSecCertificateExpired:
++        return X509_V_ERR_CERT_HAS_EXPIRED;
++    case errSecCertificateNotValidYet:
++        return X509_V_ERR_CERT_NOT_YET_VALID;
++    case errSecCertificateRevoked:
++        return X509_V_ERR_CERT_REVOKED;
++    default:
++        return X509_V_ERR_CERT_REJECTED;
++    }
++}
++
++int ossl_pwndbg_sectrust(X509_STORE_CTX *ctx, STACK_OF(X509) *peer,
++    STACK_OF(X509) *intermediates, STACK_OF(X509) *anchors)
++{
++    X509_VERIFY_PARAM *param = X509_STORE_CTX_get0_param(ctx);
++    const char *name = X509_VERIFY_PARAM_get0_host(param, 0);
++    char *ip = NULL;
++    CFStringRef host = NULL;
++    CFMutableArrayRef certs = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
++    SecPolicyRef policy = NULL;
++    SecTrustRef trust = NULL;
++    CFErrorRef error = NULL;
++    CFIndex count, i;
++    int ok = 0;
++
++    if (certs == NULL)
++        goto end;
++    for (i = 0; i < sk_X509_num(peer); i++) {
++        SecCertificateRef cert = to_apple(sk_X509_value(peer, i));
++        if (cert == NULL)
++            goto end;
++        CFArrayAppendValue(certs, cert);
++        CFRelease(cert);
++    }
++
++    if (name == NULL)
++        name = ip = X509_VERIFY_PARAM_get1_ip_asc(param);
++    if (name != NULL) {
++        host = CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
++        if (host == NULL)
++            goto end;
++    }
++    policy = SecPolicyCreateSSL(true, host);
++    if (policy == NULL || SecTrustCreateWithCertificates(certs, policy, &trust) != errSecSuccess)
++        goto end;
++    if (!SecTrustEvaluateWithError(trust, &error)) {
++        X509_STORE_CTX_set_error(ctx, sectrust_error(error, ip != NULL));
++        goto end;
++    }
++
++#pragma clang diagnostic push
++#pragma clang diagnostic ignored "-Wdeprecated-declarations"
++    count = SecTrustGetCertificateCount(trust);
++    for (i = count == 1 ? 0 : 1; i < count; i++) {
++        SecCertificateRef cert = SecTrustGetCertificateAtIndex(trust, i);
++        X509 *x = cert == NULL ? NULL : from_apple(cert);
++        if (x == NULL || !sk_X509_push(i == count - 1 ? anchors : intermediates, x)) {
++            X509_free(x);
++            goto end;
++        }
++    }
++#pragma clang diagnostic pop
++    ok = count > 0;
++end:
++    if (error != NULL)
++        CFRelease(error);
++    if (trust != NULL)
++        CFRelease(trust);
++    if (policy != NULL)
++        CFRelease(policy);
++    if (host != NULL)
++        CFRelease(host);
++    if (certs != NULL)
++        CFRelease(certs);
++    OPENSSL_free(ip);
++    return ok;
++}

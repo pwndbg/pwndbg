@@ -139,7 +139,13 @@ let
       patches =
         (builtins.filter (patch: !isAndroid || baseNameOf patch != "use-etc-ssl-certs.patch") old.patches)
         ++ [ ./patches/openssl-default-cert-file-list.patch ]
-        ++ lib.optional isAndroid ./patches/openssl-android-cacerts.patch;
+        ++ lib.optional isAndroid ./patches/openssl-android-cacerts.patch
+        ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin ./patches/openssl-darwin-sectrust.patch;
+      env =
+        (old.env or { })
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          NIX_LDFLAGS = (old.env.NIX_LDFLAGS or "") + " -framework Security -framework CoreFoundation";
+        };
       postPatch = (old.postPatch or "") + ''
         sed -i include/internal/common.h \
           -e 's|^#define X509_CERT_FILE \(OPENSSLDIR \)\?"/[^"]*"$|#define X509_CERT_FILE "${file}"|' \
