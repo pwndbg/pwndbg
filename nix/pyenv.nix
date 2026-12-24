@@ -159,18 +159,21 @@ let
       # build-system-pkgs does not package this Hatch hook.
       sbomPythonPath = buildPython.pkgs.makePythonPath [ buildPython.pkgs.python-sbom ];
     in
-    package.overrideAttrs (old: {
-      nativeBuildInputs =
-        old.nativeBuildInputs
-        ++ final.resolveBuildSystem {
-          hatchling = [ ];
-          hatch-vcs = [ ];
-          hatch-fancy-pypi-readme = [ ];
-        };
-      preBuild = (old.preBuild or "") + ''
-        export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
-      '';
-    });
+    if pkgs.stdenv.hostPlatform.isDarwin && !(buildPython.pkgs ? python-sbom) then
+      package.override { sourcePreference = "wheel"; }
+    else
+      package.overrideAttrs (old: {
+        nativeBuildInputs =
+          old.nativeBuildInputs
+          ++ final.resolveBuildSystem {
+            hatchling = [ ];
+            hatch-vcs = [ ];
+            hatch-fancy-pypi-readme = [ ];
+          };
+        preBuild = (old.preBuild or "") + ''
+          export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
+        '';
+      });
 
   pyprojectOverrides2 = final: prev: {
     # paramiko is only used in pwntools for pwnlib.tubes.ssh
