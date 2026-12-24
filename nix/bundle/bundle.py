@@ -9,6 +9,8 @@ import sys
 import typing
 from pathlib import Path
 
+ANDROID_NDK = os.environ.get("PWNDBG_ANDROID_NDK")
+
 
 def check_file_type(file_path: Path) -> str | None:
     with open(str(file_path), 'rb') as f:
@@ -90,7 +92,7 @@ def iter_elf_deps(binary_path: Path) -> typing.Iterator[Path]:
         return parse_rpaths(run(["patchelf", "--print-rpath", exe]))
 
     def resolve_origin(origin: str, paths: typing.Iterable[str]) -> typing.Iterable[str]:
-        return (path.replace("$ORIGIN", origin) for path in paths)
+        return (path.replace("$ORIGIN", origin).replace("${ORIGIN}", origin) for path in paths)
 
     def get_needed(exe: str) -> typing.Iterable[str]:
         return stripped_strs(run(["patchelf", "--print-needed", exe]).splitlines())
@@ -112,8 +114,12 @@ def iter_elf_deps(binary_path: Path) -> typing.Iterator[Path]:
     rpaths_raw = list(get_rpaths(str(binary_path)))
     rpaths_raw = [dirname] if rpaths_raw == [] else rpaths_raw
     rpaths = list(resolve_origin(dirname, rpaths_raw))
+    if ANDROID_NDK:
+        rpaths.append(os.path.join(ANDROID_NDK, 'lib'))
     for path in (x for x in resolve_paths(get_needed(str(binary_path)), rpaths) if x is not None):
         if not path.startswith('/nix/store/'):
+            continue
+        if ANDROID_NDK and Path(path).is_relative_to(ANDROID_NDK):
             continue
         yield Path(path)
 
@@ -239,12 +245,8 @@ def patch_library_elf(binary_path: Path, root_dst: Path, *, is_exe: bool):
 
     print(f'Patching {binary_path.name}')
 
-    # When `binary_path` is already patched. `iter_deps` should return empty list
-    # We need to be sure to not patch ld-loader or libc
-    is_rpath_patch_needed = bool(next(iter_deps(binary_path), None))
-
-    if is_rpath_patch_needed:
-        if is_exe:
+    if ANDROID_NDK or next(iter_deps(binary_path), None) is not None:
+        if is_exe and not ANDROID_NDK:
             interpreter_path = Path(run(["patchelf", "--print-interpreter", str(binary_path)]).strip())
             run(["patchelf", "--set-interpreter", interpreter_path.name, "--set-rpath", rpath, str(binary_path)])
         else:
@@ -278,7 +280,7 @@ def patch_venv_exe_rpath_elf(binary_path: Path, root_dst: Path):
         return
 
     rpaths = parse_rpaths(raw_rpath)
-    if bundle_lib in rpaths:
+    if bundle_lib in (path.replace('${ORIGIN}', '$ORIGIN') for path in rpaths):
         # Some wheels, e.g. gdb_for_pwndbg, already ship the right RUNPATH.
         print(f'SkippingRpath {binary_path.name}, already points at {bundle_lib}')
         return

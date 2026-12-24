@@ -214,6 +214,29 @@
         // (tarballDrv system)
         // (pwndbg_gdb_drvs system)
         // (pwndbg_lldb_drvs system)
+        // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") (
+          let
+            pkgs = import ./nix/android-ndk.nix { inherit nixpkgs system; };
+            androidGdb = import ./nix/portable.nix {
+              inherit pkgs;
+              pwndbg = import ./nix/pwndbg.nix {
+                inherit pkgs inputs;
+                groups = [ "gdb" ];
+              };
+            };
+          in
+          {
+            python-cross-arm64-android-ndk = pkgs.python3;
+            pwndbg-env-cross-arm64-android = import ./nix/pyenv.nix {
+              inherit pkgs inputs;
+              groups = [ ];
+            };
+            pwndbg-gdb-cross-arm64-android = androidGdb;
+            pwndbg-gdb-cross-arm64-android-tarball = pkgUtil.${system}.buildPackageTarball {
+              drv = androidGdb;
+            };
+          }
+        )
       );
 
       devShells = forAllSystems (

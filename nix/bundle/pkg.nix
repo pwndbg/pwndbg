@@ -15,6 +15,7 @@ let
     "i686-linux" = "x86_32";
     "x86_64-linux" = "x86_64";
     "aarch64-linux" = "arm64";
+    "aarch64-unknown-linux-android" = "android_arm64";
     "armv7l-linux" = "armv7";
     "riscv64-linux" = "riscv64";
     "loongarch64-linux" = "loongarch64";

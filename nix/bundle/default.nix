@@ -1,5 +1,6 @@
 {
   pkgs,
+  androidNdk ? null,
 }:
 paths:
 # Original file copied from https://github.com/3noch/nix-bundle-exe
@@ -25,6 +26,7 @@ let
 in
 pkgs.runCommand "pwndbg-bundler"
   {
+    PWNDBG_ANDROID_NDK = androidNdk;
     nativeBuildInputs = deps ++ [
       pkgs.nukeReferences
       pkgs.python3
