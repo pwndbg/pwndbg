@@ -9,6 +9,7 @@ jobs:
       matrix:
         attribute: [
           # gdb
+          pwndbg-gdb-cross-arm64-android-tarball,
           pwndbg-gdb-cross-arm32-tarball,
           pwndbg-gdb-cross-riscv64-tarball,
           pwndbg-gdb-cross-s390x-tarball,
@@ -39,7 +40,7 @@ jobs:
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: ${{ matrix.os }}_${{ matrix.attribute }}
+        name: ${{ matrix.attribute }}
         retention-days: 90
         path: ./dist-tarball/*
 

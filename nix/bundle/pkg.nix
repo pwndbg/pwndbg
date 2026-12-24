@@ -65,6 +65,7 @@ let
   buildPackageTarball =
     {
       drv ? null,
+      compression ? "xz",
       ...
     }@attrs:
     pkgs.stdenv.mkDerivation {
@@ -78,12 +79,12 @@ let
         ln -s ${drv} ./result
         export DIST_TAR=$PWD/dist/${drv.meta.name}_${drv.meta.version}_${
           portableArchs.${drv.meta.architecture}
-        }-portable.tar.xz
+        }-portable.tar.${compression}
 
         pushd ./result
         chmod +x bin/* || true
         chmod +x lib/ld-* || true
-        tar cvfJ $DIST_TAR \
+        tar --auto-compress -cvf "$DIST_TAR" \
           --owner=0 --group=0 --mode=u+rw,uga+r \
           --mtime='1970-01-01' \
           .

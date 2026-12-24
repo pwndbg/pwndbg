@@ -234,6 +234,7 @@
             pwndbg-gdb-cross-arm64-android = androidGdb;
             pwndbg-gdb-cross-arm64-android-tarball = pkgUtil.${system}.buildPackageTarball {
               drv = androidGdb;
+              compression = "gz";
             };
           }
         )
