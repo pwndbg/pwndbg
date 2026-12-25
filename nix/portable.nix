@@ -8,10 +8,13 @@ let
   lib = pkgs.lib;
 
   isLLDB = pwndbg.meta.isLLDB;
+  isAndroid = pkgs.stdenv.hostPlatform.isAndroid;
   python3 = pwndbg.meta.pwndbgVenv.meta.python3;
   pwndbgVenv = pwndbg.meta.pwndbgVenv;
 
-  bundler = arg: (pkgsNative.callPackage ./bundle { } arg);
+  bundler = pkgsNative.callPackage ./bundle {
+    androidNdk = if isAndroid then pkgs.bionic else null;
+  };
 
   ldName = lib.readFile (
     pkgsNative.runCommand "pwndbg-bundle-ld-name-IFD" { nativeBuildInputs = [ pkgsNative.patchelf ]; }
@@ -19,7 +22,10 @@ let
         echo -n $(basename $(patchelf --print-interpreter "${python3}/bin/python3")) > $out
       ''
   );
-  ldLoader = if pkgs.stdenv.hostPlatform.isLinux then "\"$dir/lib/${ldName}\"" else "";
+  ldLoader = lib.optionalString (
+    pkgs.stdenv.hostPlatform.isLinux && !isAndroid
+  ) "\"$dir/lib/${ldName}\"";
+  shell = if isAndroid then "/system/bin/sh" else "/bin/sh";
 
   # ncurses for the bundled Python (readline, _curses, gnureadline). gdb/lldb come from wheels
   # with their own static ncurses. Bundled first, so it replaces the libraries nixpkgs' python
@@ -130,10 +136,19 @@ let
       dir = lib.concatStringsSep ":" dirs;
     in
     pkgs.openssl.overrideAttrs (old: {
-      patches = old.patches ++ [ ./patches/openssl-default-cert-file-list.patch ];
+      patches =
+        (builtins.filter (patch: !isAndroid || baseNameOf patch != "use-etc-ssl-certs.patch") old.patches)
+        ++ [ ./patches/openssl-default-cert-file-list.patch ]
+        ++ lib.optional isAndroid ./patches/openssl-android-cacerts.patch
+        ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin ./patches/openssl-darwin-sectrust.patch;
+      env =
+        (old.env or { })
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          NIX_LDFLAGS = (old.env.NIX_LDFLAGS or "") + " -framework Security -framework CoreFoundation";
+        };
       postPatch = (old.postPatch or "") + ''
         sed -i include/internal/common.h \
-          -e 's|^#define X509_CERT_FILE "/[^"]*"$|#define X509_CERT_FILE "${file}"|' \
+          -e 's|^#define X509_CERT_FILE \(OPENSSLDIR \)\?"/[^"]*"$|#define X509_CERT_FILE "${file}"|' \
           -e 's|^#define X509_CERT_DIR OPENSSLDIR "/certs"$|#define X509_CERT_DIR "${dir}"|'
         grep -q '^#define X509_CERT_FILE "${file}"$' include/internal/common.h
         grep -q '^#define X509_CERT_DIR "${dir}"$' include/internal/common.h
@@ -188,7 +203,12 @@ let
     fi
   '';
   commonEnvs =
-    lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && isLLDB) ''
+    lib.optionalString isAndroid ''
+      if [ -z "$XDG_CACHE_HOME" ] && [ ! -w "$HOME" ]; then
+        export XDG_CACHE_HOME="$dir/.cache"
+      fi
+    ''
+    + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && isLLDB) ''
       export LLDB_DEBUGSERVER_PATH="$dir/bin/lldb-server"
     ''
     + ''
@@ -215,14 +235,14 @@ let
   wrapperBinPy =
     file:
     pkgs.writeScript "pwndbg-wrapper-bin-py" ''
-      #!/bin/sh
+      #!${shell}
       dir="$(cd -- "$(dirname "$(dirname "$(realpath "$0")")")" >/dev/null 2>&1 ; pwd -P)"
       exec "$dir/bin/python3" "$dir/${file}" "$@"
     '';
   wrapperBin =
     file:
     pkgs.writeScript "pwndbg-wrapper-bin" ''
-      #!/bin/sh
+      #!${shell}
       dir="$(cd -- "$(dirname "$(dirname "$(realpath "$0")")")" >/dev/null 2>&1 ; pwd -P)"
       ${commonEnvs}
       ${riskEnvsCheck}
@@ -238,7 +258,7 @@ let
       "${lib.getLib opensslPortable}/lib/"
       "lib/"
     ]
-    ++ (lib.optionals (pkgs.libffi_portable != null) [
+    ++ (lib.optionals ((pkgs.libffi_portable or null) != null) [
       "${lib.getLib pkgs.libffi_portable}/lib/"
       "lib/"
     ])
@@ -327,7 +347,8 @@ let
         meta = {
           name = pwndbg.name;
           version = pwndbg.version;
-          architecture = pwndbgVenv.stdenv.targetPlatform.system;
+          architecture =
+            if isAndroid then pkgs.stdenv.hostPlatform.config else pwndbgVenv.stdenv.targetPlatform.system;
         };
       }
       ''
@@ -346,11 +367,26 @@ let
         # EXTERNALLY-MANAGED info
         echo -e "[externally-managed]\nError=This is a pwndbg-portable installation.\n Installing additional dependencies is not supported." > $out/pwndbg/lib/${python3.libPrefix}/EXTERNALLY-MANAGED
 
-        # fix python "subprocess.py" to use "/bin/sh" and not the nix'ed version, otherwise "gdb-pt-dump" is broken
-        sed -i 's@/nix/store/.*/bin/sh@/bin/sh@' $out/pwndbg/lib/${python3.libPrefix}/subprocess.py
+        sed -i 's@/nix/store/.*/bin/sh@${shell}@' $out/pwndbg/lib/${python3.libPrefix}/subprocess.py
 
         # remove /nix/store references in all files
         find $out/pwndbg/ -type f -exec ${pkgsNative.nukeReferences}/bin/nuke-refs {} +
+
+        ${lib.optionalString isAndroid ''
+          for lib in libc.so libdl.so liblog.so libm.so; do
+            if [ -e "$out/pwndbg/lib/$lib" ]; then
+              echo "Bundled Android system library $lib" >&2
+              exit 1
+            fi
+          done
+          gdbBin="$out/pwndbg/${python3.sitePackages}/gdb_for_pwndbg/_vendor/bin"
+          for exe in "$out/pwndbg/exe/python3" "$gdbBin/gdb" "$gdbBin/gdbserver"; do
+            if [ "$(${pkgsNative.patchelf}/bin/patchelf --print-interpreter "$exe")" != /system/bin/linker64 ]; then
+              echo "Unexpected Android interpreter for $exe" >&2
+              exit 1
+            fi
+          done
+        ''}
 
         # build pycache
         SOURCE_DATE_EPOCH=0 ${pkgsNative.python3}/bin/python3 -c "import compileall; compileall.compile_dir('$out', stripdir='$out', force=True);"

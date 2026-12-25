@@ -159,18 +159,21 @@ let
       # build-system-pkgs does not package this Hatch hook.
       sbomPythonPath = buildPython.pkgs.makePythonPath [ buildPython.pkgs.python-sbom ];
     in
-    package.overrideAttrs (old: {
-      nativeBuildInputs =
-        old.nativeBuildInputs
-        ++ final.resolveBuildSystem {
-          hatchling = [ ];
-          hatch-vcs = [ ];
-          hatch-fancy-pypi-readme = [ ];
-        };
-      preBuild = (old.preBuild or "") + ''
-        export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
-      '';
-    });
+    if pkgs.stdenv.hostPlatform.isDarwin && !(buildPython.pkgs ? python-sbom) then
+      package.override { sourcePreference = "wheel"; }
+    else
+      package.overrideAttrs (old: {
+        nativeBuildInputs =
+          old.nativeBuildInputs
+          ++ final.resolveBuildSystem {
+            hatchling = [ ];
+            hatch-vcs = [ ];
+            hatch-fancy-pypi-readme = [ ];
+          };
+        preBuild = (old.preBuild or "") + ''
+          export PYTHONPATH="''${PYTHONPATH:+$PYTHONPATH:}${sbomPythonPath}"
+        '';
+      });
 
   pyprojectOverrides2 = final: prev: {
     # paramiko is only used in pwntools for pwnlib.tubes.ssh
@@ -197,6 +200,12 @@ let
         old:
         lib.optionalAttrs isCross {
           buildInputs = [ python3 ];
+        }
+        // lib.optionalAttrs stdenv.hostPlatform.isAndroid {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace psutil/_common.py \
+              --replace-fail 'LINUX = sys.platform.startswith("linux")' 'LINUX = sys.platform.startswith("linux") or sys.platform == "android"'
+          '';
         }
         // lib.optionalAttrs stdenv.hostPlatform.isDarwin {
           postPatch = ''
@@ -236,6 +245,11 @@ let
           nativeBuildInputs = old.nativeBuildInputs ++ [
             cmake
           ];
+          postPatch =
+            (old.postPatch or "")
+            + lib.optionalString stdenv.hostPlatform.isAndroid ''
+              sed -i '/^add_executable(fuzz_disasm /d; /^target_link_libraries(fuzz_disasm /d' src/CMakeLists.txt
+            '';
         }
       )
     ) { };
@@ -262,10 +276,17 @@ let
               cctools
             ];
 
-          postPatch = lib.optionalString stdenv.hostPlatform.isDarwin ''
-            substituteInPlace ./src/CMakeLists.txt \
-                --replace-fail 'set(CMAKE_C_COMPILER "/usr/bin/cc")' 'set(CMAKE_C_COMPILER "${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc")'
-          '';
+          postPatch =
+            lib.optionalString stdenv.hostPlatform.isAndroid ''
+              substituteInPlace setup.py \
+                --replace-fail '"-DUNICORN_BUILD_TESTS=off"' '"-DUNICORN_BUILD_TESTS=off", "-DANDROID_ABI=arm64-v8a"'
+              substituteInPlace unicorn/unicorn_py3/unicorn.py \
+                --replace-fail "'linux2': 'libunicorn.so.2'," "'linux2': 'libunicorn.so.2', 'android': 'libunicorn.so.2',"
+            ''
+            + lib.optionalString stdenv.hostPlatform.isDarwin ''
+              substituteInPlace ./src/CMakeLists.txt \
+                  --replace-fail 'set(CMAKE_C_COMPILER "/usr/bin/cc")' 'set(CMAKE_C_COMPILER "${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc")'
+            '';
         }
       )
     ) { };
@@ -309,6 +330,11 @@ let
     zstandard = pkgs.callPackage (
       { python3 }:
       prev.zstandard.overrideAttrs (old: {
+        env =
+          (old.env or { })
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isAndroid {
+            NIX_CFLAGS_COMPILE = "-DZDICT_QSORT=ZDICT_QSORT_C90";
+          };
         buildInputs =
           (old.buildInputs or [ ])
           ++ lib.optionals isCross [
@@ -405,11 +431,59 @@ let
     ) { };
   };
 
+  androidOverrides =
+    _: prev:
+    lib.optionalAttrs pkgs.stdenv.hostPlatform.isAndroid {
+      gdb-for-pwndbg = prev.gdb-for-pwndbg.overrideAttrs (old: {
+        ANDROID_API_LEVEL = pkgs.stdenv.hostPlatform.androidSdkVersion;
+        uvPipInstallFlags = (old.uvPipInstallFlags or [ ]) ++ [
+          "--python-platform=${pkgs.stdenv.hostPlatform.parsed.cpu.name}-linux-android"
+        ];
+      });
+      decomp2dbg = dummy;
+      libbs = dummy;
+      ziglang =
+        let
+          arch = pkgs.stdenv.hostPlatform.parsed.cpu.name;
+          zig = lib.findSingle (
+            pkg: pkg.name == "ziglang"
+          ) (throw "Missing ziglang") (throw "Ambiguous ziglang") (lib.importTOML ../uv.lock).package;
+          wheel =
+            lib.findSingle (w: builtins.match ".*musllinux_[0-9]+_[0-9]+_${arch}[.]whl" w.url != null)
+              (throw "Missing Linux Zig wheel for ${arch}")
+              (throw "Ambiguous Zig wheel for ${arch}")
+              zig.wheels;
+          src = pkgs.fetchurl {
+            inherit (wheel) url;
+            sha256 = lib.removePrefix "sha256:" wheel.hash;
+          };
+        in
+        pkgs.runCommand "ziglang-${zig.version}"
+          {
+            nativeBuildInputs = [
+              pkgs.pkgsBuildBuild.unzip
+              pkgs.pkgsBuildBuild.binutils
+            ];
+          }
+          ''
+            dest="$out/${python3.sitePackages}"
+            mkdir -p "$dest"
+            unzip -q ${src} -d "$dest"
+            test -x "$dest/ziglang/zig"
+            readelf -l -d "$dest/ziglang/zig" > elf-info
+            if grep -Eq 'INTERP|NEEDED' elf-info; then
+              echo "Android requires a static Zig executable" >&2
+              exit 1
+            fi
+          '';
+    };
+
   overlays = lib.composeManyExtensions [
     inputs.pyproject-build-systems.overlays.default
     pyprojectOverlay
     pyprojectOverrides1
     pyprojectOverrides2
+    androidOverrides
     (final: prev: {
       pythonPkgsBuildHost = prev.pythonPkgsBuildHost.overrideScope (
         lib.composeManyExtensions [
@@ -435,6 +509,7 @@ let
       editableOverlay
       pyprojectOverrides1
       pyprojectOverrides2
+      androidOverrides
       (final: prev: {
         pythonPkgsBuildHost = prev.pythonPkgsBuildHost.overrideScope (
           lib.composeManyExtensions [
