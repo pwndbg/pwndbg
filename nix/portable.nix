@@ -223,7 +223,6 @@ let
       if [ ! -w "$HOME" ]; then
         export HOME="$dir"
       fi
-      export LLDB_DEBUGSERVER_PATH="$dir/${python3.sitePackages}/${androidDebugger.server}"
     ''
     + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && !isAndroid && isLLDB) ''
       export LLDB_DEBUGSERVER_PATH="$dir/bin/lldb-server"
