@@ -10,23 +10,25 @@ CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 echo() {
-    printf "$@\n"
+    printf '%b\n' "$*"
 }
 
 echoinfo() {
-    echo "${BLUE}$@${NC}"
+    echo "${BLUE}$*${NC}"
 }
 
 echowarn() {
-    echo "${YELLOW}$@${NC}"
+    echo "${YELLOW}$*${NC}"
 }
 
 echoerr() {
-    echo "${RED}$@${NC}"
+    echo "${RED}$*${NC}"
 }
 
 get_distro_name() {
-    if [ "$OS" = "Darwin" ]; then
+    if [ "$OS" = "Android" ]; then
+        echo "android@$ANDROID_API"
+    elif [ "$OS" = "Darwin" ]; then
         if command -v sw_vers > /dev/null 2>&1; then
             version=$(sw_vers -productVersion)
             echo "macos@$version"
@@ -76,9 +78,34 @@ download() {
     exit 1
 }
 
+# Detect OS and architecture
+OS="$(uname -s)"
+ARCH="$(uname -m)"
+VERSION="2026.10.28"
+TYPE=""
+ROOTLESS=false
+DECOMPRESSOR=xz
+
+if [ "$OS" = "Linux" ] && [ -x /system/bin/getprop ]; then
+    OS=Android
+    ANDROID_API=$(/system/bin/getprop ro.build.version.sdk)
+    if [ "${ANDROID_API:-0}" -lt 30 ]; then
+        echoerr "Pwndbg requires Android 11 (API 30) or newer."
+        exit 1
+    fi
+    if [ ! -x /system/bin/linker64 ] || { [ "$ARCH" != "aarch64" ] && [ "$ARCH" != "arm64" ]; }; then
+        echoerr "Pwndbg for Android requires a 64-bit ARM system."
+        exit 1
+    fi
+    TYPE=pwndbg-gdb
+    ROOTLESS=true
+    DECOMPRESSOR=gzip
+fi
+DISTRO_NAME=$(get_distro_name)
+
 missing=""
-for cmd in tar xz uname mktemp rm mkdir ln grep; do
-    if ! command -v $cmd > /dev/null 2>&1; then
+for cmd in tar "$DECOMPRESSOR" mktemp rm mkdir mv ln grep; do
+    if ! command -v "$cmd" > /dev/null 2>&1; then
         missing="$missing$cmd "
     fi
 done
@@ -96,20 +123,20 @@ fi
 
 if [ -n "$missing" ]; then
     echoerr "Error: The following required commands are missing: ${YELLOW}$missing"
-    echoerr "Please install the missing commands and try again."
+    if [ "$OS" = "Android" ]; then
+        echoerr "In Termux, run 'pkg install curl tar gzip' and try again."
+    else
+        echoerr "Please install the missing commands and try again."
+    fi
     exit 1
 fi
 
-# Detect OS and architecture
-OS="$(uname -s)"
-ARCH="$(uname -m)"
-DISTRO_NAME=$(get_distro_name)
-
-VERSION="2026.10.28"
-TYPE=""
-ROOTLESS=false
-
 show_usage() {
+    if [ "$OS" = "Android" ]; then
+        echo "Usage: $0 [-v <version>]"
+        echo "Installs pwndbg-gdb for Android ARM64 without root."
+        exit 1
+    fi
     echo "${YELLOW}Usage:${NC} $0 [-v <version>] [-u] -t <type>"
     echo "${YELLOW}Options:${NC}"
     echo "  -u             Install without root permissions"
@@ -141,6 +168,11 @@ while getopts "v:t:u" opt; do
     esac
 done
 
+if [ "$OS" = "Android" ] && [ "$TYPE" != "pwndbg-gdb" ]; then
+    echoerr "Only pwndbg-gdb is available for Android."
+    exit 1
+fi
+
 # Check if running inside TTY
 if [ -t 0 ]; then
     # Check if TYPE is empty
@@ -151,7 +183,8 @@ if [ -t 0 ]; then
 
         # Read user input
         while true; do
-            read -r -p "Enter the number (1 or 2): " choice
+            printf 'Enter the number (1 or 2): '
+            read -r choice
             case "$choice" in
                 1)
                     TYPE="pwndbg-gdb"
@@ -178,26 +211,27 @@ esac
 
 if [ "$ROOTLESS" = "true" ]; then
     echoinfo "Installing rootless..."
-    INSTALL_DIR="$HOME/.local/lib/${TYPE}"
-    BINARY_DIR="$HOME/.local/bin"
-    BINARY_SRC_PATH="${INSTALL_DIR}/bin/${BINARY_NAME}"
-    BINARY_DST_PATH="${BINARY_DIR}/${BINARY_NAME}"
+    INSTALL_PREFIX="$HOME/.local"
+    if [ "$OS" = "Android" ]; then
+        if [ -n "$PREFIX" ]; then
+            INSTALL_PREFIX="$PREFIX"
+        elif [ "$HOME" = "/" ] || [ ! -w "$HOME" ]; then
+            INSTALL_PREFIX="${TMPDIR:-/data/local/tmp}/.local"
+        fi
+    fi
 
     # Skip sudo in rootless installation
     sudo() {
-        ${*}
+        "$@"
     }
 else
     echoinfo "Installing system-wide..."
-    INSTALL_DIR="/usr/local/lib/${TYPE}"
-    BINARY_DIR="/usr/local/bin"
-    BINARY_SRC_PATH="${INSTALL_DIR}/bin/${BINARY_NAME}"
-    BINARY_DST_PATH="${BINARY_DIR}/${BINARY_NAME}"
+    INSTALL_PREFIX=/usr/local
 
     # If we are a root in a container and `sudo` doesn't exist
     if ! command -v sudo > /dev/null 2>&1 && whoami | grep -q root; then
         sudo() {
-            ${*}
+            "$@"
         }
     else
         # Before prompting, check if the user can run sudo without password,
@@ -208,8 +242,15 @@ else
         fi
     fi
 fi
+INSTALL_DIR="$INSTALL_PREFIX/lib/$TYPE"
+BINARY_DIR="$INSTALL_PREFIX/bin"
+BINARY_SRC_PATH="$INSTALL_DIR/bin/$BINARY_NAME"
+BINARY_DST_PATH="$BINARY_DIR/$BINARY_NAME"
 
 case "$OS" in
+    Android)
+        FILE="${BINARY_NAME}_${VERSION}_android_arm64-portable.tar.gz"
+        ;;
     Linux)
         case "$ARCH" in
             x86_64) FILE="${BINARY_NAME}_${VERSION}_x86_64-portable.tar.xz" ;;
@@ -244,8 +285,9 @@ case "$OS" in
         ;;
 esac
 
-# Ensure "/usr/local/bin" is in $PATH
-if ! echo "$PATH" | grep -q "$BINARY_DIR"; then
+RUN_COMMAND="$BINARY_NAME"
+if ! echo ":$PATH:" | grep -Fq ":$BINARY_DIR:"; then
+    RUN_COMMAND="$BINARY_DST_PATH"
     echowarn "⚠️ ${GREEN}$BINARY_DIR${YELLOW} is not in your ${GREEN}\$PATH${YELLOW}"
     echowarn "⚠️ After installation, your binary won't be found by default."
     echowarn "⚠️ To fix this, add ${GREEN}$BINARY_DIR${YELLOW} to your ${GREEN}\$PATH${YELLOW} in your shell configuration file (e.g., .bashrc, .zshrc)."
@@ -259,11 +301,19 @@ TEMP_DIR=$(mktemp -d)
 URL="https://releases.pwndbg.re/releases/${VERSION}/${FILE}"
 
 # Ensure the temporary directory is cleaned up on script exit (even in case of an error)
-trap "rm -rf $TEMP_DIR" EXIT
+trap 'rm -rf "$TEMP_DIR"' EXIT
 
 echoinfo "Downloading... ${URL}"
 
 download "$URL" "$TEMP_DIR/$FILE"
+
+if [ "$OS" = "Android" ]; then
+    tar -xzf "$TEMP_DIR/$FILE" -C "$TEMP_DIR"
+    if [ ! -x "$TEMP_DIR/pwndbg/bin/pwndbg" ]; then
+        echoerr "Missing pwndbg executable in $FILE"
+        exit 1
+    fi
+fi
 
 if [ -d "$INSTALL_DIR" ]; then
     echoinfo "Removing... old installation from $INSTALL_DIR"
@@ -271,13 +321,18 @@ if [ -d "$INSTALL_DIR" ]; then
 fi
 
 echoinfo "Installing... $TYPE in ${INSTALL_DIR}"
-sudo mkdir -p "$INSTALL_DIR"
-sudo tar -xf "$TEMP_DIR/$FILE" -C "$INSTALL_DIR" --strip-components=2
+if [ "$OS" = "Android" ]; then
+    mkdir -p "$INSTALL_PREFIX/lib"
+    mv "$TEMP_DIR/pwndbg" "$INSTALL_DIR"
+else
+    sudo mkdir -p "$INSTALL_DIR"
+    sudo tar -xf "$TEMP_DIR/$FILE" -C "$INSTALL_DIR" --strip-components=2
+fi
 
 echoinfo "Creating... symlink in ${BINARY_DST_PATH}"
-sudo mkdir -p $BINARY_DIR
-sudo ln -sf $BINARY_SRC_PATH $BINARY_DST_PATH
+sudo mkdir -p "$BINARY_DIR"
+sudo ln -sf "$BINARY_SRC_PATH" "$BINARY_DST_PATH"
 
 echoinfo "Installation complete."
-echo "🚀 Run binary with: ${GREEN}${BINARY_NAME}${NC}"
+echo "🚀 Run binary with: ${GREEN}${RUN_COMMAND}${NC}"
 echo "💡 Use ${CYAN}context.gdb_binary = 'pwndbg'${NC} in your pwntools scripts!"
