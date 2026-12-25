@@ -15,6 +15,7 @@ import pwndbg.aglib.elf
 import pwndbg.aglib.file
 import pwndbg.aglib.kernel
 import pwndbg.aglib.kernel.vmmap
+import pwndbg.aglib.memory
 import pwndbg.aglib.qemu
 import pwndbg.aglib.vmmap
 import pwndbg.aglib.vmmap_custom
@@ -255,6 +256,8 @@ def vmmap(
         expand_shared_cache = True
 
         # Find matching page in memory
+        if isinstance(addr_or_mapping, int):
+            addr_or_mapping = pwndbg.aglib.memory.untag_address(addr_or_mapping)
         filtered_pages = list(filter(pages_filter(addr_or_mapping), total_pages))
         pages_to_display = []
 

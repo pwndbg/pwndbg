@@ -8,6 +8,7 @@ from pathlib import Path
 import pwndbg
 import pwndbg.aglib
 import pwndbg.aglib.macho
+import pwndbg.aglib.memory
 import pwndbg.aglib.vmmap_custom
 import pwndbg.dbg_mod
 import pwndbg.lib.cache
@@ -212,7 +213,7 @@ def find(address: int | pwndbg.dbg_mod.Value | None) -> pwndbg.lib.memory.Page |
     if address is None:
         return None
 
-    address = int(address)
+    address = pwndbg.aglib.memory.untag_address(int(address))
     if address < 0:
         return None
 

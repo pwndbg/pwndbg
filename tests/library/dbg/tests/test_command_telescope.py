@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from ....buildsystem import bins
 from ....host import Controller
 from . import get_expr
@@ -206,3 +208,24 @@ async def test_command_telescope_truncated_chain_uses_right_arrow(ctrl: Controll
     result_str = await ctrl.execute_and_capture("telescope &node_a.next 1")
     assert "..." not in result_str
     assert "◂—" in result_str
+
+
+async def test_telescope_tagged_pointer(ctrl: Controller) -> None:
+    import pwndbg.aglib.memory
+    import pwndbg.aglib.vmmap
+
+    await ctrl.launch(bins.telescope_binary)
+    if pwndbg.aglib.arch.name != "aarch64" or not pwndbg.dbg.selected_inferior().is_linux():
+        pytest.skip("AArch64 Linux tagged pointers")
+
+    sp = pwndbg.aglib.regs.sp
+    assert sp is not None
+    addr = sp + 8
+    tagged = addr | (0xA << 56)
+    pwndbg.aglib.memory.write(sp, pwndbg.aglib.arch.pack(tagged) + pwndbg.aglib.arch.pack(0x4443))
+
+    assert pwndbg.aglib.vmmap.find(tagged) == pwndbg.aglib.vmmap.find(addr)
+    for expr in (f"{tagged:#x}", "$sp"):
+        out = await ctrl.execute_and_capture(f"telescope {expr} 1")
+        assert f"{tagged:#x}" in out
+        assert "0x4443" in out

@@ -21,6 +21,18 @@ GdbDict = dict[str, Union["GdbDict", int]]
 MMAP_MIN_ADDR = 0x8000
 
 
+def untag_address(addr: int) -> int:
+    """Ignore the top byte of AArch64 Linux user addresses (bit 55 clear)."""
+    if (
+        pwndbg.aglib.arch.name == "aarch64"
+        and 0 < addr >> 56 <= 0xFF
+        and not addr & (1 << 55)
+        and pwndbg.dbg.selected_inferior().is_linux()
+    ):
+        return addr & ((1 << 56) - 1)
+    return addr
+
+
 def read(addr: int, count: int, partial: bool = False) -> bytearray:
     """
     Reads as many bytes as possible up to `size`, starting from `address`,
@@ -37,6 +49,7 @@ def read(addr: int, count: int, partial: bool = False) -> bytearray:
     Returns:
         The array of read bytes (possibly empty).
     """
+    addr = untag_address(addr)
     return pwndbg.dbg.selected_inferior().read_memory(address=addr, size=count, partial=partial)
 
 

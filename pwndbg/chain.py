@@ -181,7 +181,7 @@ def format(
     # We want to enhance the last pointer value. If an offset was used
     # chain failed at that offset, so display that offset.
     if len(chain) < limit + 1:
-        pointer_to_enhance = chain[-2] + offset
+        pointer_to_enhance = pwndbg.aglib.memory.untag_address(chain[-2] + offset)
 
         page = pwndbg.aglib.vmmap.find(pointer_to_enhance)
 
