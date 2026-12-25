@@ -433,13 +433,17 @@ let
 
   androidOverrides =
     _: prev:
-    lib.optionalAttrs pkgs.stdenv.hostPlatform.isAndroid {
-      gdb-for-pwndbg = prev.gdb-for-pwndbg.overrideAttrs (old: {
+    let
+      androidWheel = old: {
         ANDROID_API_LEVEL = pkgs.stdenv.hostPlatform.androidSdkVersion;
         uvPipInstallFlags = (old.uvPipInstallFlags or [ ]) ++ [
           "--python-platform=${pkgs.stdenv.hostPlatform.parsed.cpu.name}-linux-android"
         ];
-      });
+      };
+    in
+    lib.optionalAttrs pkgs.stdenv.hostPlatform.isAndroid {
+      gdb-for-pwndbg = prev.gdb-for-pwndbg.overrideAttrs androidWheel;
+      lldb-for-pwndbg = prev.lldb-for-pwndbg.overrideAttrs androidWheel;
       decomp2dbg = dummy;
       libbs = dummy;
       ziglang =

@@ -217,13 +217,25 @@
         // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") (
           let
             pkgs = import ./nix/android-ndk.nix { inherit nixpkgs system; };
-            androidGdb = import ./nix/portable.nix {
-              inherit pkgs;
-              pwndbg = import ./nix/pwndbg.nix {
-                inherit pkgs inputs;
-                groups = [ "gdb" ];
+            androidPackages =
+              debugger:
+              let
+                name = "pwndbg-${debugger}-cross-arm64-android";
+                drv = import ./nix/portable.nix {
+                  inherit pkgs;
+                  pwndbg = import ./nix/pwndbg.nix {
+                    inherit pkgs inputs;
+                    groups = [ debugger ];
+                  };
+                };
+              in
+              {
+                ${name} = drv;
+                "${name}-tarball" = pkgUtil.${system}.buildPackageTarball {
+                  inherit drv;
+                  compression = "gz";
+                };
               };
-            };
           in
           {
             python-cross-arm64-android-ndk = pkgs.python3;
@@ -231,12 +243,9 @@
               inherit pkgs inputs;
               groups = [ ];
             };
-            pwndbg-gdb-cross-arm64-android = androidGdb;
-            pwndbg-gdb-cross-arm64-android-tarball = pkgUtil.${system}.buildPackageTarball {
-              drv = androidGdb;
-              compression = "gz";
-            };
           }
+          // androidPackages "gdb"
+          // androidPackages "lldb"
         )
       );
 

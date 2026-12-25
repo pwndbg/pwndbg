@@ -11,6 +11,17 @@ let
   isAndroid = pkgs.stdenv.hostPlatform.isAndroid;
   python3 = pwndbg.meta.pwndbgVenv.meta.python3;
   pwndbgVenv = pwndbg.meta.pwndbgVenv;
+  androidDebugger =
+    if isLLDB then
+      {
+        client = "lldb_for_pwndbg/_vendor/bin/lldb";
+        server = "lldb/bin/lldb-server";
+      }
+    else
+      {
+        client = "gdb_for_pwndbg/_vendor/bin/gdb";
+        server = "gdb_for_pwndbg/_vendor/bin/gdbserver";
+      };
 
   bundler = pkgsNative.callPackage ./bundle {
     androidNdk = if isAndroid then pkgs.bionic else null;
@@ -199,7 +210,7 @@ let
         fi
 
         echo
-      fi
+      fi >&2
     fi
   '';
   commonEnvs =
@@ -208,7 +219,13 @@ let
         export XDG_CACHE_HOME="$dir/.cache"
       fi
     ''
-    + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && isLLDB) ''
+    + lib.optionalString (isAndroid && isLLDB) ''
+      if [ ! -w "$HOME" ]; then
+        export HOME="$dir"
+      fi
+      export LLDB_DEBUGSERVER_PATH="$dir/${python3.sitePackages}/${androidDebugger.server}"
+    ''
+    + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && !isAndroid && isLLDB) ''
       export LLDB_DEBUGSERVER_PATH="$dir/bin/lldb-server"
     ''
     + ''
@@ -303,7 +320,7 @@ let
       "${lib.getLib opensslPortable}/lib/"
       "lib/"
     ]
-    ++ (lib.optionals (pkgs.libffi_portable != null) [
+    ++ (lib.optionals ((pkgs.libffi_portable or null) != null) [
       "${lib.getLib pkgs.libffi_portable}/lib/"
       "lib/"
     ])
@@ -379,8 +396,8 @@ let
               exit 1
             fi
           done
-          gdbBin="$out/pwndbg/${python3.sitePackages}/gdb_for_pwndbg/_vendor/bin"
-          for exe in "$out/pwndbg/exe/python3" "$gdbBin/gdb" "$gdbBin/gdbserver"; do
+          site="$out/pwndbg/${python3.sitePackages}"
+          for exe in "$out/pwndbg/exe/python3" "$site/${androidDebugger.client}" "$site/${androidDebugger.server}"; do
             if [ "$(${pkgsNative.patchelf}/bin/patchelf --print-interpreter "$exe")" != /system/bin/linker64 ]; then
               echo "Unexpected Android interpreter for $exe" >&2
               exit 1
