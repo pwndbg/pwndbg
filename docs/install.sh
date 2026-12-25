@@ -133,8 +133,8 @@ fi
 
 show_usage() {
     if [ "$OS" = "Android" ]; then
-        echo "Usage: $0 [-v <version>]"
-        echo "Installs pwndbg-gdb for Android ARM64 without root."
+        echo "Usage: $0 [-v <version>] [-t pwndbg-gdb|pwndbg-lldb]"
+        echo "Installs Pwndbg for Android ARM64 without root (default: pwndbg-gdb)."
         exit 1
     fi
     echo "${YELLOW}Usage:${NC} $0 [-v <version>] [-u] -t <type>"
@@ -167,11 +167,6 @@ while getopts "v:t:u" opt; do
             ;;
     esac
 done
-
-if [ "$OS" = "Android" ] && [ "$TYPE" != "pwndbg-gdb" ]; then
-    echoerr "Only pwndbg-gdb is available for Android."
-    exit 1
-fi
 
 # Check if running inside TTY
 if [ -t 0 ]; then
@@ -309,8 +304,8 @@ download "$URL" "$TEMP_DIR/$FILE"
 
 if [ "$OS" = "Android" ]; then
     tar -xzf "$TEMP_DIR/$FILE" -C "$TEMP_DIR"
-    if [ ! -x "$TEMP_DIR/pwndbg/bin/pwndbg" ]; then
-        echoerr "Missing pwndbg executable in $FILE"
+    if [ ! -x "$TEMP_DIR/pwndbg/bin/$BINARY_NAME" ]; then
+        echoerr "Missing $BINARY_NAME executable in $FILE"
         exit 1
     fi
 fi
@@ -335,4 +330,6 @@ sudo ln -sf "$BINARY_SRC_PATH" "$BINARY_DST_PATH"
 
 echoinfo "Installation complete."
 echo "🚀 Run binary with: ${GREEN}${RUN_COMMAND}${NC}"
-echo "💡 Use ${CYAN}context.gdb_binary = 'pwndbg'${NC} in your pwntools scripts!"
+if [ "$TYPE" = "pwndbg-gdb" ]; then
+    echo "💡 Use ${CYAN}context.gdb_binary = 'pwndbg'${NC} in your pwntools scripts!"
+fi

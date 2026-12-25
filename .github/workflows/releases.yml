@@ -18,6 +18,7 @@ jobs:
           pwndbg-gdb-cross-loong64-tarball,
 
           # lldb
+          pwndbg-lldb-cross-arm64-android-tarball,
           pwndbg-lldb-cross-arm32-tarball,
           pwndbg-lldb-cross-riscv64-tarball,
           pwndbg-lldb-cross-s390x-tarball,

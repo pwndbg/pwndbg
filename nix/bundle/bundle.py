@@ -245,6 +245,11 @@ def patch_library_elf(binary_path: Path, root_dst: Path, *, is_exe: bool):
 
     print(f'Patching {binary_path.name}')
 
+    if ANDROID_NDK:
+        existing = parse_rpaths(run(["patchelf", "--print-rpath", str(binary_path)]))
+        local = [p for p in existing if p.partition('/')[0] in ('$ORIGIN', '${ORIGIN}')]
+        rpath = ':'.join(dict.fromkeys([*local, rpath]))
+
     if ANDROID_NDK or next(iter_deps(binary_path), None) is not None:
         if is_exe and not ANDROID_NDK:
             interpreter_path = Path(run(["patchelf", "--print-interpreter", str(binary_path)]).strip())
@@ -407,6 +412,8 @@ def bundle_library(binary_path: Path, root_dst: Path, *, is_exe: bool, dst_path:
 
     # Store all needed libs into {root}/lib/*
     for src_lib_path in iter_deps_recursive(binary_path):
+        if ANDROID_NDK and src_lib_path.is_relative_to(root_dst):
+            continue
         real_file = copy_with_symlink_lib(src_lib_path, lib_dir)
         if real_file is None:
             continue
