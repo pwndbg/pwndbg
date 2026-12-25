@@ -513,7 +513,7 @@ class CommandObj:
             return False
 
         # Somehow the command is different than we got before?
-        if not command.endswith(argument):
+        if not command.rstrip().endswith(argument.rstrip()):
             return False
 
         return True
