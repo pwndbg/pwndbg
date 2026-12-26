@@ -74,6 +74,18 @@ def second_sleep_pid(launched_sleep_binary: tuple[int, str]) -> Iterator[int]:
 
 
 @pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
+def test_argv_after_attach(launched_sleep_binary: tuple[int, str]) -> None:
+    pid, binary_path = launched_sleep_binary
+    result = run_gdb_with_script(
+        pyafter=[
+            f"attach {pid}",
+            'printf "args: %d %s %s\\n", $argc(), $argv(0), $argv(1)',
+        ]
+    )
+    assert f"args: 2 {binary_path} {DEFAULT_SLEEP}" in result
+
+
+@pytest.mark.skipif(can_attach is False, reason=REASON_CANNOT_ATTACH)
 def test_attachp_command_attaches_to_procname(launched_sleep_binary: tuple[int, str]) -> None:
     pid, binary_path = launched_sleep_binary
 
