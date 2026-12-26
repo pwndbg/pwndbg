@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -27,9 +28,10 @@ GDBSERVER = shutil.which("gdbserver")
 
 
 @pytest.fixture
-def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
+def gdbserver_with_pipe_fork_binary() -> Iterator[tuple[Path, int]]:
+    binary = bins.reference_binary_pipe_fork.build()
     process = subprocess.Popen(
-        [GDBSERVER, "127.0.0.1:0", bins.reference_binary_pipe_fork],
+        [GDBSERVER, "127.0.0.1:0", binary],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -58,18 +60,20 @@ def gdbserver_with_pipe_fork_binary() -> Iterator[int]:
         process.wait()
         pytest.fail(f"gdbserver did not report a listening port; stderr so far: {seen!r}")
 
-    yield port
+    yield binary, port
 
     process.kill()
     process.wait()
 
 
 @pytest.mark.skipif(GDBSERVER is None, reason="gdbserver is not installed")
-def test_procinfo_pipe_peers_on_remote_target(gdbserver_with_pipe_fork_binary: int) -> None:
-    port = gdbserver_with_pipe_fork_binary
+def test_procinfo_pipe_peers_on_remote_target(
+    gdbserver_with_pipe_fork_binary: tuple[Path, int],
+) -> None:
+    binary, port = gdbserver_with_pipe_fork_binary
 
     result = run_gdb_with_script(
-        binary=bins.reference_binary_pipe_fork,
+        binary=binary,
         pyafter=[
             # Pwndbg defaults to following the fork *child*; the parent is the
             # side that reaches break_here holding the pipe ends.

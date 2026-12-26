@@ -22,26 +22,28 @@ def test_loads_pure_gdb_without_crashing() -> None:
 
 
 def test_loads_binary_without_crashing() -> None:
-    output = run_gdb_with_script(binary=bins.div_zero).splitlines()
+    binary = bins.div_zero.build()
+    output = run_gdb_with_script(binary=binary).splitlines()
 
     for h in HELLO:
         assert h in output
-    assert any(f"Reading symbols from {bins.div_zero}..." in line for line in output)
+    assert any(f"Reading symbols from {binary}..." in line for line in output)
     assert any("pwndbg: loaded" in line for line in output)
 
 
 def test_loads_core_without_crashing(tmp_path: Path) -> None:
+    binary = bins.div_zero.build()
     # Generate the corefile if it doesn't already exist
     CORE = str(tmp_path / "corefile.core")
     assert os.path.isfile(CORE) is False
     create_coredump = ["run", f"generate-core-file {CORE}"]
-    run_gdb_with_script(binary=bins.div_zero, pyafter=create_coredump)
+    run_gdb_with_script(binary=binary, pyafter=create_coredump)
     assert os.path.isfile(CORE) is True
 
     # Attempt loading both a binary and a corefile
-    output = run_gdb_with_script(binary=bins.div_zero, core=CORE).splitlines()
+    output = run_gdb_with_script(binary=binary, core=CORE).splitlines()
 
-    assert any(f"Reading symbols from {bins.div_zero}..." in line for line in output)
+    assert any(f"Reading symbols from {binary}..." in line for line in output)
     assert any("pwndbg: loaded" in line for line in output)
     assert any("Program terminated with signal" in line for line in output)
     for h in HELLO:

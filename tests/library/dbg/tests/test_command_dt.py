@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import get_expr
@@ -16,7 +16,7 @@ _HEAP_MALLOC_CHUNK_BINARIES = glibc_version_binaries(bins.heap_malloc_chunk)
 
 
 @glibc_version_params(_HEAP_MALLOC_CHUNK_BINARIES)
-async def test_command_dt_works_with_address(ctrl: Controller, binary: Path) -> None:
+async def test_command_dt_works_with_address(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
 
     await launch_to(ctrl, binary, "break_here")
@@ -38,7 +38,7 @@ async def test_command_dt_works_with_address(ctrl: Controller, binary: Path) -> 
 
 
 @glibc_version_params(_HEAP_MALLOC_CHUNK_BINARIES)
-async def test_command_dt_works_with_no_address(ctrl: Controller, binary: Path) -> None:
+async def test_command_dt_works_with_no_address(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
 
     await launch_to(ctrl, binary, "break_here")

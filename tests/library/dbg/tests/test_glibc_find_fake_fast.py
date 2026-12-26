@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import glibc_version_binaries
@@ -49,7 +49,7 @@ def check_no_results(result: str) -> None:
 
 
 @glibc_version_params(_FIND_FAKE_FAST_BINARIES)
-async def test_find_fake_fast_command(ctrl: Controller, binary: Path) -> None:
+async def test_find_fake_fast_command(ctrl: Controller, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.aglib.heap
     import pwndbg.aglib.heap.glibc

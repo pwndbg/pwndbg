@@ -61,7 +61,7 @@ async def test_command_search_limit_multiple_pages(ctrl: Controller) -> None:
     await launch_to(ctrl, bins.search_memory, "break_here")
 
     def filter_results(line):
-        return bins.search_memory.name in line.lower()
+        return bins.search_memory.filename in line.lower()
 
     total_entries = 3
     result_str: str = await ctrl.execute_and_capture(f"search -8 {SEARCH_PATTERN2}")

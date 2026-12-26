@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import concurrent.futures
 import dataclasses
 import enum
 import functools
@@ -12,19 +11,14 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
 from collections.abc import Generator
-from collections.abc import Iterable
 from contextlib import contextmanager
 from pathlib import Path
-
-DEFAULT_JOBS = os.cpu_count() or 1
 
 
 class Tool(enum.Enum):
     ZIG_CC = "zig cc"
     ZIG_CXX = "zig c++"
-    CC = "gcc"
     MUSL_CC = "musl-gcc"
     NASM = "nasm"
     LD = "ld"
@@ -63,7 +57,7 @@ class BuildSpec:
     """
 
     path: str
-    "The output filename, relative to the group's build directory."
+    "The output filename, relative to the build directory."
     source: Path
     steps: tuple[Step, ...]
     """Commands run in order from the source directory.
@@ -90,6 +84,10 @@ class ToolNotFound(Exception):
     pass
 
 
+class UnsupportedBinary(Exception):
+    """A known test binary cannot run here or needs an optional dependency."""
+
+
 def _tool_argv(tool: Tool) -> list[str]:
     match tool:
         case Tool.ZIG_CC:
@@ -112,50 +110,21 @@ def _tool_fingerprint(tool: Tool) -> str:
     return f"{path}:{stat.st_size}:{stat.st_mtime_ns}"
 
 
-class BuildStatus(enum.Enum):
-    BUILT = "built"
-    UP_TO_DATE = "up to date"
-    FAILED = "failed"
-
-
-@dataclasses.dataclass(frozen=True)
-class BuildResult:
-    spec: BuildSpec
-    status: BuildStatus
-    log: str = ""
-
-
 class Builder:
-    def __init__(
-        self,
-        build_dir: Path,
-        jobs: int = DEFAULT_JOBS,
-        log: Callable[[str], None] = print,
-    ):
+    def __init__(self, build_dir: Path) -> None:
         self.build_dir = build_dir
-        self._jobs = jobs
-        self._log = log
 
-    def output(self, spec: BuildSpec) -> Path:
-        return self.build_dir / spec.path
-
-    def failure_path(self, spec: BuildSpec) -> Path:
-        return self.build_dir / f"{spec.path}.failed"
-
-    def build(self, specs: Iterable[BuildSpec]) -> list[BuildResult]:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self._jobs) as executor:
-            return list(executor.map(self.build_one, specs))
-
-    def build_one(self, spec: BuildSpec) -> BuildResult:
-        out = self.output(spec)
+    def build(self, spec: BuildSpec) -> Path:
+        """Return the cached or freshly compiled executable, raising on build errors."""
+        out = self.build_dir / spec.path
         stamp = self.build_dir / f"{spec.path}.stamp"
-        failure = self.failure_path(spec)
+        failure = self.build_dir / f"{spec.path}.failed"
         key = self.cache_key(spec)
 
         out.parent.mkdir(parents=True, exist_ok=True)
         with self._process_lock(spec):
             if out.exists() and _read(stamp) == key:
-                return BuildResult(spec, BuildStatus.UP_TO_DATE)
+                return out
             for stale in (out, stamp, failure):
                 stale.unlink(missing_ok=True)
 
@@ -166,12 +135,11 @@ class Builder:
                 error = self._run_steps(spec, tmp_out)
                 if error is not None:
                     failure.write_text(error)
-                    self._log(f"[!] Failed to build {spec.path}")
-                    return BuildResult(spec, BuildStatus.FAILED, error)
+                    raise RuntimeError(f"Failed to build {spec.path}\n{error}")
                 os.replace(tmp_out, out)
             stamp.write_text(key)
-            self._log(f"[+] Built {spec.path} ({time.monotonic() - started:.1f}s)")
-            return BuildResult(spec, BuildStatus.BUILT)
+            print(f"[+] Built {spec.path} ({time.monotonic() - started:.1f}s)")
+            return out
 
     def cache_key(self, spec: BuildSpec) -> str:
         """Return the key saved in the output's .stamp file after a successful build.

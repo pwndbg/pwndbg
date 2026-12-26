@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import launch_to
@@ -18,7 +17,7 @@ from . import launch_to
     ],
     ids=["x86-64", "i386"],
 )
-async def test_command_canary(ctrl: Controller, binary: Path, reg_name: str, skips: int) -> None:
+async def test_command_canary(ctrl: Controller, binary: Binary, reg_name: str, skips: int) -> None:
     """
     Tests the canary command for x86-64 and i386 architectures
     """

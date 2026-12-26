@@ -14,6 +14,8 @@ import gdb
 import pytest
 
 from ... import host
+from ...buildsystem import Binary
+from ...buildsystem import binary_path
 
 
 class _GDBController(host.Controller):
@@ -32,16 +34,16 @@ class _GDBController(host.Controller):
         """
         self._gdb_execute("context")
 
-    async def load_binary(self, binary: Path) -> None:
-        if not binary.exists():
-            pytest.skip(f"{binary.name} does not exist. Platform not supported.")
-        self._gdb_execute(f"file {shlex.quote(str(binary))}")
+    async def load_binary(self, binary: Binary | Path) -> Path:
+        path = binary_path(binary)
+        self._gdb_execute(f"file {shlex.quote(str(path))}")
+        return path
 
     async def launch(
-        self, binary: Path, args: list[str] = None, env: dict[str, str] = None
-    ) -> None:
+        self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
+    ) -> Path:
         """
-        Launch the given binary.
+        Launch the given binary and return its path.
 
         GDB hides the asynchronous heavy lifting from us, so this call is
         synchronous.
@@ -51,7 +53,7 @@ class _GDBController(host.Controller):
         if args is None:
             args = []
         os.environ["PWNDBG_IN_TEST"] = "1"
-        await self.load_binary(binary)
+        path = await self.load_binary(binary)
         self._gdb_execute("set exception-verbose on")
         self._gdb_execute("set width 80")
         self._gdb_execute("set context-reserve-lines never")
@@ -68,6 +70,7 @@ class _GDBController(host.Controller):
         self._gdb_execute("delete breakpoints")
         self._gdb_execute("starti " + " ".join(args))
         self._show_context()
+        return path
 
     async def cont(self) -> None:
         self._gdb_execute("continue")

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
+from ....buildsystem import libc_skip_reason
 from ....host import Controller
 from . import break_at_sym
 from . import launch_to
@@ -25,10 +26,12 @@ def _mallocng_params() -> pytest.MarkDecorator:
         if tuple(int(p) for p in ver.split(".")) < (1, 2, 1):
             continue
         for linkage in ("dynamic", "static"):
-            binaries.append((f"{ver}-{linkage}", bins.heap_musl(ver, linkage)))
+            binary = bins.musl(bins.heap_musl, ver, linkage)
+            if libc_skip_reason(binary) is None:
+                binaries.append((f"{ver}-{linkage}", binary))
 
     return pytest.mark.parametrize(
-        "binary", [pytest.param(binary, id=ident) for ident, binary in binaries if binary.exists()]
+        "binary", [pytest.param(binary, id=ident) for ident, binary in binaries]
     )
 
 
@@ -38,7 +41,7 @@ parametrize_mallocng = _mallocng_params()
 re_addr = r"0x[0-9a-fA-F]{1,12}"
 
 
-async def _launch_and_record_mappings(ctrl: Controller, binary: Path) -> MemoryMap:
+async def _launch_and_record_mappings(ctrl: Controller, binary: Binary) -> MemoryMap:
     import pwndbg.aglib.vmmap
 
     # Disable debuginfod to avoid musl debug info triggering GDB frame tracking errors.
@@ -54,7 +57,7 @@ async def _launch_and_record_mappings(ctrl: Controller, binary: Path) -> MemoryM
 
 
 @parametrize_mallocng
-async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
+async def test_mallocng_slot_user(ctrl: Controller, binary: Binary):
     import pwndbg
     from pwndbg import color
 
@@ -204,7 +207,7 @@ async def test_mallocng_slot_user(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
+async def test_mallocng_slot_start(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     await ctrl.disable_debuginfod()
@@ -222,7 +225,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
     assert "not cyclic" in slotu_buffer2_out
     assert slotu_buffer2_out == slots_buffer2_out
 
-    if "static" in binary.name:
+    if "static" in binary.filename:
         assert "not cyclic" not in slotu_buffer5_out
         # Doing `ng slots buffer5` will give you garbage since buffer5 is not
         # a valid slot start.
@@ -230,7 +233,7 @@ async def test_mallocng_slot_start(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_group(ctrl: Controller, binary: Path):
+async def test_mallocng_group(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     initial = await _launch_and_record_mappings(ctrl, binary)
@@ -303,7 +306,7 @@ async def test_mallocng_group(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_meta(ctrl: Controller, binary: Path):
+async def test_mallocng_meta(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     await ctrl.disable_debuginfod()
@@ -327,7 +330,7 @@ async def test_mallocng_meta(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
+async def test_mallocng_malloc_context(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     # Make sure we are not working with symbols when we think we aren't
@@ -366,7 +369,7 @@ async def test_mallocng_malloc_context(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_find(ctrl: Controller, binary: Path):
+async def test_mallocng_find(ctrl: Controller, binary: Binary):
     import pwndbg
     from pwndbg import color
 
@@ -413,7 +416,7 @@ async def test_mallocng_find(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
+async def test_mallocng_metaarea(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     await ctrl.disable_debuginfod()
@@ -444,7 +447,7 @@ async def test_mallocng_metaarea(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_vis(ctrl: Controller, binary: Path):
+async def test_mallocng_vis(ctrl: Controller, binary: Binary):
     from pwndbg import color
 
     await ctrl.disable_debuginfod()
@@ -516,7 +519,7 @@ async def test_mallocng_vis(ctrl: Controller, binary: Path):
 
 
 @parametrize_mallocng
-async def test_mallocng_dump(ctrl: Controller, binary: Path):
+async def test_mallocng_dump(ctrl: Controller, binary: Binary):
     await ctrl.disable_debuginfod()
     await launch_to(ctrl, binary, "break_here")
     await ctrl.finish()

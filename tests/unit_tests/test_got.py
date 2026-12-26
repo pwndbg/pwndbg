@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import pytest
-
 from ..buildsystem import bins
 
 
-@pytest.mark.skipif(not bins.reference_binary.exists(), reason="test binary not built")
 def test_get_got_entry() -> None:
     import pwndbg.lib.got
 
-    entries = pwndbg.lib.got.get_got_entry(str(bins.reference_binary))
+    binary = bins.reference_binary_x86_64_linux_gnu.build()
+    entries = pwndbg.lib.got.get_got_entry(str(binary))
 
     # Check structure
     assert entries

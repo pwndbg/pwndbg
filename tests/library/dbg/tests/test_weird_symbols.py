@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 from . import launch_to
@@ -169,7 +169,7 @@ def symbol_address(linkage_name: str) -> int:
 
 @pytest.mark.parametrize("binary", BINARIES)
 async def test_quoted_symbol_argument(
-    ctrl: Controller, binary: Path, request: pytest.FixtureRequest
+    ctrl: Controller, binary: Binary, request: pytest.FixtureRequest
 ) -> None:
     """
     We check that every weird symbol concievable can be escaped with single quotes,
@@ -213,7 +213,7 @@ async def test_quoted_symbol_argument(
 
 @pytest.mark.parametrize("binary", BINARIES)
 async def test_lldb_lambda_symbol_argument(
-    ctrl: Controller, binary: Path, request: pytest.FixtureRequest
+    ctrl: Controller, binary: Binary, request: pytest.FixtureRequest
 ) -> None:
     """
     We test the LLDB weirdness here.
@@ -237,7 +237,7 @@ async def test_lldb_lambda_symbol_argument(
 
 @pytest.mark.parametrize("binary", BINARIES)
 async def test_command_argument_parsing(
-    ctrl: Controller, binary: Path, request: pytest.FixtureRequest
+    ctrl: Controller, binary: Binary, request: pytest.FixtureRequest
 ) -> None:
     """
     Check that command argument parsing works, using funky function names.
@@ -542,7 +542,7 @@ async def test_command_argument_parsing_stripped(
 
 
 @pytest.mark.parametrize("binary", BINARIES)
-async def test_symbol_name_at_address(ctrl: Controller, binary: Path) -> None:
+async def test_symbol_name_at_address(ctrl: Controller, binary: Binary) -> None:
     """
     Tests that symbol_name_at_address() can recover a demangled symbol name given its address.
 

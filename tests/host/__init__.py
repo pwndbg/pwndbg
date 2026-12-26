@@ -8,6 +8,8 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any
 
+from ..buildsystem import Binary
+
 
 def _collection_from_pytest(
     result: CompletedProcess[str], pwndbg_root: Path, pytest_root: Path
@@ -160,17 +162,14 @@ class TestHost:
 
 
 class Controller:
-    async def load_binary(self, binary: Path) -> None:
-        """Load the executable and its symbols without starting the process."""
+    async def load_binary(self, binary: Binary | Path) -> Path:
+        """Load the executable and its symbols, then return its path without starting it."""
         raise NotImplementedError()
 
     async def launch(
-        self, binary: Path, args: list[str] = None, env: dict[str, str] = None
-    ) -> None:
-        """
-        Launch the binary with the given path, relative to the binaries folder
-        for the calling test.
-        """
+        self, binary: Binary | Path, args: list[str] = None, env: dict[str, str] = None
+    ) -> Path:
+        """Launch a test program or an existing executable and return its path."""
         raise NotImplementedError()
 
     async def execute_and_capture(self, command: str) -> str:

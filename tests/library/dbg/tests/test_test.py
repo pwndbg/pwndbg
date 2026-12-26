@@ -40,7 +40,9 @@ async def test_launch(ctrl: Controller) -> None:
     import pwndbg
     import pwndbg.aglib.typeinfo
 
-    await ctrl.launch(bins.memory)
+    path = await ctrl.launch(bins.memory)
+    assert path.is_file()
+    assert path.name == bins.memory.filename
 
     inf = pwndbg.dbg.selected_inferior()
     addr = inf.lookup_symbol("short_str")

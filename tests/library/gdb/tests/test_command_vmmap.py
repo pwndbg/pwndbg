@@ -88,7 +88,7 @@ async def test_command_vmmap_on_coredump_on_crash_simple_binary(
     MAPPINGS_NOT_IN_CORE_DUMP = ["[vvar]", "[vvar_vclock]"]
 
     await ctrl.disable_debuginfod()
-    await ctrl.launch(bins.crash_simple)
+    path = await ctrl.launch(bins.crash_simple)
 
     # Trigger binary crash
     await ctrl.cont()
@@ -142,7 +142,7 @@ async def test_command_vmmap_on_coredump_on_crash_simple_binary(
         # E.g. on Debian 10 with GDB 8.2.1 the core dump does not contain mappings info
         # (note: we don't support Debian 10 anymore, so this code may be removed in the future)
         assert len(vmmaps) == old_len_vmmaps - (count_of_non_coredump_mappings + 1)
-        binary_map = next(i for i in expected_maps if str(bins.crash_simple) in i[-1])
+        binary_map = next(i for i in expected_maps if str(path) in i[-1])
         expected_maps.remove(binary_map)
 
     # Remove mappings that aren't in the coredump

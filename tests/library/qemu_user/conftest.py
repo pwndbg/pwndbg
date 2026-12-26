@@ -1,4 +1,4 @@
-"""Launch prebuilt binaries and inline assembly under QEMU user mode."""
+"""Launch test programs and inline assembly under QEMU user mode."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
+from ...buildsystem import Binary
+from ...buildsystem import binary_path
 from ...buildsystem.qemu_recipes import QemuArch
 from ...buildsystem.qemu_recipes import ZigFreestandingTarget
 from ...host import Controller
@@ -55,9 +57,10 @@ async def _connect_to_qemu(ctrl: Controller, endpoint: Path, qemu: subprocess.Po
 
 @pytest.fixture
 def qemu_start_binary() -> Iterator[QemuBinaryLauncher]:
-    """Start QEMU for a prebuilt binary and stop it when the test ends."""
+    """Start QEMU for a test program and stop it when the test ends."""
 
-    async def start(ctrl: Controller, path: Path, arch: QemuArch) -> None:
+    async def start(ctrl: Controller, binary: Binary | Path, arch: QemuArch) -> None:
+        path = binary_path(binary)
         _, _, suffix = COMPILE_AND_RUN_INFO[arch]
         # Give each launch a short, private socket path independent of the test name.
         directory = cleanup.enter_context(TemporaryDirectory())

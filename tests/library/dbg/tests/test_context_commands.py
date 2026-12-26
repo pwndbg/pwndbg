@@ -20,7 +20,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     import pwndbg.commands.canary
     import pwndbg.commands.context
 
-    await launch_to(ctrl, bins.use_fds, "main")
+    path = await launch_to(ctrl, bins.use_fds, "main")
 
     # Stop on read(0, ...) -> should show /dev/pts/X or pipe:X on CI
     await ctrl.execute("nextcall")
@@ -67,7 +67,7 @@ async def test_context_disasm_show_fd_filepath(ctrl: Controller) -> None:
     line_call_read, line_fd, line_buf, line_nbytes, *_rest = lines_after_call_read
 
     line_fd = line_fd.strip()
-    assert re.match(rf"fd:\s+3\s+\({re.escape(str(bins.use_fds))}\)", line_fd)
+    assert re.match(rf"fd:\s+3\s+\({re.escape(str(path))}\)", line_fd)
 
     line_buf = line_buf.strip()
     assert re.match(r"buf:\s+0x[0-9a-f]+(?: \{buf\})? ◂— 0", line_buf)

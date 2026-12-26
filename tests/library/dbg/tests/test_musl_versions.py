@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
+from ....buildsystem import libc_skip_reason
 from ....host import Controller
 from . import launch_to
 from . import musl_test_versions
@@ -15,26 +17,20 @@ def version_tuple(ver: str) -> tuple[int, ...]:
     return tuple(int(p) for p in ver.split("."))
 
 
-def _version_linkages() -> list[object]:
+def _version_binaries() -> list[object]:
     params: list[object] = []
     for ver in MUSL_VERSIONS:
         for linkage in ("dynamic", "static"):
+            binary = bins.musl(bins.heap_musl, ver, linkage)
             marks = []
-            if not bins.heap_musl(ver, linkage).exists():
-                marks.append(
-                    pytest.mark.skip(reason=f"musl {ver} ({linkage}) test binary not available")
-                )
-            params.append(pytest.param(ver, linkage, marks=marks))
+            if reason := libc_skip_reason(binary):
+                marks.append(pytest.mark.skip(reason=reason))
+            params.append(pytest.param(ver, binary, id=f"{ver}-{linkage}", marks=marks))
     return params
 
 
-_COMBOS = _version_linkages()
-
-
-@pytest.mark.parametrize("musl_version,linkage", _COMBOS)
-async def test_musl_version_detection(ctrl: Controller, musl_version: str, linkage: str) -> None:
-    binary = bins.heap_musl(musl_version, linkage)
-
+@pytest.mark.parametrize("musl_version,binary", _version_binaries())
+async def test_musl_version_detection(ctrl: Controller, musl_version: str, binary: Binary) -> None:
     import pwndbg.aglib
     import pwndbg.libc
 

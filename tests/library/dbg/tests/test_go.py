@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from ....buildsystem import Binary
 from ....buildsystem import bins
 from ....host import Controller
 
@@ -11,7 +10,7 @@ from ....host import Controller
 @pytest.mark.parametrize(
     "binary", [bins.gosample_x86_64, bins.gosample_i386], ids=["x86-64", "i386"]
 )
-async def test_go_dumping(ctrl: Controller, binary: Path) -> None:
+async def test_go_dumping(ctrl: Controller, binary: Binary) -> None:
     import pwndbg
     import pwndbg.commands.godbg
     from pwndbg.dbg_mod import DebuggerType

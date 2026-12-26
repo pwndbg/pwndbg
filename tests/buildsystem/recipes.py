@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import platform
-from collections.abc import Iterator
+import os
+import shlex
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Literal
@@ -13,14 +14,15 @@ from .builder import Arg
 from .builder import BuildSpec
 from .builder import Step
 from .builder import Tool
-from .paths import PROGRAM_SOURCES
 
 if TYPE_CHECKING:
     from pwndbg.lib.arch import PWNDBG_SUPPORTED_ARCHITECTURES_TYPE as Arch
 
+    from . import Binary
+
 
 CompatArch = Literal["i386", "arm"]
-GoArch = Literal["native", "x86-64", "i386", "aarch64", "arm"]
+HostArch = Literal["native", "x86-64", "i386", "aarch64", "arm"]
 
 ZigTarget = Literal[
     "x86_64-linux-gnu",
@@ -41,6 +43,7 @@ ZigTarget = Literal[
 ]
 
 CFLAGS = (
+    *shlex.split(os.environ.get("CFLAGS", "")),
     "-Wall",
     "-DDEBUG=1",
     "-ggdb",
@@ -50,21 +53,18 @@ CFLAGS = (
     "-fcf-protection=none",
     "-fno-sanitize=all",
 )
+DEFAULT_CFLAGS = (*CFLAGS, "-w")
 THREADS = ("-pthread", "-lpthread")
 X86_TARGETS: dict[Literal["x86-64", "i386"], ZigTarget] = {
     "x86-64": "x86_64-linux-gnu",
     "i386": "x86-linux-gnu",
 }
 COMPAT_ARCHES: dict[Arch, CompatArch] = {"x86-64": "i386", "aarch64": "arm"}
-COMPAT_TARGETS: dict[CompatArch, ZigTarget] = {
-    "i386": "x86-linux-gnu",
-    "arm": "arm-linux-musleabihf",
-}
 COMPAT_PROBE_TARGETS: dict[CompatArch, ZigTarget] = {
     "i386": "x86-linux-musl",
     "arm": "arm-linux-musleabihf",
 }
-GO_ARCHES: dict[GoArch, str] = {
+GO_ARCHES: dict[HostArch, str] = {
     "x86-64": "amd64",
     "i386": "386",
     "aarch64": "arm64",
@@ -76,7 +76,7 @@ def compile_c(
     source: Path,
     flags: tuple[Arg, ...],
     *,
-    output: str | None = None,
+    output: str,
     compiler: Tool = Tool.ZIG_CC,
     libraries: tuple[str, ...] = (),
     strip: bool = False,
@@ -97,53 +97,45 @@ def compile_c(
     )
     if strip:
         steps += (Step((Tool.STRIP, "--strip-debug", OUT)),)
-    return BuildSpec(output or source.with_suffix(".out").name, source, steps, inputs)
+    return BuildSpec(output, source, steps, inputs)
 
 
-def compile_musl(
-    source: Path,
-    flags: tuple[str, ...],
-    *,
-    output: str,
-    library: Path,
-    loader: Path | None,
-) -> BuildSpec:
+def compile_musl(binary: Binary, *, library: Path, loader: Path | None) -> Binary:
+    """Use headers, startup objects and libc from the same musl installation."""
     lib = library.parent
     crt1 = lib / "crt1.o"
     crti = lib / "crti.o"
     crtn = lib / "crtn.o"
-    if loader is None:
-        extra = ("-static", "-Wl,-u,__libc_version")
-    else:
-        extra = (f"-Wl,--dynamic-linker={loader}", f"-Wl,-rpath={lib}")
 
-    return compile_c(
-        source,
-        (
-            *flags,
+    if loader is None:
+        link_flags = ("-static", "-Wl,-u,__libc_version")
+    else:
+        link_flags = (f"-Wl,--dynamic-linker={loader}", f"-Wl,-rpath={lib}")
+
+    # crt1 and crti must precede the program, and crtn must follow libc.
+    return replace(
+        binary,
+        flags=(
+            *binary.flags,
             "-no-pie",
             "-fno-pie",
             "-nostdlibinc",
             "-nostdlib",
             "-isystem",
             str(lib.parent / "include"),
-            *extra,
+            *link_flags,
             str(crt1),
             str(crti),
         ),
-        output=output,
-        libraries=(str(library), str(crtn)),
-        inputs=(crt1, crti, crtn, library),
+        libs=(*binary.libs, str(library), str(crtn)),
+        inputs=(*binary.inputs, crt1, crti, crtn, library),
     )
 
 
-def compile_go(source: Path, *, arch: GoArch) -> BuildSpec:
+def compile_go(source: Path, *, arch: HostArch, output: str) -> BuildSpec:
     if arch == "native":
-        output = source.with_suffix(".out").name
         env: tuple[tuple[str, str], ...] = ()
     else:
-        name = source.stem.rsplit(".", 1)[0]
-        output = f"{name}.{arch}.out"
         env = (("GOARCH", GO_ARCHES[arch]),)
     return BuildSpec(
         output,
@@ -165,7 +157,7 @@ def compile_go(source: Path, *, arch: GoArch) -> BuildSpec:
     )
 
 
-def compile_asm(source: Path) -> BuildSpec:
+def compile_asm(source: Path, *, output: str) -> BuildSpec:
     assemble = Step(
         (
             Tool.NASM,
@@ -188,32 +180,4 @@ def compile_asm(source: Path) -> BuildSpec:
             OUT_OBJ,
         )
     )
-    return BuildSpec(source.with_suffix(".out").name, source, (assemble, link))
-
-
-def default_specs(
-    flags: tuple[str, ...], excluded: set[str], arch: Arch | None, *, system: str
-) -> Iterator[BuildSpec]:
-    compat = COMPAT_ARCHES.get(arch) if arch else None
-    host_arch = arch or platform.machine()
-    for source in sorted(PROGRAM_SOURCES.iterdir()):
-        if source.name.startswith(".") or source.name in excluded or not source.is_file():
-            continue
-        suffix = source.stem.rpartition(".")[2]
-        if suffix not in ("native", host_arch, compat):
-            continue
-
-        cross = compat if suffix == compat else None
-        match source.suffix:
-            case ".c":
-                target = (f"--target={COMPAT_TARGETS[cross]}",) if cross else ()
-                yield compile_c(source, (*flags, "-w", *target))
-            case ".go":
-                yield compile_go(source, arch=cross or "native")
-            case ".asm":
-                target_arch = host_arch if suffix == "native" else suffix
-                if system != "Linux" or target_arch != "x86-64":
-                    raise ValueError(
-                        f"{source.name} requires Linux x86-64 for NASM, got {system} {target_arch}"
-                    )
-                yield compile_asm(source)
+    return BuildSpec(output, source, (assemble, link))
