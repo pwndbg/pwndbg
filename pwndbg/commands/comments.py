@@ -8,6 +8,8 @@ import pwndbg.aglib.proc
 import pwndbg.commands
 from pwndbg.color import message
 from pwndbg.commands import CommandCategory
+from pwndbg.lib.comments import format_comment_line
+from pwndbg.lib.comments import parse_comment_line
 
 parser = argparse.ArgumentParser(description="Put comments in assembly code.")
 parser.add_argument(
@@ -31,11 +33,11 @@ def comm(addr=None, comment=None) -> None:
                 print(message.error(f"Invalid Address {target:#x}"))
 
             else:
-                f.write(f"file:{pwndbg.aglib.proc.exe()}=")
-                f.write(f"{target:#x}:{comment}\n")
-                if pwndbg.aglib.proc.exe() not in file_lists:
-                    file_lists[pwndbg.aglib.proc.exe()] = {}
-                file_lists[pwndbg.aglib.proc.exe()][hex(target)] = comment
+                exe = pwndbg.aglib.proc.exe() or ""
+                f.write(format_comment_line(exe, target, comment))
+                if exe not in file_lists:
+                    file_lists[exe] = {}
+                file_lists[exe][hex(target)] = comment
     except Exception:
         print(message.error("Permission denied to create file"))
 
@@ -43,19 +45,16 @@ def comm(addr=None, comment=None) -> None:
 def init() -> None:
     try:
         with open(".gdb_comments") as f:
-            text = f.read()
-            text = text.split("\n")
-            for i in range(len(text) - 1):
-                text1, text2 = text[i].split("=")
-
-                # split Filename, comments
-                filename = text1.split(":")[1]
-                addr_comm = text2.split(":")
+            for line in f:
+                parsed = parse_comment_line(line)
+                if parsed is None:
+                    continue
+                filename, addr, comment = parsed
 
                 if filename not in file_lists:
                     file_lists[filename] = {}
 
-                file_lists[filename][addr_comm[0]] = addr_comm[1]
+                file_lists[filename][addr] = comment
 
     except Exception:
         pass
