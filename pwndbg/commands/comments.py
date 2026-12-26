@@ -50,12 +50,12 @@ def init() -> None:
 
                 # split Filename, comments
                 filename = text1.split(":")[1]
-                addr_comm = text2.split(":")
+                address, comment = text2.split(":", 1)
 
                 if filename not in file_lists:
                     file_lists[filename] = {}
 
-                file_lists[filename][addr_comm[0]] = addr_comm[1]
+                file_lists[filename][address] = comment
 
     except Exception:
         pass
