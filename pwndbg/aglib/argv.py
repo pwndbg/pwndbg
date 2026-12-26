@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pwndbg
 import pwndbg.aglib
+import pwndbg.aglib.file
 import pwndbg.aglib.memory
+import pwndbg.aglib.qemu
 import pwndbg.aglib.typeinfo
 import pwndbg.dbg_mod
 
@@ -30,10 +32,7 @@ def update() -> None:
 
     global _stack_ptr
     global _was_updated
-    # Captures the current stack pointer (SP) at the time of event START.
-    # Note: This won't provide the SP value from the `_start` function
-    # when attaching to an already running process, as `_start` has
-    # already executed in that case.
+    # Keep the initial stop's SP as a fallback when procfs is unavailable.
     _stack_ptr = int(pwndbg.dbg.selected_frame().regs().by_name("sp"))
     _was_updated = False
 
@@ -51,6 +50,25 @@ def update_state() -> None:
     _was_updated = True
 
     sp = _stack_ptr
+    inferior = pwndbg.dbg.selected_inferior()
+    pid = inferior.pid()
+    if (
+        pid
+        and inferior.is_linux()
+        and not inferior.is_core_file()
+        and (
+            not inferior.is_remote()
+            or (pwndbg.dbg.is_gdblib_available() and not pwndbg.aglib.qemu.is_qemu())
+        )
+    ):
+        # On attach, SP has already moved. Field 28 (startstack) holds the original SP.
+        # Split after field 2 (comm), which can contain spaces and parentheses.
+        try:
+            stat = pwndbg.aglib.file.get(f"/proc/{pid}/stat")
+            sp = int(stat.rsplit(b")", 1)[1].split()[25]) or sp
+        except (OSError, IndexError, ValueError):
+            pass
+
     ptrsize = pwndbg.aglib.arch.ptrsize
     ptrbits = 8 * ptrsize
 
