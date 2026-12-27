@@ -5,11 +5,14 @@ vice-versa.
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
 import gdb
 
+import pwndbg.lib.cache
 from pwndbg.gdblib import gdb_version
 
 # Symbol lookup only throws exceptions on errors, not if it failed to
@@ -100,6 +103,8 @@ def _global_static_symbol_to_address(
         # - global static in other module
         symbol_obj = (obj or gdb).lookup_static_symbol(name, domain=DOMAIN_MAPPING[domain])
         if symbol_obj and domain.validate(symbol_obj):
+            if _is_unresolved_outside_objfile(obj, symbol_obj, name, domain):
+                return None
             return symbol_obj.value().address
     except gdb.error:
         pass
@@ -115,6 +120,8 @@ def _global_exported_symbol_to_address(
         # - global in other module
         symbol_obj = (obj or gdb).lookup_global_symbol(name, domain=DOMAIN_MAPPING[domain])
         if symbol_obj and domain.validate(symbol_obj):
+            if _is_unresolved_outside_objfile(obj, symbol_obj, name, domain):
+                return None
             return symbol_obj.value().address
     except gdb.error:
         pass
@@ -218,6 +225,200 @@ order_prefs = {
 }
 
 
+_MSYM_LINE_RE = re.compile(r"^\[ *\d+\] (?P<kind>\S) (?P<addr>0x[0-9a-fA-F]+) (?P<body>.+)$")
+_MSYM_FUNCTION_KINDS = frozenset(("T", "t", "i"))
+_MSYM_VARIABLE_KINDS = frozenset(("D", "d", "B", "b", "A"))
+_MSYM_VALID_KINDS = _MSYM_FUNCTION_KINDS | _MSYM_VARIABLE_KINDS
+_MSYM_STATIC_KINDS = frozenset(("t", "d", "b"))
+_TLS_SECTIONS = frozenset((".tbss", ".tdata"))
+_MANGLED_NAME_RE = re.compile(r"^(?:_Z|__Z|_R|_D\d)")
+_INFO_ADDR_NODEBUG_RE = re.compile(r"is at (0x[0-9a-fA-F]+) in a file compiled without debugging")
+_SOURCE_FILE_SUFFIXES = frozenset(
+    (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".o", ".s", ".S", ".rs", ".go", ".zig")
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _MinimalSymbol:
+    addr: int
+    kind: str
+    section: str
+
+    @property
+    def is_static(self) -> bool:
+        return self.kind in _MSYM_STATIC_KINDS
+
+    @property
+    def is_tls(self) -> bool:
+        return self.section in _TLS_SECTIONS
+
+    def matches_domain(self, domain: Domain) -> bool:
+        if domain == Domain.FUNCTION:
+            return self.kind in _MSYM_FUNCTION_KINDS
+        if domain == Domain.VARIABLE:
+            return self.kind in _MSYM_VARIABLE_KINDS
+        return True
+
+
+def _objfile_filenames(objfile: gdb.Objfile) -> tuple[str, ...]:
+    names: list[str] = []
+    if objfile.filename:
+        names.append(objfile.filename)
+    for obj in gdb.selected_inferior().progspace.objfiles():
+        if obj.owner == objfile and obj.filename and obj.filename not in names:
+            names.append(obj.filename)
+    return tuple(names)
+
+
+def _parse_msymbols_output(
+    output: str, expected_filename: str, symbols: dict[str, list[_MinimalSymbol]]
+) -> None:
+    expected_header = f"Object file {expected_filename}:"
+    in_expected = False
+    for line in output.splitlines():
+        if line.startswith("Object file ") and line.endswith(":"):
+            in_expected = line == expected_header
+            continue
+        if not in_expected or not line.startswith("["):
+            continue
+        match = _MSYM_LINE_RE.match(line)
+        if match is None:
+            continue
+        kind = match.group("kind")
+        if kind not in _MSYM_VALID_KINDS:
+            continue
+
+        addr = int(match.group("addr"), 16)
+        if kind == "A" and addr == 0:
+            continue
+
+        body = match.group("body")
+        head, sep, tail = body.partition("  ")
+        if " section " in head:
+            linkage_name, section = head.rsplit(" section ", 1)
+        else:
+            linkage_name, section = head, ""
+
+        demangled_name: str | None = None
+        if sep:
+            if "  " in tail:
+                demangled_name = tail.rsplit("  ", 1)[0]
+            elif (
+                tail
+                and _MANGLED_NAME_RE.match(linkage_name) is not None
+                and Path(tail).suffix not in _SOURCE_FILE_SUFFIXES
+            ):
+                demangled_name = tail
+
+        entry = _MinimalSymbol(addr, kind, section)
+        for key in (linkage_name, demangled_name):
+            if not key:
+                continue
+            bucket = symbols.setdefault(key, [])
+            if entry not in bucket:
+                bucket.append(entry)
+
+
+@pwndbg.lib.cache.cache_until("start", "objfile", "exit")
+def _objfile_msymbols(
+    inferior_num: int, filenames: tuple[str, ...]
+) -> dict[str, tuple[_MinimalSymbol, ...]]:
+    symbols: dict[str, list[_MinimalSymbol]] = {}
+    for filename in filenames:
+        escaped = filename.replace("\\", "\\\\").replace('"', '\\"')
+        try:
+            output = gdb.execute(
+                f'maint print msymbols -objfile "{escaped}"',
+                to_string=True,
+                from_tty=False,
+            )
+        except gdb.error:
+            continue
+        _parse_msymbols_output(output, filename, symbols)
+    return {name: tuple(entries) for name, entries in symbols.items()}
+
+
+def _lookup_minimal_symbols(
+    objfile: gdb.Objfile, name: str, domain: Domain
+) -> list[_MinimalSymbol]:
+    msyms = _objfile_msymbols(gdb.selected_inferior().num, _objfile_filenames(objfile))
+    candidates = msyms.get(name)
+    if not candidates:
+        return []
+    return [sym for sym in candidates if sym.matches_domain(domain)]
+
+
+def _is_unresolved_outside_objfile(
+    obj: gdb.Objfile | None, symbol_obj: gdb.Symbol, name: str, domain: Domain
+) -> bool:
+    if obj is None or symbol_obj.addr_class != gdb.SYMBOL_LOC_UNRESOLVED:
+        return False
+    if _lookup_minimal_symbols(obj, name, domain):
+        return False
+    linkage_name = symbol_obj.linkage_name
+    return not (
+        linkage_name and linkage_name != name and _lookup_minimal_symbols(obj, linkage_name, domain)
+    )
+
+
+def _tls_fallback_matches_objfile(
+    objfile: gdb.Objfile, name: str, domain: Domain, expected_addr: int
+) -> bool:
+    for lookup in (gdb.lookup_global_symbol, gdb.lookup_static_symbol):
+        try:
+            sym = lookup(name, domain=DOMAIN_MAPPING[domain])
+        except gdb.error:
+            continue
+        if (
+            sym is not None
+            and sym.addr_class != gdb.SYMBOL_LOC_UNRESOLVED
+            and sym.symtab is not None
+            and objfile not in (sym.symtab.objfile, sym.symtab.objfile.owner)
+        ):
+            return False
+
+    if "\n" in name or "\r" in name:
+        return True
+
+    try:
+        info = gdb.execute(f"info address {name}", to_string=True, from_tty=False)
+    except gdb.error:
+        return True
+
+    match = _INFO_ADDR_NODEBUG_RE.search(info)
+    return not (match is not None and int(match.group(1), 16) != expected_addr)
+
+
+def _lookup_minimal_symbol(
+    objfile: gdb.Objfile,
+    name: str,
+    *,
+    prefer_static: bool,
+    domain: Domain,
+) -> gdb.Value | None:
+    matching = _lookup_minimal_symbols(objfile, name, domain)
+    if not matching:
+        return None
+
+    matching.sort(key=lambda sym: (sym.is_static != prefer_static, sym.kind == "i"))
+    best = matching[0]
+
+    if best.is_tls:
+        if not _tls_fallback_matches_objfile(objfile, name, domain, best.addr):
+            return None
+        return _fallback_any_symbol_to_address(name, global_only=True)
+
+    val = _fallback_any_symbol_to_address(name, global_only=True)
+    if val is not None:
+        try:
+            if int(val) == best.addr:
+                return val
+        except gdb.error:
+            pass
+
+    return gdb.Value(best.addr).cast(gdb.lookup_type("void").pointer())
+
+
 def lookup_symbol(
     name: str,
     *,
@@ -232,16 +433,28 @@ def lookup_symbol(
     objfile: gdb.Objfile | None = None
     if objfile_endswith is not None:
         for obj in gdb.selected_inferior().progspace.objfiles():
+            if obj.owner is not None or not obj.filename:
+                continue
             # FIXME: Workaround for #3641
-            if str(Path(obj.filename).resolve()).endswith(objfile_endswith):
+            if obj.filename.endswith(objfile_endswith) or str(
+                Path(obj.filename).resolve()
+            ).endswith(objfile_endswith):
                 objfile = obj
                 break
         if objfile is None:
-            raise gdb.GdbError(f"Objfile '{objfile_endswith}' not found")
+            raise gdb.error(f"Objfile '{objfile_endswith}' not found")
 
     for func in order_prefs[prefer_static]:
         if (val := func(objfile, name, domain)) is not None:
             return val
+
+    if objfile is not None:
+        return _lookup_minimal_symbol(
+            objfile,
+            name,
+            prefer_static=prefer_static,
+            domain=domain,
+        )
 
     # FIXME: Due to a bug in GDB, some symbols (e.g., malloc / __GI___libc_malloc)
     #   may return WRONG-ADDRESS when queried.
