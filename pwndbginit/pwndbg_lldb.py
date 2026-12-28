@@ -5,13 +5,18 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable
 from collections.abc import Coroutine
 from typing import Any
+
+
+def _lldb_quote(value: str) -> str:
+    """Quote an argument for LLDB's command interpreter."""
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def find_lldb_version() -> tuple[int, ...]:
@@ -162,7 +167,7 @@ def main() -> None:
         # DEVIATION: The LLDB CLI silently ignores any target information passed
         # to it when using either '--attach-name' or '--attach-pid', but Pwndbg
         # unconditionally uses it, with a warning.
-        startup = [f"target create {shlex.quote(args.target)}"]
+        startup = [f"target create {_lldb_quote(args.target)}"]
 
     if args.attach_name is not None:
         wait = "--waitfor" if args.wait_for else ""
