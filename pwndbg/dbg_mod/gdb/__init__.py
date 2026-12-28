@@ -1312,8 +1312,13 @@ class GDBProcess(pwndbg.dbg_mod.Process):
         # Can GDB ever return a different value here from what we'd get with
         # `info files`, give or take a "remote:"?
         if self.alive() and not pwndbg.aglib.qemu.is_qemu_kernel():
-            exe = gdb.execute("info proc exe", to_string=True)
-            return exe[exe.find("exe = '") + 7 : exe.rfind("'")]
+            try:
+                exe = gdb.execute("info proc exe", to_string=True)
+            except gdb.error:
+                # Some remote targets, e.g. `winedbg --gdb`, don't support `info proc`
+                exe = ""
+            if "exe = '" in exe:
+                return exe[exe.find("exe = '") + 7 : exe.rfind("'")]
         return gdb.current_progspace().filename
 
     @override

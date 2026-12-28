@@ -17,9 +17,11 @@ import pwndbg.aglib
 import pwndbg.aglib.file
 import pwndbg.aglib.proc
 import pwndbg.aglib.qemu
+import pwndbg.aglib.vmmap_custom
 import pwndbg.gdblib.info
 import pwndbg.lib.cache
 import pwndbg.lib.memory
+import pwndbg.lib.pe
 from pwndbg.lib.arch import Platform
 
 
@@ -64,7 +66,25 @@ def get_known_maps() -> tuple[pwndbg.lib.memory.Page, ...] | None:
         # `info proc mappings`.
         return info_proc_maps()
 
-    return proc_tid_maps()
+    maps = proc_tid_maps()
+    if maps is None and not pwndbg.aglib.qemu.is_qemu_kernel():
+        # Wine's gdbserver (`winedbg --gdb`) exposes no memory maps
+        if pages := pe_maps():
+            return tuple(sorted((*pages, *pwndbg.aglib.vmmap_custom.get_custom_pages())))
+
+    return maps
+
+
+@pwndbg.lib.cache.cache_until("start", "stop")
+def pe_maps() -> tuple[pwndbg.lib.memory.Page, ...]:
+    """
+    Mappings of the loaded PE files (the executable and DLLs), based on their sections.
+    Memory not backed by them, like the stack and heap, is not included.
+    """
+    # Without this, GDB may not report the sections of all libraries
+    gdb.execute("info sharedlibrary", to_string=True)
+    output = gdb.execute("maintenance info target-sections", to_string=True)
+    return pwndbg.lib.pe.parse_target_sections(output, pwndbg.aglib.arch.ptrsize)
 
 
 def iter_coredump_sections() -> Iterator[pwndbg.lib.memory.Page]:
