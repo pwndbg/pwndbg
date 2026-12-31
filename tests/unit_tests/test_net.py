@@ -1,7 +1,16 @@
 from __future__ import annotations
 
+import socket
+
+import pytest
+
+from pwndbg.lib.net import UnixSocket
 from pwndbg.lib.net import _format_netlink_groups
+from pwndbg.lib.net import _tcp_parser
+from pwndbg.lib.net import format_host_port
 from pwndbg.lib.net import netlink
+from pwndbg.lib.net import tcp
+from pwndbg.lib.net import tcp6
 from pwndbg.lib.net import unix
 
 # Sample data based on real /proc/net/netlink output. The header line is
@@ -58,6 +67,7 @@ def test_netlink_str_non_route_uses_hex_groups() -> None:
     # so we should fall back to a raw hex value.
     assert "socket:NETLINK_NETFILTER" in rendered
     assert "groups=0x0" in rendered
+    assert repr(nf) == f"Netlink({rendered})"
 
     uevent_rendered = str(sockets[2])
     assert "socket:NETLINK_KOBJECT_UEVENT" in uevent_rendered
@@ -84,6 +94,7 @@ def test_format_netlink_groups_route_with_unknown_bits() -> None:
     formatted = _format_netlink_groups(0, 0x1 | 0x80000000)
     assert formatted.startswith("RTMGRP_LINK|")
     assert "0x80000000" in formatted
+    assert _format_netlink_groups(0, 0x80000000) == "0x80000000"
 
 
 def test_format_netlink_groups_non_route_is_hex() -> None:
@@ -145,3 +156,79 @@ def test_unix_parses_entry_without_path() -> None:
 
 def test_unix_empty_input() -> None:
     assert unix("") == []
+
+
+def test_unix_ignores_malformed_entry_without_preceding_path() -> None:
+    data = (
+        "Num RefCount Protocol Flags Type St Inode Path\n"
+        "0000: 0002 0000 0000 0001 01 invalid /tmp/bad\n"
+        "0000: 0002 0000 0000 0001 01 42 /tmp/good\n"
+    )
+    (sock,) = unix(data)
+    assert (sock.inode, sock.path) == (42, "/tmp/good")
+
+
+def test_unix_socket_peer_display() -> None:
+    sock = UnixSocket()
+    assert str(sock) == "unix '(anonymous)'"
+
+    sock.path = "/tmp/server"
+    sock.inode = 41
+    sock.peer_inode = 42
+    assert str(sock) == "unix '/tmp/server' (inode=41, peer_inode=42)"
+
+    sock.peer_pid = 123
+    assert str(sock) == "unix '/tmp/server' (inode=41, peer pid=123)"
+
+    sock.peer_comm = "worker"
+    sock.peer_fd = 0
+    assert str(sock) == "unix '/tmp/server' (inode=41, peer pid=123 'worker' fd=0)"
+    assert repr(sock) == f"UnixSocket({sock})"
+
+
+@pytest.mark.parametrize(
+    ("endianness", "local", "remote"),
+    [
+        ("little", "0100007F", "010200C0"),
+        ("big", "7F000001", "C0000201"),
+    ],
+)
+def test_tcp_ipv4(endianness: str, local: str, remote: str) -> None:
+    data = (
+        "sl local_address rem_address st tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode\n"
+        f"0: {local}:1F90 {remote}:01BB 01 0:0 0:0 0 1000 0 456\n"
+    )
+    (conn,) = tcp(data, endianness)
+    assert conn.inode == 456
+    assert str(conn) == "tcp 127.0.0.1:8080 => 192.0.2.1:443 (established)"
+    assert repr(conn) == f'Connection("{conn}")'
+
+
+@pytest.mark.parametrize(
+    ("endianness", "local"),
+    [
+        ("little", "B80D0120020001000400030006000500"),
+        ("big", "20010DB8000100020003000400050006"),
+    ],
+)
+def test_tcp_ipv6(endianness: str, local: str) -> None:
+    data = (
+        "sl local_address remote_address st tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode\n"
+        f"0: {local}:0050 {'0' * 32}:0000 FF 0:0 0:0 0 1000 0 789\n"
+    )
+    (conn,) = tcp6(data, endianness)
+    assert str(conn) == "tcp [2001:db8:1:2:3:4:5:6]:80 => [::]:0 (unknown)"
+
+
+def test_format_host_port_preserves_ipv6_brackets() -> None:
+    assert format_host_port("[::1]", 443) == "[::1]:443"
+
+
+def test_tcp_empty_input() -> None:
+    assert tcp("", "little") == []
+
+
+def test_tcp_parser_rejects_non_ip_family() -> None:
+    data = "header\n0: 0100007F:0050 00000000:0000 0A 0:0 0:0 0 1000 0 42\n"
+    with pytest.raises(ValueError):
+        _tcp_parser(data, socket.AF_UNIX, "little")
