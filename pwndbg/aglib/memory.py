@@ -544,6 +544,8 @@ def pprint_blocks(
                 and begin_addr + half_max_size <= cursor < end_addr - half_max_size
             ):
                 if first_cut:
+                    if skip_repeating:
+                        flush_repeats()
                     out += "\n" + "." * len(hex(cursor))
                     first_cut = False
                 cursor += cell_size
