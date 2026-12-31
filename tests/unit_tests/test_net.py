@@ -4,10 +4,10 @@ import socket
 
 import pytest
 
+from pwndbg.lib.net import Connection
 from pwndbg.lib.net import UnixSocket
 from pwndbg.lib.net import _format_netlink_groups
 from pwndbg.lib.net import _tcp_parser
-from pwndbg.lib.net import format_host_port
 from pwndbg.lib.net import netlink
 from pwndbg.lib.net import tcp
 from pwndbg.lib.net import tcp6
@@ -220,8 +220,13 @@ def test_tcp_ipv6(endianness: str, local: str) -> None:
     assert str(conn) == "tcp [2001:db8:1:2:3:4:5:6]:80 => [::]:0 (unknown)"
 
 
-def test_format_host_port_preserves_ipv6_brackets() -> None:
-    assert format_host_port("[::1]", 443) == "[::1]:443"
+def test_connection_preserves_ipv6_brackets() -> None:
+    conn = Connection()
+    conn.family = "tcp"
+    conn.lhost, conn.lport = "[::1]", 443
+    conn.rhost, conn.rport = "::", 0
+    conn.status = "listen"
+    assert str(conn) == "tcp [::1]:443 => [::]:0 (listen)"
 
 
 def test_tcp_empty_input() -> None:
