@@ -11,17 +11,17 @@ from pwndbg import aglib
 from pwndbg.aglib import memory
 
 
-def test_truncation_does_not_collapse_tail_into_prefix():
+def test_truncation_does_not_collapse_tail_into_prefix() -> None:
     cell_size = 8
     start = 0x1000
     value = 0x4141414141414141
     image = b"".join([value.to_bytes(cell_size, "little")] * 56)
 
-    def fake_read(address, count):
+    def fake_read(address: int, count: int) -> bytearray:
         assert count == cell_size
         offset = address - start
         assert 0 <= offset < len(image)
-        return image[offset : offset + count]
+        return bytearray(image[offset : offset + count])
 
     settings = SimpleNamespace(
         max_visualize_chunk_size=0x50,
