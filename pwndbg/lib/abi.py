@@ -12,6 +12,10 @@ class ABI:
     #: spilling onto the stack.
     register_arguments: tuple[str, ...] = ()
 
+    #: Tuple of registers which should be filled with floating-point arguments.
+    #: Empty if floating-point arguments are not handled separately.
+    float_register_arguments: tuple[str, ...] = ()
+
     #: Minimum alignment of the stack.
     #: The value used is min(context.bytes, stack_alignment)
     #: This is necessary as Windows x64 frames must be 32-byte aligned.
@@ -25,10 +29,50 @@ class ABI:
     #: Indicates that this ABI returns to the next address on the slot
     returns = True
 
-    def __init__(self, regs: tuple[str, ...], align: int, minimum: int) -> None:
+    def __init__(
+        self,
+        regs: tuple[str, ...],
+        align: int,
+        minimum: int,
+        float_regs: tuple[str, ...] = (),
+    ) -> None:
         self.register_arguments = regs
+        self.float_register_arguments = float_regs
         self.arg_alignment = align
         self.stack_minimum = minimum
+
+    def argument_locations(self, is_float: list[bool]) -> list[int | str]:
+        """
+        Returns where each argument of a function is passed, given which of
+        them are floating-point.
+
+        A `str` is the name of a floating-point register. An `int` is the index
+        of an integer argument, where indices past `register_arguments` refer
+        to stack slots.
+        """
+        if not self.float_register_arguments:
+            return list(range(len(is_float)))
+
+        # Integer and floating-point registers are allocated independently,
+        # while arguments which do not fit in registers share the stack.
+        int_regs = iter(range(len(self.register_arguments)))
+        float_regs = iter(self.float_register_arguments)
+        stack_index = len(self.register_arguments)
+
+        locations: list[int | str] = []
+        for floating in is_float:
+            location: int | str | None
+            if floating:
+                location = next(float_regs, None)
+            else:
+                location = next(int_regs, None)
+
+            if location is None:
+                location = stack_index
+                stack_index += 1
+            locations.append(location)
+
+        return locations
 
 
 class SyscallABI(ABI):
@@ -53,7 +97,12 @@ class SigreturnABI(SyscallABI):
 
 
 linux_i386 = ABI((), 4, 0)
-linux_amd64 = ABI(("rdi", "rsi", "rdx", "rcx", "r8", "r9"), 8, 0)
+linux_amd64 = ABI(
+    ("rdi", "rsi", "rdx", "rcx", "r8", "r9"),
+    8,
+    0,
+    float_regs=tuple(f"xmm{i}" for i in range(8)),
+)
 linux_arm = ABI(("r0", "r1", "r2", "r3"), 8, 0)
 linux_aarch64 = ABI(("x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"), 16, 0)
 linux_mips = ABI(("$a0", "$a1", "$a2", "$a3"), 4, 0)

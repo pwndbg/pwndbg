@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from importlib import resources
 from typing import Any
 
@@ -100,7 +101,13 @@ def make_syscall_func(name: str, abi: pwndbg.lib.abi.SyscallABI) -> Function | N
     return make_syscall_func_impl(name, abi)
 
 
-def get(instruction: PwndbgInstruction) -> list[tuple[pwndbg.lib.functions.Argument, int]]:
+def is_float_argument(arg: Argument) -> bool:
+    return arg.derefcnt == 0 and arg.type in ("float", "double")
+
+
+def get(
+    instruction: PwndbgInstruction,
+) -> list[tuple[pwndbg.lib.functions.Argument, int | float | None]]:
     """
     Returns an array containing the arguments to the current function,
     if $pc is a function call or syscall instruction.
@@ -208,7 +215,46 @@ def get(instruction: PwndbgInstruction) -> list[tuple[pwndbg.lib.functions.Argum
             pwndbg.lib.functions.Argument("int", 0, argname(i, abi)) for i in range(n_args_default)
         )
 
-    return [(arg, argument(i, abi)) for i, arg in enumerate(args)]
+    args = list(args)
+    locations = abi.argument_locations([is_float_argument(arg) for arg in args])
+
+    result: list[tuple[pwndbg.lib.functions.Argument, int | float | None]] = []
+    for arg, location in zip(args, locations):
+        if abi.float_register_arguments and is_float_argument(arg):
+            result.append((arg, float_argument(arg.type, location, abi)))
+        else:
+            # Only floating-point arguments are located by register name
+            assert isinstance(location, int)
+            result.append((arg, argument(location, abi)))
+
+    return result
+
+
+def float_argument(type: str, location: int | str, abi: pwndbg.lib.abi.ABI) -> float | None:
+    """
+    Returns the value of a `float` or `double` argument, passed in the register
+    or stack slot given by `location` (see `ABI.argument_locations`).
+
+    Returns None if the register cannot be read.
+    """
+    fmt, size = ("<f", 4) if type == "float" else ("<d", 8)
+
+    if isinstance(location, int):
+        raw = argument(location, abi).to_bytes(pwndbg.aglib.arch.ptrsize, "little")
+    else:
+        value = pwndbg.aglib.regs.read_reg_abstract_value(location)
+        if value is None:
+            return None
+
+        try:
+            raw = value.raw_bytes()
+        except pwndbg.dbg_mod.DebuggerError:
+            # GDB older than 15.1 cannot read raw bytes, but it exposes
+            # vector registers as a union of integer arrays.
+            lane = value["v4_int32" if size == 4 else "v2_int64"][0]
+            raw = (int(lane) & ((1 << (size * 8)) - 1)).to_bytes(size, "little")
+
+    return struct.unpack(fmt, raw[:size])[0]
 
 
 def argname(n: int, abi: pwndbg.lib.abi.ABI) -> str:
@@ -279,11 +325,14 @@ def format_args(instruction: PwndbgInstruction) -> list[str]:
     result = []
     for arg, value in get(instruction):
         code = arg.type != "char"
-        pretty = (
-            pwndbg.chain.format(value, code=code)
-            if not arg.flags
-            else format_flags_argument(arg.flags, value)
-        )
+        if value is None:
+            pretty = "?"
+        elif isinstance(value, float):
+            pretty = str(value)
+        elif arg.flags:
+            pretty = format_flags_argument(arg.flags, value)
+        else:
+            pretty = pwndbg.chain.format(value, code=code)
 
         # Enhance args display
         if arg.name in FILE_DESCRIPTOR_ARG_NAMES and isinstance(value, int):
