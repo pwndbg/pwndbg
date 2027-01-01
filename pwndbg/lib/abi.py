@@ -61,7 +61,12 @@ class ABI:
 
         locations: list[int | str] = []
         for floating in is_float:
-            location = next(float_regs if floating else int_regs, None)
+            location: int | str | None
+            if floating:
+                location = next(float_regs, None)
+            else:
+                location = next(int_regs, None)
+
             if location is None:
                 location = stack_index
                 stack_index += 1

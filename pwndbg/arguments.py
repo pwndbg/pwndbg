@@ -218,11 +218,13 @@ def get(
     args = list(args)
     locations = abi.argument_locations([is_float_argument(arg) for arg in args])
 
-    result = []
+    result: list[tuple[pwndbg.lib.functions.Argument, int | float | None]] = []
     for arg, location in zip(args, locations):
         if abi.float_register_arguments and is_float_argument(arg):
             result.append((arg, float_argument(arg.type, location, abi)))
         else:
+            # Only floating-point arguments are located by register name
+            assert isinstance(location, int)
             result.append((arg, argument(location, abi)))
 
     return result
