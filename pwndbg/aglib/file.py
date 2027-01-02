@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import errno
 import os
-from pathlib import Path
 import shutil
 import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 
 import pwndbg.aglib.proc
 import pwndbg.aglib.qemu
 import pwndbg.aglib.remote
 import pwndbg.dbg_mod
-from pwndbg.lib.arch import Platform
 import pwndbg.lib.cache
+from pwndbg.lib.arch import Platform
 
 _remote_files_dir = None
 
@@ -91,10 +91,10 @@ def get_file(path: str, try_local_path: bool = False) -> str:
     if not pwndbg.aglib.remote.is_remote() or pwndbg.aglib.qemu.is_qemu_kernel():
         if pwndbg.aglib.arch.platform == Platform.LINUX:
             pid = pwndbg.aglib.proc.pid()
-            if not local_path.startswith("/proc"):
+            if not local_path.startswith("/proc") and pid != 0:
                 local_path = str(Path("/proc/") / f"{pid}" / "root" / local_path.lstrip("/"))
         elif pwndbg.aglib.arch.platform == Platform.DARWIN:
-            pass # MacOS is best effort right now, will fail if process root != system root
+            pass  # MacOS is best effort right now, will fail if process root != system root
         if not os.path.exists(local_path):
             raise OSError(errno.ENOENT, f"File '{local_path}' does not exist")
 
