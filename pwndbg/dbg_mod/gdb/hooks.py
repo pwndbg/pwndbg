@@ -9,7 +9,6 @@ import pwndbg.aglib.arch_mod
 import pwndbg.aglib.file
 import pwndbg.aglib.memory
 import pwndbg.aglib.typeinfo
-from pwndbg.lib.arch import Platform
 import pwndbg.dbg_mod
 import pwndbg.gdblib.events
 from pwndbg.dbg_mod import EventHandlerPriority
@@ -17,6 +16,7 @@ from pwndbg.dbg_mod import EventType
 from pwndbg.dbg_mod.gdb import BPWP_DEFERRED_DELETE
 from pwndbg.dbg_mod.gdb import BPWP_DEFERRED_DISABLE
 from pwndbg.dbg_mod.gdb import BPWP_DEFERRED_ENABLE
+from pwndbg.lib.arch import Platform
 
 # TODO: Combine these `update_*` hook callbacks into one method
 
@@ -92,6 +92,7 @@ def on_stop() -> None:
 def on_exit() -> None:
     pwndbg.aglib.file.reset_remote_files()
 
+
 def get_root_mnt_id(mount_info):
     for line in mount_info:
         data = line.split()
@@ -99,14 +100,16 @@ def get_root_mnt_id(mount_info):
             return data[0]
     return None
 
+
 @pwndbg.dbg.event_handler(EventType.START)
 def fix_sys_root() -> None:
     if pwndbg.aglib.arch.platform == Platform.LINUX:
-        init_mnt_id = get_root_mnt_id(open("/proc/1/mountinfo","r").readlines())
+        init_mnt_id = get_root_mnt_id(open("/proc/1/mountinfo").readlines())
         pid = pwndbg.aglib.proc.pid()
-        debuggee_mnt_id = get_root_mnt_id(open(f"/proc/{pid}/mountinfo","r").readlines())
+        debuggee_mnt_id = get_root_mnt_id(open(f"/proc/{pid}/mountinfo").readlines())
         if init_mnt_id != debuggee_mnt_id:
             gdb.execute(f"set sysroot /proc/{pid}/root", to_string=True)
+
 
 import pwndbg.lib.cache
 from pwndbg.lib.cache import CacheUntilEvent
