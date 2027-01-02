@@ -31,7 +31,7 @@ def r2pipe() -> r2pipe_mod.open | Status:
 
     If successful, returns the handle, otherwise returns a failing Status.
     """
-    filename = pwndbg.aglib.proc.exe()
+    filename = pwndbg.aglib.file.get_proc_exe_file()
     if filename is None:
         return Status.fail("Could not find objfile to create a r2pipe for.")
 

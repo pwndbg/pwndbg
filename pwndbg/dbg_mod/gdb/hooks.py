@@ -9,6 +9,7 @@ import pwndbg.aglib.arch_mod
 import pwndbg.aglib.file
 import pwndbg.aglib.memory
 import pwndbg.aglib.typeinfo
+from pwndbg.lib.arch import Platform
 import pwndbg.dbg_mod
 import pwndbg.gdblib.events
 from pwndbg.dbg_mod import EventHandlerPriority
@@ -91,6 +92,21 @@ def on_stop() -> None:
 def on_exit() -> None:
     pwndbg.aglib.file.reset_remote_files()
 
+def get_root_mnt_id(mount_info):
+    for line in mount_info:
+        data = line.split()
+        if data[4] == "/":
+            return data[0]
+    return None
+
+@pwndbg.dbg.event_handler(EventType.START)
+def fix_sys_root() -> None:
+    if pwndbg.aglib.arch.platform == Platform.LINUX:
+        init_mnt_id = get_root_mnt_id(open("/proc/1/mountinfo","r").readlines())
+        pid = pwndbg.aglib.proc.pid()
+        debuggee_mnt_id = get_root_mnt_id(open(f"/proc/{pid}/mountinfo","r").readlines())
+        if init_mnt_id != debuggee_mnt_id:
+            gdb.execute(f"set sysroot /proc/{pid}/root", to_string=True)
 
 import pwndbg.lib.cache
 from pwndbg.lib.cache import CacheUntilEvent
