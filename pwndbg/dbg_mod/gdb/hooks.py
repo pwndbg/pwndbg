@@ -93,9 +93,11 @@ def on_exit() -> None:
     pwndbg.aglib.file.reset_remote_files()
 
 
-def get_root_mnt_id(mount_info):
+def get_root_mnt_id(mount_info: list[str]) -> str | None:
     for line in mount_info:
         data = line.split()
+        if len(data) < 5:
+            return None
         if data[4] == "/":
             return data[0]
     return None
